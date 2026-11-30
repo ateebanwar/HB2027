@@ -1,0 +1,8 @@
+'use client';
+
+import type { ChamberMountProps } from '@core/contracts/chamber';
+import { StressChamberView } from './StressChamberView';
+
+export default function StressAct2Chunk(props: ChamberMountProps) {
+  return <StressChamberView {...props} actLabel="act-2" />;
+}

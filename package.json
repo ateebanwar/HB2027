@@ -1,0 +1,33 @@
+{
+  "name": "qasr-e-kainaat",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "node -e \"const p=require('path'),fs=require('fs'),c=require('child_process');const env={...process.env};const w=p.join(process.cwd(),'node_modules','@next','swc-wasm-nodejs');const args=[require.resolve('next/dist/bin/next'),'build'];if(process.platform==='win32'&&!env.NEXT_TEST_WASM_DIR&&fs.existsSync(w)){try{require('@next/swc-win32-x64-msvc')}catch{env.NEXT_TEST_WASM_DIR=w;args.push('--webpack')}}c.execFileSync(process.execPath,args,{stdio:'inherit',env})\"",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "sync:decoders": "node scripts/sync-three-decoders.mjs",
+    "postinstall": "node scripts/sync-three-decoders.mjs"
+  },
+  "dependencies": {
+    "next": "^16.4.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@next/swc-wasm-nodejs": "^16.4.6",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.187.0",
+    "autoprefixer": "^10.4.20",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "^16.4.6",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.0"
+  }
+}
