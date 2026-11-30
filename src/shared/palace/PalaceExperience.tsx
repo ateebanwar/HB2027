@@ -225,6 +225,10 @@ function PalaceStageContent() {
     sealBridgeRef.current?.applyDroneScrollDelta(deltaNormalized);
   }, []);
 
+  const handleDroneHorizontalDelta = useCallback((deltaNormalized: number) => {
+    sealBridgeRef.current?.applyDroneHorizontalDelta(deltaNormalized);
+  }, []);
+
   const handleCanvasTap = useCallback(
     (normalizedX: number, normalizedY: number) => {
       const hitActId = sealBridgeRef.current?.handleCanvasTap(normalizedX, normalizedY) ?? null;
@@ -349,6 +353,7 @@ function PalaceStageContent() {
             acts={acts}
             focusedDoor={focusedDoor}
             onDroneScrollDelta={handleDroneScrollDelta}
+            onDroneHorizontalDelta={handleDroneHorizontalDelta}
             onCanvasTap={handleCanvasTap}
             onUnfocusDoor={handleUnfocusDoor}
             onOpenCorridor={openCorridor}

@@ -12,6 +12,7 @@ export interface PalaceInnerPlaceholderProps {
   readonly acts: readonly ActDefinition[];
   readonly focusedDoor: { readonly actId: string; readonly titleUrdu: string } | null;
   readonly onDroneScrollDelta: (deltaNormalized: number) => void;
+  readonly onDroneHorizontalDelta: (deltaNormalized: number) => void;
   readonly onCanvasTap: (normalizedX: number, normalizedY: number) => void;
   readonly onUnfocusDoor: () => void;
   readonly onOpenCorridor: (actId: ActId) => void;
@@ -29,6 +30,7 @@ export function PalaceInnerPlaceholder({
   location,
   focusedDoor,
   onDroneScrollDelta,
+  onDroneHorizontalDelta,
   onCanvasTap,
   onUnfocusDoor,
   onEnterChamber,
@@ -39,6 +41,7 @@ export function PalaceInnerPlaceholder({
     pointerId: number;
     startX: number;
     startY: number;
+    lastX: number;
     lastY: number;
     movedPx: number;
   } | null>(null);
@@ -49,16 +52,24 @@ export function PalaceInnerPlaceholder({
 
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
-      // Positive deltaY (scroll down / push forward) glides drone inward toward the 5 Grand Wing Doors.
-      const normalized = event.deltaY * 0.00085;
-      onDroneScrollDelta(normalized);
+      // Vertical scroll glides FPP camera down the hall; horizontal deltaX / Shift+wheel pans left & right.
+      const horizDelta =
+        Math.abs(event.deltaX) > 0.1 ? event.deltaX : event.shiftKey ? event.deltaY : 0;
+      const vertDelta = event.shiftKey && Math.abs(event.deltaX) <= 0.1 ? 0 : event.deltaY;
+
+      if (Math.abs(vertDelta) > 0.1) {
+        onDroneScrollDelta(vertDelta * 0.00085);
+      }
+      if (Math.abs(horizDelta) > 0.1) {
+        onDroneHorizontalDelta(horizDelta * 0.00095);
+      }
     };
 
     el.addEventListener('wheel', handleWheel, { passive: false });
     return () => {
       el.removeEventListener('wheel', handleWheel);
     };
-  }, [location.level, onDroneScrollDelta]);
+  }, [location.level, onDroneHorizontalDelta, onDroneScrollDelta]);
 
   if (location.level === 'courtyard') {
     return (
@@ -73,6 +84,7 @@ export function PalaceInnerPlaceholder({
             pointerId: e.pointerId,
             startX: e.clientX,
             startY: e.clientY,
+            lastX: e.clientX,
             lastY: e.clientY,
             movedPx: 0,
           };
@@ -83,11 +95,20 @@ export function PalaceInnerPlaceholder({
           const totalMove = Math.hypot(e.clientX - active.startX, e.clientY - active.startY);
           active.movedPx = Math.max(active.movedPx, totalMove);
 
+          const dx = active.lastX - e.clientX;
           const dy = active.lastY - e.clientY;
+          active.lastX = e.clientX;
           active.lastY = e.clientY;
-          if (active.movedPx >= 6 && Math.abs(dy) > 0.25) {
-            const vh = Math.max(360, window.innerHeight || 800);
-            onDroneScrollDelta((dy / vh) * 1.6);
+
+          if (active.movedPx >= 6) {
+            if (Math.abs(dx) > 0.25) {
+              const vw = Math.max(320, window.innerWidth || 390);
+              onDroneHorizontalDelta((dx / vw) * 1.65);
+            }
+            if (Math.abs(dy) > 0.25) {
+              const vh = Math.max(360, window.innerHeight || 800);
+              onDroneScrollDelta((dy / vh) * 1.6);
+            }
           }
         }}
         onPointerUp={(e) => {
@@ -111,16 +132,16 @@ export function PalaceInnerPlaceholder({
           className="pointer-events-none fixed inset-x-0 flex justify-center px-16"
           style={{ top: 'max(0.75rem, calc(var(--safe-top) + 0.5rem))' }}
         >
-          <div className="qasr-neumorph inline-flex max-h-[44px] max-w-full items-center gap-2 rounded-full border border-[#d4af37]/30 bg-[#040809]/70 px-3 py-1 backdrop-blur-md">
+          <div className="qasr-neumorph inline-flex max-h-[50px] max-w-full items-center gap-2 rounded-full border border-[#d4af37]/30 bg-[#040809]/70 px-3 py-0.5 backdrop-blur-md">
             <NastaleeqText
               as="p"
               goldGlow
               className="truncate text-center text-[#f5d684]"
-              style={{ fontSize: 'clamp(0.76rem, 1.9vmin, 1.02rem)' }}
+              style={{ fontSize: 'clamp(0.72rem, 1.8vmin, 0.98rem)' }}
             >
               {focusedDoor
-                ? `${focusedDoor.titleUrdu} — اندر جانے کے لیے سکرول کریں`
-                : 'قصرِ کائنات — اوپر سکرول کریں یا کسی دروازے پر ٹیپ کریں'}
+                ? `${focusedDoor.titleUrdu} — اندر جانے کو اوپر سوائپ کریں`
+                : 'آگے بڑھنے کو اوپر سوائپ کریں • دائیں بائیں دیکھنے کو افقی سوائپ کریں'}
             </NastaleeqText>
             {focusedDoor && (
               <button
@@ -136,7 +157,7 @@ export function PalaceInnerPlaceholder({
                   e.stopPropagation();
                   onUnfocusDoor();
                 }}
-                className="pointer-events-auto flex h-[32px] w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#d4af37]/40 text-xs text-[#f5d684] hover:bg-[#0e2a31]"
+                className="pointer-events-auto flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#d4af37]/40 text-sm text-[#f5d684] hover:bg-[#0e2a31]"
               >
                 ×
               </button>

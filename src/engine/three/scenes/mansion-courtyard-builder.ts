@@ -30,13 +30,13 @@ interface WingDoorPlacement {
   readonly scale: number;
 }
 
-// Staggered architectural placement down the extended Markazi Sehan gallery (23.0 units Z-depth spread)
+// Staggered architectural placement aligned cleanly inside colonnade bays (22.4 units Z-depth spread)
 const WING_DOOR_PLACEMENTS: readonly WingDoorPlacement[] = [
-  { actId: 'act-1', titleUrdu: 'بابِ اول — طلوعِ سحر', x: -8.4, yBase: -2.0, z: -12.0, rotY: 0.96, scale: 1.0 },
-  { actId: 'act-2', titleUrdu: 'بابِ دوم — کہکشاں', x: 8.4, yBase: -2.0, z: -17.2, rotY: -0.96, scale: 1.0 },
+  { actId: 'act-1', titleUrdu: 'بابِ اول — طلوعِ سحر', x: -8.4, yBase: -2.0, z: -12.6, rotY: 0.96, scale: 1.0 },
+  { actId: 'act-2', titleUrdu: 'بابِ دوم — کہکشاں', x: 8.4, yBase: -2.0, z: -17.8, rotY: -0.96, scale: 1.0 },
   { actId: 'act-3', titleUrdu: 'بابِ سوم — آئینہ خانہ', x: 0.0, yBase: -1.72, z: -35.0, rotY: 0.0, scale: 1.18 },
-  { actId: 'act-4', titleUrdu: 'بابِ چہارم — صدائے گمشدہ', x: -8.4, yBase: -2.0, z: -22.6, rotY: 0.92, scale: 1.0 },
-  { actId: 'act-5', titleUrdu: 'بابِ پنجم — عرشِ نور', x: 8.4, yBase: -2.0, z: -27.8, rotY: -0.92, scale: 1.0 },
+  { actId: 'act-4', titleUrdu: 'بابِ چہارم — صدائے گمشدہ', x: -8.4, yBase: -2.0, z: -23.0, rotY: 0.92, scale: 1.0 },
+  { actId: 'act-5', titleUrdu: 'بابِ پنجم — عرشِ نور', x: 8.4, yBase: -2.0, z: -28.2, rotY: -0.92, scale: 1.0 },
 ];
 
 const DOOR_DEPTH_SPREAD_Z =
@@ -872,12 +872,12 @@ export function buildMansionCourtyard(
   const anchors: WingDoorAnchor[] = WING_DOOR_PLACEMENTS.map((p) => {
     const sinR = Math.sin(p.rotY);
     const cosR = Math.cos(p.rotY);
-    const standOff = 4.9 * p.scale;
+    const standOff = 5.4 * p.scale;
     const fppEyeY = p.actId === 'act-3' ? 1.68 : 1.66;
     return {
       actId: p.actId,
       titleUrdu: p.titleUrdu,
-      worldPosition: [p.x, p.yBase + 2.25 * p.scale, p.z] as const,
+      worldPosition: [p.x, p.yBase + 3.55 * p.scale, p.z] as const,
       focusTarget: [
         Number((p.x + sinR * standOff).toFixed(2)),
         fppEyeY,

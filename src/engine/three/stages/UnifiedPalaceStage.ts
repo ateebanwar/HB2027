@@ -123,12 +123,12 @@ function computeUnifiedFraming(width: number, height: number): CameraFraming {
       baseY: 1.42,
       targetY: SEAL_REST_Y,
       sealScale: Number((1.18 + narrowFactor * 0.24).toFixed(3)),
-      courtyardFov: Math.min(80, Math.round(62 + narrowFactor * 32)),
+      courtyardFov: Math.min(72, Math.round(58 + narrowFactor * 16)),
       entryLandX: 0,
-      entryLandY: 2.35,
-      entryLandZ: -5.8,
-      courtyardTargetY: 1.15,
-      courtyardTargetZ: -21.0,
+      entryLandY: 1.66,
+      entryLandZ: -5.5,
+      courtyardTargetY: 2.42,
+      courtyardTargetZ: -19.5,
     };
   }
   return {
@@ -137,12 +137,12 @@ function computeUnifiedFraming(width: number, height: number): CameraFraming {
     baseY: 1.32,
     targetY: SEAL_REST_Y,
     sealScale: aspect > 1.85 ? 1.32 : 1.24,
-    courtyardFov: aspect > 1.85 ? 50 : 54,
+    courtyardFov: aspect > 1.85 ? 52 : 54,
     entryLandX: 0,
-    entryLandY: 2.35,
-    entryLandZ: -5.8,
-    courtyardTargetY: 1.15,
-    courtyardTargetZ: -21.0,
+    entryLandY: 1.66,
+    entryLandZ: -5.5,
+    courtyardTargetY: 2.42,
+    courtyardTargetZ: -19.5,
   };
 }
 
@@ -195,8 +195,8 @@ export async function mountUnifiedPalaceStage(
   let burstProgress = activeZone === 'courtyard' ? 1 : 0;
   let entryTriggered = activeZone === 'courtyard';
   let exitStartX = 0;
-  let exitStartY = 2.35;
-  let exitStartZ = -5.8;
+  let exitStartY = 1.66;
+  let exitStartZ = -5.5;
   let exitStartFov = 54;
   let activeCameraBankRad = 0;
   let lastAppliedWingDoorId: string | null = null;
@@ -357,9 +357,9 @@ export async function mountUnifiedPalaceStage(
     const startY = framing.baseY + springY * 0.65 * parallaxBlend;
     const startZ = framing.baseZ - activePose.z * 0.25;
 
-    // Glides from Sadar Darwaza gate through archway (0, 2.22, -1.5) straight to DroneCameraRig t = 0
-    const ctrlX = reducedMotion ? 0 : 0.32;
-    const ctrlY = 2.22;
+    // Glides at FPP eye level from Sadar Darwaza gate through archway (0, 1.62, -1.5) into Markazi Sehan
+    const ctrlX = reducedMotion ? 0 : 0.26;
+    const ctrlY = 1.62;
     const ctrlZ = -1.5;
 
     camPosX = quadBezier(startX, ctrlX, framing.entryLandX, flightT);
@@ -399,8 +399,8 @@ export async function mountUnifiedPalaceStage(
     const endY = framing.baseY + springY * 0.65 * t;
     const endZ = framing.baseZ - activePose.z * 0.25;
 
-    camPosX = quadBezier(exitStartX, 0.24, endX, t);
-    camPosY = quadBezier(exitStartY, 2.22, endY, t);
+    camPosX = quadBezier(exitStartX, 0.2, endX, t);
+    camPosY = quadBezier(exitStartY, 1.62, endY, t);
     camPosZ = quadBezier(exitStartZ, -1.5, endZ, t);
 
     const lookY = framing.courtyardTargetY * (1 - t) + framing.targetY * t;
@@ -606,6 +606,7 @@ export async function mountUnifiedPalaceStage(
     sceneHandle.scene.add(atmosphereEffects.group);
 
     droneRig = createDroneCameraRig(three, viewportW / viewportH);
+    droneRig.setDoorAnchors(mansionHandle.getWingDoorWorldAnchors());
     if (options.courtyardCallbacks) {
       droneRig.setCallbacks(options.courtyardCallbacks);
     }
@@ -939,6 +940,10 @@ export async function mountUnifiedPalaceStage(
         if (disposed || activeZone !== 'courtyard' || !droneRig) return;
         droneRig.applyScrollDelta(deltaNormalized);
       },
+      applyDroneHorizontalDelta(deltaNormalized: number): void {
+        if (disposed || activeZone !== 'courtyard' || !droneRig) return;
+        droneRig.applyHorizontalDelta(deltaNormalized);
+      },
       handleCanvasTap(normalizedX: number, normalizedY: number): string | null {
         if (
           disposed ||
@@ -1063,6 +1068,9 @@ export async function mountUnifiedPalaceStage(
             Number(camPosY.toFixed(3)),
             Number(camPosZ.toFixed(3)),
           ],
+          cameraEyeHeightY: Number(camPosY.toFixed(3)),
+          fppYawRad: rigState?.fppYawRad ?? 0,
+          doorDepthSpreadZ: mansionHandle?.getDoorDepthSpreadZ() ?? 0,
           visibleWingDoorsCount: visibleCount,
           mansionRendered: Boolean(mansionHandle && !disposed),
           droneScrollProgress: rigState?.scrollProgress ?? 0,

@@ -27,6 +27,7 @@ export interface SealChargeBridge {
   flyBackToGate(options?: FlyBackToGateOptions): boolean;
   syncPalaceZone(zone: 'gate' | 'courtyard'): void;
   applyDroneScrollDelta(deltaNormalized: number): void;
+  applyDroneHorizontalDelta(deltaNormalized: number): void;
   handleCanvasTap(normalizedX: number, normalizedY: number): string | null;
   focusWingDoor(actId: string | null): void;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;
@@ -266,6 +267,9 @@ export function SadarDarwaza3DHost({
             },
             applyDroneScrollDelta(deltaNormalized: number) {
               stageHandle.applyDroneScrollDelta(deltaNormalized);
+            },
+            applyDroneHorizontalDelta(deltaNormalized: number) {
+              stageHandle.applyDroneHorizontalDelta(deltaNormalized);
             },
             handleCanvasTap(normalizedX: number, normalizedY: number) {
               return stageHandle.handleCanvasTap(normalizedX, normalizedY);
