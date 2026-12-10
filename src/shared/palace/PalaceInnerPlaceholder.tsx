@@ -13,6 +13,7 @@ export interface PalaceInnerPlaceholderProps {
   readonly focusedDoor: { readonly actId: string; readonly titleUrdu: string } | null;
   readonly onDroneScrollDelta: (deltaNormalized: number) => void;
   readonly onDroneHorizontalDelta: (deltaNormalized: number) => void;
+  readonly onFppLookDelta: (deltaYawRad: number, deltaPitchRad: number) => void;
   readonly onCanvasTap: (normalizedX: number, normalizedY: number) => void;
   readonly onUnfocusDoor: () => void;
   readonly onOpenCorridor: (actId: ActId) => void;
@@ -22,15 +23,16 @@ export interface PalaceInnerPlaceholderProps {
 }
 
 /**
- * Cinema courtyard interaction shell over the live persistent 3D WebGL stage:
- * captures non-blocking thumb-swipe & desktop wheel scroll into DroneCameraRig +
- * raycast tap-to-focus on the 5 Grand Wing Doors while keeping > 92% of screen open.
+ * Interior FPP mansion gesture surface:
+ * - Unrestricted 360-deg horizontal yaw + -75..+80 deg vertical pitch drag look
+ * - Wheel walk + compact mobile forward/back walk buttons (climbing stairs onto upper balcony)
+ * - Tap raycasting onto all 9 flush ground & balcony recessed doors
  */
 export function PalaceInnerPlaceholder({
   location,
   focusedDoor,
   onDroneScrollDelta,
-  onDroneHorizontalDelta,
+  onFppLookDelta,
   onCanvasTap,
   onUnfocusDoor,
   onEnterChamber,
@@ -45,6 +47,34 @@ export function PalaceInnerPlaceholder({
     lastY: number;
     movedPx: number;
   } | null>(null);
+  const twoFingerRef = useRef<number | null>(null);
+  const walkHoldRafRef = useRef<number>(0);
+
+  const stopHoldWalk = () => {
+    if (walkHoldRafRef.current !== 0 && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(walkHoldRafRef.current);
+      walkHoldRafRef.current = 0;
+    }
+  };
+
+  const startHoldWalk = (sign: 1 | -1) => {
+    stopHoldWalk();
+    let lastTs = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTs) * 0.001);
+      lastTs = now;
+      onDroneScrollDelta(sign * dt * 0.45);
+      walkHoldRafRef.current = window.requestAnimationFrame(tick);
+    };
+    onDroneScrollDelta(sign * 0.08);
+    walkHoldRafRef.current = window.requestAnimationFrame(tick);
+  };
+
+  useEffect(() => {
+    return () => {
+      stopHoldWalk();
+    };
+  }, []);
 
   useEffect(() => {
     const el = gestureSurfaceRef.current;
@@ -52,24 +82,52 @@ export function PalaceInnerPlaceholder({
 
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
-      // Vertical scroll glides FPP camera down the hall; horizontal deltaX / Shift+wheel pans left & right.
-      const horizDelta =
-        Math.abs(event.deltaX) > 0.1 ? event.deltaX : event.shiftKey ? event.deltaY : 0;
-      const vertDelta = event.shiftKey && Math.abs(event.deltaX) <= 0.1 ? 0 : event.deltaY;
-
-      if (Math.abs(vertDelta) > 0.1) {
-        onDroneScrollDelta(vertDelta * 0.00085);
+      if (Math.abs(event.deltaY) > 0.1) {
+        onDroneScrollDelta(event.deltaY * 0.00085);
       }
-      if (Math.abs(horizDelta) > 0.1) {
-        onDroneHorizontalDelta(horizDelta * 0.00095);
+      if (Math.abs(event.deltaX) > 0.1) {
+        onFppLookDelta(-event.deltaX * 0.0022, 0);
+      }
+    };
+
+    const handleTouchStart = (event: TouchEvent) => {
+      if (event.touches.length === 2) {
+        pointerDownRef.current = null;
+        twoFingerRef.current = (event.touches[0]!.clientY + event.touches[1]!.clientY) * 0.5;
+      } else if (event.touches.length < 2) {
+        twoFingerRef.current = null;
+      }
+    };
+
+    const handleTouchMove = (event: TouchEvent) => {
+      if (event.touches.length === 2 && twoFingerRef.current !== null) {
+        const avgY = (event.touches[0]!.clientY + event.touches[1]!.clientY) * 0.5;
+        const dy = twoFingerRef.current - avgY;
+        twoFingerRef.current = avgY;
+        const vh = Math.max(360, window.innerHeight || 800);
+        if (Math.abs(dy) > 0.25) {
+          onDroneScrollDelta((dy / vh) * 1.45);
+        }
+      }
+    };
+
+    const handleTouchEnd = (event: TouchEvent) => {
+      if (event.touches.length < 2) {
+        twoFingerRef.current = null;
       }
     };
 
     el.addEventListener('wheel', handleWheel, { passive: false });
+    el.addEventListener('touchstart', handleTouchStart, { passive: true });
+    el.addEventListener('touchmove', handleTouchMove, { passive: true });
+    el.addEventListener('touchend', handleTouchEnd, { passive: true });
     return () => {
       el.removeEventListener('wheel', handleWheel);
+      el.removeEventListener('touchstart', handleTouchStart);
+      el.removeEventListener('touchmove', handleTouchMove);
+      el.removeEventListener('touchend', handleTouchEnd);
     };
-  }, [location.level, onDroneHorizontalDelta, onDroneScrollDelta]);
+  }, [location.level, onDroneScrollDelta, onFppLookDelta]);
 
   if (location.level === 'courtyard') {
     return (
@@ -80,6 +138,7 @@ export function PalaceInnerPlaceholder({
         data-focused-door={focusedDoor?.actId ?? 'none'}
         className="fixed inset-0 z-10 touch-none select-none"
         onPointerDown={(e) => {
+          if (twoFingerRef.current !== null) return;
           pointerDownRef.current = {
             pointerId: e.pointerId,
             startX: e.clientX,
@@ -90,25 +149,24 @@ export function PalaceInnerPlaceholder({
           };
         }}
         onPointerMove={(e) => {
+          if (twoFingerRef.current !== null) return;
           const active = pointerDownRef.current;
           if (!active || active.pointerId !== e.pointerId) return;
           const totalMove = Math.hypot(e.clientX - active.startX, e.clientY - active.startY);
           active.movedPx = Math.max(active.movedPx, totalMove);
 
-          const dx = active.lastX - e.clientX;
-          const dy = active.lastY - e.clientY;
+          const dx = e.clientX - active.lastX;
+          const dy = e.clientY - active.lastY;
           active.lastX = e.clientX;
           active.lastY = e.clientY;
 
-          if (active.movedPx >= 6) {
-            if (Math.abs(dx) > 0.25) {
-              const vw = Math.max(320, window.innerWidth || 390);
-              onDroneHorizontalDelta((dx / vw) * 1.65);
-            }
-            if (Math.abs(dy) > 0.25) {
-              const vh = Math.max(360, window.innerHeight || 800);
-              onDroneScrollDelta((dy / vh) * 1.6);
-            }
+          if (active.movedPx >= 5) {
+            const vw = Math.max(320, window.innerWidth || 390);
+            const vh = Math.max(360, window.innerHeight || 800);
+            // Unrestricted 360-deg horizontal yaw + deep vertical pitch (-75 deg down .. +80 deg up)
+            const dYaw = (-dx / vw) * 3.15;
+            const dPitch = (-dy / vh) * 2.35;
+            onFppLookDelta(dYaw, dPitch);
           }
         }}
         onPointerUp={(e) => {
@@ -127,27 +185,31 @@ export function PalaceInnerPlaceholder({
           pointerDownRef.current = null;
         }}
       >
-        {/* Minimal translucent top-center Urdu whisper pill (< 7% height) */}
+        {/* Minimal top-center Urdu whisper pill (< 7% viewport height, clear of Back + Gyro + Audio HUD) */}
         <div
-          className="pointer-events-none fixed inset-x-0 flex justify-center px-16"
-          style={{ top: 'max(0.75rem, calc(var(--safe-top) + 0.5rem))' }}
+          className="pointer-events-none fixed flex justify-center"
+          style={{
+            top: 'max(0.75rem, calc(var(--safe-top) + 0.5rem))',
+            left: 'max(3.75rem, calc(var(--safe-left) + 3.5rem))',
+            right: 'max(7.25rem, calc(var(--safe-right) + 7.0rem))',
+          }}
         >
-          <div className="qasr-neumorph inline-flex max-h-[50px] max-w-full items-center gap-2 rounded-full border border-[#d4af37]/30 bg-[#040809]/70 px-3 py-0.5 backdrop-blur-md">
+          <div className="qasr-neumorph inline-flex max-h-[54px] max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-full border border-[#d4af37]/35 bg-[#06131a]/75 px-3 py-1.5 backdrop-blur-md">
             <NastaleeqText
               as="p"
               goldGlow
-              className="truncate text-center text-[#f5d684]"
-              style={{ fontSize: 'clamp(0.72rem, 1.8vmin, 0.98rem)' }}
+              className="min-w-0 truncate text-center text-[#f5d684]"
+              style={{ fontSize: 'clamp(0.64rem, 1.45vmin, 0.86rem)', lineHeight: 1.85 }}
             >
               {focusedDoor
-                ? `${focusedDoor.titleUrdu} — اندر جانے کو اوپر سوائپ کریں`
-                : 'آگے بڑھنے کو اوپر سوائپ کریں • دائیں بائیں دیکھنے کو افقی سوائپ کریں'}
+                ? `${focusedDoor.titleUrdu} — اندر بڑھیں`
+                : '۳۶۰° دیکھنے کو ڈریگ کریں • چلنے کو سکرول کریں'}
             </NastaleeqText>
             {focusedDoor && (
               <button
                 type="button"
                 data-unfocus-door="true"
-                aria-label="Exit door focus"
+                aria-label="Close door focus"
                 onPointerDown={(e) => e.stopPropagation()}
                 onPointerUp={(e) => {
                   e.stopPropagation();
@@ -165,13 +227,47 @@ export function PalaceInnerPlaceholder({
           </div>
         </div>
 
-        {/* Subtle 3px golden scroll-progress hairline indicator along right edge */}
+        {/* Bottom-Center Compact Walk Stepper for Smartphone FPP Roam & Stair Climbing */}
         <div
-          aria-hidden="true"
-          data-scroll-hairline="true"
-          className="pointer-events-none fixed right-2 top-1/2 z-10 h-24 w-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-[#d4af37]/18"
+          className="pointer-events-none fixed inset-x-0 flex justify-center gap-2 px-16"
+          style={{ bottom: 'max(0.75rem, calc(var(--safe-bottom) + 0.5rem))' }}
         >
-          <div className="h-1/3 w-full rounded-full bg-[#f5d684]/75" />
+          <button
+            type="button"
+            data-fpp-walk-backward="true"
+            aria-label="Walk backward"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              startHoldWalk(-1);
+            }}
+            onPointerUp={(e) => {
+              e.stopPropagation();
+              stopHoldWalk();
+            }}
+            onPointerLeave={stopHoldWalk}
+            onPointerCancel={stopHoldWalk}
+            className="pointer-events-auto qasr-neumorph flex h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#d4af37]/35 bg-[#06131a]/75 px-3.5 text-xs text-[#f4efe4] active:scale-95"
+          >
+            <NastaleeqText as="span">پیچھے</NastaleeqText>
+          </button>
+          <button
+            type="button"
+            data-fpp-walk-forward="true"
+            aria-label="Walk forward"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              startHoldWalk(1);
+            }}
+            onPointerUp={(e) => {
+              e.stopPropagation();
+              stopHoldWalk();
+            }}
+            onPointerLeave={stopHoldWalk}
+            onPointerCancel={stopHoldWalk}
+            className="pointer-events-auto qasr-neumorph flex h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#f5d684]/50 bg-[#0a212a]/85 px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
+          >
+            <NastaleeqText as="span" goldGlow>آگے بڑھیں</NastaleeqText>
+          </button>
         </div>
       </div>
     );

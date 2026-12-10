@@ -28,6 +28,8 @@ export interface SealChargeBridge {
   syncPalaceZone(zone: 'gate' | 'courtyard'): void;
   applyDroneScrollDelta(deltaNormalized: number): void;
   applyDroneHorizontalDelta(deltaNormalized: number): void;
+  applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void;
+  tapExteriorGate(): boolean;
   handleCanvasTap(normalizedX: number, normalizedY: number): string | null;
   focusWingDoor(actId: string | null): void;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;
@@ -49,6 +51,7 @@ export interface SadarDarwaza3DHostProps {
   readonly onVramDisposed?: (snapshot: VramSnapshot) => void;
   readonly onWingDoorEnterCommit?: (actId: string) => void;
   readonly onFocusedDoorChange?: (actId: string | null, titleUrdu: string | null) => void;
+  readonly onExteriorPhaseChange?: CourtyardInteractionCallbacks['onExteriorPhaseChange'];
 }
 
 const WING_DOOR_PLAQUE_SPECS = [
@@ -57,6 +60,10 @@ const WING_DOOR_PLAQUE_SPECS = [
   { actId: 'act-3', titleUrdu: 'بابِ سوم — آئینہ خانہ' },
   { actId: 'act-4', titleUrdu: 'بابِ چہارم — صدائے گمشدہ' },
   { actId: 'act-5', titleUrdu: 'بابِ پنجم — عرشِ نور' },
+  { actId: 'upper-1', titleUrdu: 'بالاخانہ — خلوتِ سحر' },
+  { actId: 'upper-2', titleUrdu: 'بالاخانہ — ایوانِ مہتاب' },
+  { actId: 'upper-3', titleUrdu: 'بالاخانہ — دیوانِ خاص' },
+  { actId: 'upper-4', titleUrdu: 'بالاخانہ — حجرۂ نور' },
 ] as const;
 
 /**
@@ -77,6 +84,7 @@ export function SadarDarwaza3DHost({
   onVramDisposed,
   onWingDoorEnterCommit,
   onFocusedDoorChange,
+  onExteriorPhaseChange,
 }: SadarDarwaza3DHostProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<SadarDarwaza3DHandle | null>(null);
@@ -92,6 +100,7 @@ export function SadarDarwaza3DHost({
   const onDisposedRef = useRef(onVramDisposed);
   const onWingEnterRef = useRef(onWingDoorEnterCommit);
   const onFocusedDoorRef = useRef(onFocusedDoorChange);
+  const onExteriorPhaseRef = useRef(onExteriorPhaseChange);
 
   const [isReady, setIsReady] = useState(false);
   const [telemetry, setTelemetry] = useState<Gate3DTelemetry | null>(null);
@@ -109,6 +118,7 @@ export function SadarDarwaza3DHost({
     onDisposedRef.current = onVramDisposed;
     onWingEnterRef.current = onWingDoorEnterCommit;
     onFocusedDoorRef.current = onFocusedDoorChange;
+    onExteriorPhaseRef.current = onExteriorPhaseChange;
 
     const handle = handleRef.current;
     const container = hostRef.current;
@@ -136,6 +146,7 @@ export function SadarDarwaza3DHost({
     onVramDisposed,
     onWingDoorEnterCommit,
     onFocusedDoorChange,
+    onExteriorPhaseChange,
   ]);
 
   useEffect(() => {
@@ -214,6 +225,10 @@ export function SadarDarwaza3DHost({
               if (!active) return;
               onFocusedDoorRef.current?.(actId, titleUrdu);
             },
+            onExteriorPhaseChange: (phase) => {
+              if (!active) return;
+              onExteriorPhaseRef.current?.(phase);
+            },
           },
         });
 
@@ -270,6 +285,12 @@ export function SadarDarwaza3DHost({
             },
             applyDroneHorizontalDelta(deltaNormalized: number) {
               stageHandle.applyDroneHorizontalDelta(deltaNormalized);
+            },
+            applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number) {
+              stageHandle.applyFppLookDelta(deltaYawRad, deltaPitchRad);
+            },
+            tapExteriorGate() {
+              return stageHandle.tapExteriorGate();
             },
             handleCanvasTap(normalizedX: number, normalizedY: number) {
               return stageHandle.handleCanvasTap(normalizedX, normalizedY);
@@ -329,8 +350,10 @@ export function SadarDarwaza3DHost({
         );
         // Atlas copies pixel data synchronously; release intermediate 2D canvases immediately.
         nextWingPlaques.forEach((p) => p.tex.dispose());
-      } catch {
+      } catch (err) {
         // Fallback gracefully to the instant 2D SVG architectural silhouette if WebGL is unavailable.
+        const win = window as Window & { __QASR_LAST_MOUNT_ERROR__?: string };
+        win.__QASR_LAST_MOUNT_ERROR__ = err instanceof Error ? err.stack ?? err.message : String(err);
       }
     };
 

@@ -1,0 +1,255 @@
+import type * as THREE from 'three';
+import type { ThreeNamespace } from '../loader';
+
+export interface WalkMoveResult {
+  readonly x: number;
+  readonly z: number;
+  readonly groundY: number;
+  readonly eyeY: number;
+  readonly climbedDeltaY: number;
+  readonly blocked: boolean;
+}
+
+export interface WalkableSurfacePhysics {
+  addWalkable(obj: THREE.Object3D): void;
+  removeWalkable(obj: THREE.Object3D): void;
+  addObstacle(obj: THREE.Object3D): void;
+  removeObstacle(obj: THREE.Object3D): void;
+  sampleGroundY(x: number, refFloorY: number, z: number): number | null;
+  resolveMove(
+    curX: number,
+    curFloorY: number,
+    curZ: number,
+    dx: number,
+    dz: number,
+    maxStepUp?: number,
+    maxStepDown?: number
+  ): WalkMoveResult;
+  dispose(): void;
+}
+
+const EYE_HEIGHT_METERS = 1.65;
+const WAIST_RAY_HEIGHT = 0.95;
+const BODY_RADIUS = 0.42;
+
+/**
+ * Spatial FPP physics & surface-raycast stair-climbing solver using THREE.Raycaster
+ * (zero per-frame heap allocations). Handles GLB exterior steps, curved marble staircases,
+ * upper balcony decks, balustrade barriers, and closed door blockers.
+ */
+export function createWalkableSurfacePhysics(three: ThreeNamespace): WalkableSurfacePhysics {
+  const walkableList: THREE.Object3D[] = [];
+  const obstacleList: THREE.Object3D[] = [];
+
+  const downRay = new three.Raycaster();
+  const wallRay = new three.Raycaster();
+  const downDir = new three.Vector3(0, -1, 0);
+  const originTmp = new three.Vector3();
+  const dirTmp = new three.Vector3();
+  const sideDirTmp = new three.Vector3();
+  const normalWorldTmp = new three.Vector3();
+  const normalMatTmp = new three.Matrix3();
+  const whiskerAngles = [0, -0.45, 0.45] as const;
+
+  function addUnique(list: THREE.Object3D[], obj: THREE.Object3D): void {
+    if (!list.includes(obj)) {
+      list.push(obj);
+    }
+  }
+
+  function removeItem(list: THREE.Object3D[], obj: THREE.Object3D): void {
+    const idx = list.indexOf(obj);
+    if (idx >= 0) {
+      list.splice(idx, 1);
+    }
+  }
+
+  function getWorldNormalY(hit: THREE.Intersection): number {
+    if (!hit.face) return 1;
+    normalMatTmp.getNormalMatrix(hit.object.matrixWorld);
+    normalWorldTmp.copy(hit.face.normal).applyMatrix3(normalMatTmp).normalize();
+    return normalWorldTmp.y;
+  }
+
+  function sampleGroundY(
+    x: number,
+    refFloorY: number,
+    z: number,
+    maxStepUp = 0.72,
+    maxStepDown = 1.15
+  ): number | null {
+    if (walkableList.length === 0) return null;
+
+    originTmp.set(x, refFloorY + 1.2, z);
+    downRay.set(originTmp, downDir);
+    downRay.near = 0.01;
+    downRay.far = 3.2;
+
+    const hits = downRay.intersectObjects(walkableList, true);
+    let bestY: number | null = null;
+
+    for (const hit of hits) {
+      if (getWorldNormalY(hit) < 0.35) continue;
+      const hy = hit.point.y;
+      if (hy > refFloorY + maxStepUp || hy < refFloorY - maxStepDown) continue;
+      // Among all step/floor surfaces within valid step-up/down range, pick the highest solid surface
+      // so stair treads sit cleanly above the underlying ground plane and lower floors never win.
+      if (bestY === null || hy > bestY) {
+        bestY = hy;
+      }
+    }
+
+    return bestY;
+  }
+
+  function checkObstacleHit(
+    x: number,
+    floorY: number,
+    z: number,
+    moveX: number,
+    moveZ: number
+  ): THREE.Intersection | null {
+    if (obstacleList.length === 0) return null;
+    const moveLen = Math.hypot(moveX, moveZ);
+    if (moveLen < 1e-5) return null;
+
+    const baseAngle = Math.atan2(moveX, moveZ);
+    const checkDist = BODY_RADIUS + moveLen;
+    originTmp.set(x, floorY + WAIST_RAY_HEIGHT, z);
+
+    let closest: THREE.Intersection | null = null;
+    for (const offsetAng of whiskerAngles) {
+      const a = baseAngle + offsetAng;
+      dirTmp.set(Math.sin(a), 0, Math.cos(a)).normalize();
+      wallRay.set(originTmp, dirTmp);
+      wallRay.near = 0.01;
+      wallRay.far = checkDist;
+      const hits = wallRay.intersectObjects(obstacleList, true);
+      for (const h of hits) {
+        if (!closest || h.distance < closest.distance) {
+          closest = h;
+        }
+      }
+    }
+    return closest;
+  }
+
+  function stepMoveOnce(
+    curX: number,
+    curFloorY: number,
+    curZ: number,
+    dx: number,
+    dz: number,
+    maxStepUp: number,
+    maxStepDown: number
+  ): WalkMoveResult {
+    let tryDx = dx;
+    let tryDz = dz;
+    let blocked = false;
+
+    const firstHit = checkObstacleHit(curX, curFloorY, curZ, tryDx, tryDz);
+    if (firstHit && firstHit.face) {
+      normalMatTmp.getNormalMatrix(firstHit.object.matrixWorld);
+      normalWorldTmp.copy(firstHit.face.normal).applyMatrix3(normalMatTmp);
+      normalWorldTmp.y = 0;
+      if (normalWorldTmp.lengthSq() > 0.001) {
+        normalWorldTmp.normalize();
+        const dotIntoWall = tryDx * normalWorldTmp.x + tryDz * normalWorldTmp.z;
+        if (dotIntoWall < 0) {
+          // Project velocity cleanly onto wall tangent for smooth wall sliding
+          sideDirTmp.set(
+            tryDx - normalWorldTmp.x * dotIntoWall,
+            0,
+            tryDz - normalWorldTmp.z * dotIntoWall
+          );
+          tryDx = sideDirTmp.x;
+          tryDz = sideDirTmp.z;
+        }
+      }
+
+      const secondHit = checkObstacleHit(curX, curFloorY, curZ, tryDx, tryDz);
+      if (secondHit) {
+        tryDx = 0;
+        tryDz = 0;
+        blocked = true;
+      }
+    }
+
+    const candX = curX + tryDx;
+    const candZ = curZ + tryDz;
+    const nextFloorY = sampleGroundY(candX, curFloorY, candZ, maxStepUp, maxStepDown);
+
+    if (nextFloorY === null) {
+      return {
+        x: curX,
+        z: curZ,
+        groundY: curFloorY,
+        eyeY: curFloorY + EYE_HEIGHT_METERS,
+        climbedDeltaY: 0,
+        blocked: true,
+      };
+    }
+
+    return {
+      x: candX,
+      z: candZ,
+      groundY: nextFloorY,
+      eyeY: nextFloorY + EYE_HEIGHT_METERS,
+      climbedDeltaY: nextFloorY - curFloorY,
+      blocked,
+    };
+  }
+
+  function resolveMove(
+    curX: number,
+    curFloorY: number,
+    curZ: number,
+    dx: number,
+    dz: number,
+    maxStepUp = 0.72,
+    maxStepDown = 1.15
+  ): WalkMoveResult {
+    const totalDist = Math.hypot(dx, dz);
+    const substeps = Math.max(1, Math.min(36, Math.ceil(totalDist / 0.35)));
+    const stepDx = dx / substeps;
+    const stepDz = dz / substeps;
+
+    let x = curX;
+    let y = curFloorY;
+    let z = curZ;
+    let anyBlocked = false;
+
+    for (let i = 0; i < substeps; i += 1) {
+      const step = stepMoveOnce(x, y, z, stepDx, stepDz, maxStepUp, maxStepDown);
+      x = step.x;
+      y = step.groundY;
+      z = step.z;
+      if (step.blocked) {
+        anyBlocked = true;
+        break;
+      }
+    }
+
+    return {
+      x,
+      z,
+      groundY: y,
+      eyeY: y + EYE_HEIGHT_METERS,
+      climbedDeltaY: y - curFloorY,
+      blocked: anyBlocked,
+    };
+  }
+
+  return {
+    addWalkable: (obj) => addUnique(walkableList, obj),
+    removeWalkable: (obj) => removeItem(walkableList, obj),
+    addObstacle: (obj) => addUnique(obstacleList, obj),
+    removeObstacle: (obj) => removeItem(obstacleList, obj),
+    sampleGroundY: (x, y, z) => sampleGroundY(x, y, z),
+    resolveMove,
+    dispose(): void {
+      walkableList.length = 0;
+      obstacleList.length = 0;
+    },
+  };
+}

@@ -96,22 +96,22 @@ export function createDroneCameraRig(
 
   let bankRad = 0;
   let fovBoost = 0;
-  let endPointZ = initialAspect < 1 ? -26.5 : -28.4;
+  let endPointZ = initialAspect < 1 ? -24.8 : -26.2;
 
   let callbacks: DroneCameraRigCallbacks = {};
 
   // True FPP gallery cruise spline (y = 1.66 eye-level) weaving gently beside central hauz
   const p0 = new three.Vector3(0, FPP_EYE_Y, -5.5);
-  const p1 = new three.Vector3(-1.95, FPP_EYE_Y, -12.8);
-  const p2 = new three.Vector3(1.95, FPP_EYE_Y, -21.2);
+  const p1 = new three.Vector3(-1.95, FPP_EYE_Y, -12.4);
+  const p2 = new three.Vector3(1.95, FPP_EYE_Y, -19.8);
   const p3 = new three.Vector3(0, FPP_EYE_Y, endPointZ);
   const positionCurve = new three.CatmullRomCurve3([p0, p1, p2, p3]);
 
-  // Upward architectural gaze spline (y ~ 2.42) so arches, medallions & plaques tower overhead
+  // Architectural FPP gaze spline gently above eye-level in foreground & framing full Act III arch ahead
   const l0 = new three.Vector3(0, FPP_GAZE_Y, -19.5);
-  const l1 = new three.Vector3(-0.9, 2.38, -25.0);
-  const l2 = new three.Vector3(0.8, 2.38, -30.5);
-  const l3 = new three.Vector3(0, 2.45, -35.2);
+  const l1 = new three.Vector3(-0.9, 2.2, -24.8);
+  const l2 = new three.Vector3(0.8, 1.92, -30.2);
+  const l3 = new three.Vector3(0, 1.25, -35.6);
   const lookAtCurve = new three.CatmullRomCurve3([l0, l1, l2, l3]);
 
   // Pre-allocated scratch vectors (0 heap allocations per frame)
@@ -135,14 +135,14 @@ export function createDroneCameraRig(
 
   function rebuildEndPoints(aspect: number): void {
     const isNarrow = aspect < 1;
-    endPointZ = isNarrow ? -26.5 : -28.4;
+    endPointZ = isNarrow ? -24.8 : -26.2;
     p3.set(0, FPP_EYE_Y, endPointZ);
     if (isNarrow) {
-      p1.set(-1.55, FPP_EYE_Y, -12.6);
-      p2.set(1.55, FPP_EYE_Y, -20.6);
+      p1.set(-1.55, FPP_EYE_Y, -12.2);
+      p2.set(1.55, FPP_EYE_Y, -19.2);
     } else {
-      p1.set(-1.95, FPP_EYE_Y, -12.8);
-      p2.set(1.95, FPP_EYE_Y, -21.2);
+      p1.set(-1.95, FPP_EYE_Y, -12.4);
+      p2.set(1.95, FPP_EYE_Y, -19.8);
     }
     positionCurve.updateArcLengths();
   }
@@ -386,13 +386,13 @@ export function createDroneCameraRig(
       const inZ = (dz - fz) * invNorm;
 
       focusPosTmp.set(fx, fy, fz);
-      focusLookTmp.set(dx, Math.max(1.85, dy + 0.25), dz);
+      focusLookTmp.set(dx, dy + 0.05, dz);
 
       activeDoorOpenProgress = smoothstep01(doorEntryProgress / 0.55);
       const diveT = smoothstep01((doorEntryProgress - 0.15) / 0.85);
 
       divePosTmp.set(dx + inX * 0.72, fy, dz + inZ * 0.72);
-      diveLookTmp.set(dx + inX * 5.8, 1.92, dz + inZ * 5.8);
+      diveLookTmp.set(dx + inX * 5.8, Math.max(0.25, dy - 0.25), dz + inZ * 5.8);
 
       focusPosTmp.lerp(divePosTmp, diveT);
       focusLookTmp.lerp(diveLookTmp, diveT);

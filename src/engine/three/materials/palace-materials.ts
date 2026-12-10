@@ -201,12 +201,12 @@ export function createPalaceMaterials(
         });
 
   const obsidianStone = new three.MeshStandardMaterial({
-    color: 0x0b1d24,
+    color: 0x0a1a21,
     roughnessMap: stoneReliefTex,
-    metalness: 0.12,
-    roughness: 0.58,
-    envMapIntensity: 0.45,
-    emissive: 0x031116,
+    metalness: 0.08,
+    roughness: 0.72,
+    envMapIntensity: 0.35,
+    emissive: 0x031014,
     emissiveIntensity: 0.34,
   });
 

@@ -1,3 +1,9 @@
+import type {
+  EffectComposer,
+} from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import type { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import type { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type * as THREE from 'three';
 import type {
   DeviceCapabilities,
@@ -25,14 +31,18 @@ import {
 import { coreEventBus } from '@core/events/bus';
 import { createChamberSandbox } from '@engine/sandbox/resource-ledger';
 import {
-  createDroneCameraRig,
-  type DroneCameraRig,
-} from '../camera/DroneCameraRig';
-import { loadThreeCore } from '../loader';
+  createMansionTourCameraRig,
+  type MansionTourCameraRig,
+} from '../camera/MansionTourCameraRig';
+import { loadThreeCore, loadThreeExtras } from '../loader';
 import {
-  createPalaceEnvironmentMap,
-  type PalaceEnvironmentHandle,
-} from '../materials/palace-environment';
+  createMansionInteriorMaterials,
+  type MansionInteriorMaterialBundle,
+} from '../materials/mansion-interior-materials';
+import {
+  createWalkableSurfacePhysics,
+  type WalkableSurfacePhysics,
+} from '../physics/WalkableSurfacePhysics';
 import {
   acquireSharedRenderer,
   getRendererPoolStats,
@@ -40,17 +50,13 @@ import {
   type SharedRendererLease,
 } from '../renderer-pool';
 import {
-  createAtmosphereEffects,
-  type AtmosphereEffectsHandle,
-} from '../scenes/atmosphere-effects-builder';
+  buildExteriorPalace,
+  type ExteriorPalaceHandle,
+} from '../scenes/exterior-palace-loader';
 import {
-  buildMansionCourtyard,
-  type MansionCourtyardHandle,
-} from '../scenes/mansion-courtyard-builder';
-import {
-  buildSadarDarwazaScene,
-  type SadarDarwazaSceneHandle,
-} from '../scenes/sadar-darwaza-builder';
+  buildMansionHall,
+  type MansionHallHandle,
+} from '../scenes/mansion-hall-builder';
 import { captureVramSnapshot, disposeThreeScene } from '../vram-disposer';
 
 export interface MountUnifiedPalaceStageOptions {
@@ -66,90 +72,20 @@ export interface MountUnifiedPalaceStageOptions {
   readonly courtyardCallbacks?: CourtyardInteractionCallbacks;
 }
 
-interface CameraFraming {
-  readonly fov: number;
-  readonly baseZ: number;
-  readonly baseY: number;
-  readonly targetY: number;
-  readonly sealScale: number;
-  readonly courtyardFov: number;
-  readonly entryLandX: number;
-  readonly entryLandY: number;
-  readonly entryLandZ: number;
-  readonly courtyardTargetY: number;
-  readonly courtyardTargetZ: number;
-}
-
-const SEAL_REST_Y = 1.38;
-const SEAL_REST_Z = 0.58;
 const SPRING_OMEGA = 7.5;
 
-const ENTRY_DURATION_MS = 2350;
-const REDUCED_ENTRY_DURATION_MS = 750;
-const EXIT_DURATION_MS = 1200;
-const REDUCED_EXIT_DURATION_MS = 400;
-
-function clamp01(t: number): number {
-  return Math.max(0, Math.min(1, t));
-}
-
-function smoothstep01(t: number): number {
-  const c = clamp01(t);
-  return c * c * (3 - 2 * c);
-}
-
-function easeOutCubic(t: number): number {
-  const c = clamp01(t);
-  return 1 - Math.pow(1 - c, 3);
-}
-
-function easeInOutCubic(t: number): number {
-  const c = clamp01(t);
-  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
-}
-
-function quadBezier(p0: number, p1: number, p2: number, t: number): number {
-  const inv = 1 - t;
-  return inv * inv * p0 + 2 * inv * t * p1 + t * t * p2;
-}
-
-function computeUnifiedFraming(width: number, height: number): CameraFraming {
+function computeWideFppFov(width: number, height: number): number {
   const aspect = Math.max(0.35, width / Math.max(1, height));
   if (aspect < 1) {
-    const narrowFactor = Math.min(1, Math.max(0, 1 - aspect));
-    return {
-      fov: Math.min(72, Math.round(54 + narrowFactor * 26)),
-      baseZ: Number((10.4 + narrowFactor * 5.8).toFixed(2)),
-      baseY: 1.42,
-      targetY: SEAL_REST_Y,
-      sealScale: Number((1.18 + narrowFactor * 0.24).toFixed(3)),
-      courtyardFov: Math.min(72, Math.round(58 + narrowFactor * 16)),
-      entryLandX: 0,
-      entryLandY: 1.66,
-      entryLandZ: -5.5,
-      courtyardTargetY: 2.42,
-      courtyardTargetZ: -19.5,
-    };
+    return Math.min(76, Math.round(64 + (1 - aspect) * 16));
   }
-  return {
-    fov: aspect > 1.85 ? 46 : 50,
-    baseZ: aspect > 1.85 ? 9.2 : 9.6,
-    baseY: 1.32,
-    targetY: SEAL_REST_Y,
-    sealScale: aspect > 1.85 ? 1.32 : 1.24,
-    courtyardFov: aspect > 1.85 ? 52 : 54,
-    entryLandX: 0,
-    entryLandY: 1.66,
-    entryLandZ: -5.5,
-    courtyardTargetY: 2.42,
-    courtyardTargetZ: -19.5,
-  };
+  return aspect > 1.85 ? 60 : 64;
 }
 
 /**
- * Unified Continuous 3D Palace Stage integrating procedural GPU IBL (PMREMGenerator),
- * ACESFilmicToneMapping, FogExp2, wlt.design-grade CatmullRomCurve3 cinema drone controls,
- * interactive 5-door tap raycasting + shutter entry, and 100% deterministic VRAM cleanup.
+ * Photorealistic Mansion Tour 3D Stage combining `public/models/exterior.glb`,
+ * WebGL Stencil portal threshold into the brightly lit 2-story interior hall,
+ * unrestricted 360-deg FPP look + left curved staircase climbing, and full VRAM disposal.
  */
 export async function mountUnifiedPalaceStage(
   container: HTMLElement,
@@ -159,52 +95,22 @@ export async function mountUnifiedPalaceStage(
   let deviceDpr = options.capabilities.dpr;
   let appliedDpr = resolveThreePixelRatio(deviceDpr, qualityTier);
   let activePose: CameraPose = options.cameraPose;
-  let particleMultiplier: number = options.qualityBudget.particleMultiplier;
   let reducedMotion = options.capabilities.motionPreference === 'reduced';
   let activeZone: PalaceZone = options.initialZone ?? 'gate';
-  let doorOpenProgress =
-    options.doorOpenProgress ?? (activeZone === 'courtyard' ? 1 : 0);
-  let sealChargeProgress = 0;
-  let sealEngagedTarget = 0;
-  let sealEngagedSpring = 0;
-  let pulseIntensity = 0;
 
   let viewportW = Math.max(1, container.clientWidth || options.capabilities.viewportWidth || 390);
   let viewportH = Math.max(1, container.clientHeight || options.capabilities.viewportHeight || 844);
+  let activeFov = computeWideFppFov(viewportW, viewportH);
 
-  // Critically damped spring rig state for gyro/pointer parallax (0 allocations/frame)
   let springX = 0;
   let springVelX = 0;
   let springY = 0;
   let springVelY = 0;
 
-  let restScreenX = viewportW * 0.5;
-  let restScreenY = viewportH * 0.5;
-  let lastEmittedOffsetX = 0;
-  let lastEmittedOffsetY = 0;
-  let forceNextOffsetEmit = true;
-
   let loadDurationMs = 0;
   let compileDurationMs = 0;
   let compileMode: ThreeCompileMode = 'skipped';
   let disposed = false;
-
-  let flightElapsedMs = 0;
-  let flightDurationMs = ENTRY_DURATION_MS;
-  let flyProgress = activeZone === 'courtyard' ? 1 : 0;
-  let burstProgress = activeZone === 'courtyard' ? 1 : 0;
-  let entryTriggered = activeZone === 'courtyard';
-  let exitStartX = 0;
-  let exitStartY = 1.66;
-  let exitStartZ = -5.5;
-  let exitStartFov = 54;
-  let activeCameraBankRad = 0;
-  let lastAppliedWingDoorId: string | null = null;
-
-  let onEntryProgress: ((progress: number) => void) | undefined;
-  let onThresholdCrossedCb: (() => void) | undefined;
-  let onExitProgress: ((progress: number) => void) | undefined;
-  let onGateRestoredCb: (() => void) | undefined;
 
   const sandbox = createChamberSandbox('unified-palace-3d');
   const abortController = new AbortController();
@@ -213,27 +119,55 @@ export async function mountUnifiedPalaceStage(
   externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
 
   let lease: SharedRendererLease | null = null;
-  let envHandle: PalaceEnvironmentHandle | null = null;
-  let sceneHandle: SadarDarwazaSceneHandle | null = null;
-  let mansionHandle: MansionCourtyardHandle | null = null;
-  let atmosphereEffects: AtmosphereEffectsHandle | null = null;
-  let droneRig: DroneCameraRig | null = null;
+  let scene: THREE.Scene | null = null;
+  let envRT: THREE.WebGLRenderTarget | null = null;
+  let composerRT: THREE.WebGLRenderTarget | null = null;
+  let composer: EffectComposer | null = null;
+  let renderPass: RenderPass | null = null;
+  let bloomPass: UnrealBloomPass | null = null;
+  let outputPass: OutputPass | null = null;
+  let materials: MansionInteriorMaterialBundle | null = null;
+  let exteriorHandle: ExteriorPalaceHandle | null = null;
+  let hallHandle: MansionHallHandle | null = null;
+  let physics: WalkableSurfacePhysics | null = null;
+  let rig: MansionTourCameraRig | null = null;
   let raycaster: THREE.Raycaster | null = null;
   let rayPointer: THREE.Vector2 | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
-  let projVec: THREE.Vector3 | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let unregisterRaf: (() => void) | null = null;
-  let framing: CameraFraming = computeUnifiedFraming(viewportW, viewportH);
 
-  let camPosX = 0;
-  let camPosY = activeZone === 'courtyard' ? framing.entryLandY : framing.baseY;
-  let camPosZ = activeZone === 'courtyard' ? framing.entryLandZ : framing.baseZ;
+  let sealTexReady = false;
   let cachedVisibleDoors = 0;
+  let doorBlockerInstalled = false;
+
+  function stepSpring(dtSec: number, targetX: number, targetY: number): void {
+    if (reducedMotion) {
+      springX = targetX * 0.15;
+      springY = targetY * 0.15;
+      springVelX = 0;
+      springVelY = 0;
+      return;
+    }
+    const clampedDt = Math.min(0.05, Math.max(0.001, dtSec));
+    const substeps = clampedDt > 0.022 ? 2 : 1;
+    const h = clampedDt / substeps;
+    const k = SPRING_OMEGA * SPRING_OMEGA;
+    const c = 2 * SPRING_OMEGA;
+    for (let i = 0; i < substeps; i += 1) {
+      const ax = -k * (springX - targetX) - c * springVelX;
+      const ay = -k * (springY - targetY) - c * springVelY;
+      springVelX += ax * h;
+      springVelY += ay * h;
+      springX += springVelX * h;
+      springY += springVelY * h;
+    }
+  }
 
   function captureTelemetry(): Gate3DTelemetry {
     const poolStats = getRendererPoolStats();
     const vram = lease ? captureVramSnapshot(lease.renderer) : null;
+    const rs = rig?.getState();
     return {
       backend: lease?.backend ?? 'unavailable',
       compileMode,
@@ -246,185 +180,52 @@ export async function mountUnifiedPalaceStage(
       geometries: vram?.geometries ?? 0,
       textures: vram?.textures ?? 0,
       contextLostCount: lease?.getContextLostCount() ?? poolStats.contextLostCount,
-      doorOpenProgress,
-      sealChargeProgress,
-      sealTextureReady: sceneHandle?.seal3D.hasCalligraphyTexture() ?? false,
+      doorOpenProgress: rs?.doorOpenProgress ?? 0,
+      sealChargeProgress: rs?.gateOpenedByTap ? 1 : 0,
+      sealTextureReady: sealTexReady,
     };
   }
 
-  function stepCriticallyDampedSpring(dtSec: number, targetX: number, targetY: number): void {
-    if (reducedMotion) {
-      springX = targetX * 0.15;
-      springY = targetY * 0.15;
-      springVelX = 0;
-      springVelY = 0;
-      return;
-    }
-
-    const clampedDt = Math.min(0.05, Math.max(0.001, dtSec));
-    const substeps = clampedDt > 0.022 ? 2 : 1;
-    const h = clampedDt / substeps;
-    const k = SPRING_OMEGA * SPRING_OMEGA;
-    const c = 2 * SPRING_OMEGA;
-
-    for (let i = 0; i < substeps; i += 1) {
-      const ax = -k * (springX - targetX) - c * springVelX;
-      const ay = -k * (springY - targetY) - c * springVelY;
-      springVelX += ax * h;
-      springVelY += ay * h;
-      springX += springVelX * h;
-      springY += springVelY * h;
-    }
-  }
-
-  function recomputeRestingScreenAnchor(): void {
-    if (!camera || !projVec) return;
-    const prevFov = camera.fov;
-    camera.fov = framing.fov;
-    camera.position.set(0, framing.baseY, framing.baseZ);
-    camera.zoom = 1;
-    camera.lookAt(0, framing.targetY, -0.5);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
-    projVec.set(0, SEAL_REST_Y, SEAL_REST_Z).project(camera);
-    restScreenX = (projVec.x * 0.5 + 0.5) * viewportW;
-    restScreenY = (-projVec.y * 0.5 + 0.5) * viewportH;
-    camera.fov = prevFov;
-    camera.updateProjectionMatrix();
-  }
-
-  function applyGatePose(elapsedSec: number): void {
-    if (!camera || !sceneHandle || !lease || disposed) return;
-
-    const pose = activePose;
-    camPosX = springX * 1.15;
-    camPosY = framing.baseY + springY * 0.65;
-    camPosZ = framing.baseZ - pose.z * 0.25;
-    activeCameraBankRad = -springX * 0.018;
-
-    camera.fov = framing.fov;
-    camera.position.set(camPosX, camPosY, camPosZ);
-    camera.zoom = Math.max(0.85, Math.min(1.4, pose.scale));
-    camera.lookAt(springX * 0.15, framing.targetY - springY * 0.1, -0.5);
-    camera.rotation.z = activeCameraBankRad;
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
-
-    sceneHandle.minaretsGroup.position.set(-springX * 0.24, -springY * 0.12, 0);
-
-    const gentleBob = reducedMotion ? 0 : Math.sin(elapsedSec * 1.15) * 0.025;
-    const gimbalStabilize = 1 - sealChargeProgress * 0.78;
-    sceneHandle.seal3D.group.position.set(
-      springX * 0.34 * gimbalStabilize,
-      SEAL_REST_Y + springY * 0.22 * gimbalStabilize + gentleBob,
-      SEAL_REST_Z + (reducedMotion ? 0 : sealEngagedSpring * 0.14)
-    );
-    sceneHandle.seal3D.group.rotation.y = springX * 0.28 * gimbalStabilize;
-    sceneHandle.seal3D.group.rotation.x = -springY * 0.22 * gimbalStabilize;
-    sceneHandle.seal3D.group.updateMatrixWorld();
-
-    sceneHandle.skyDomeGroup.position.set(camPosX * 0.88, camPosY * 0.88, 0);
-
-    if (projVec && options.onSealScreenOffset) {
-      projVec.set(0, 0, 0).applyMatrix4(sceneHandle.seal3D.group.matrixWorld).project(camera);
-      const screenX = (projVec.x * 0.5 + 0.5) * viewportW;
-      const screenY = (-projVec.y * 0.5 + 0.5) * viewportH;
-      const maxShift = Math.max(24, Math.min(viewportW, viewportH) * 0.14);
-      const offsetX = Math.max(-maxShift, Math.min(maxShift, screenX - restScreenX));
-      const offsetY = Math.max(-maxShift, Math.min(maxShift, screenY - restScreenY));
-
-      if (
-        forceNextOffsetEmit ||
-        Math.abs(offsetX - lastEmittedOffsetX) > 0.25 ||
-        Math.abs(offsetY - lastEmittedOffsetY) > 0.25
-      ) {
-        forceNextOffsetEmit = false;
-        lastEmittedOffsetX = offsetX;
-        lastEmittedOffsetY = offsetY;
-        options.onSealScreenOffset({
-          offsetX: Number(offsetX.toFixed(2)),
-          offsetY: Number(offsetY.toFixed(2)),
-          scale: framing.sealScale,
-        });
+  function syncSceneVisibilityForRig(): void {
+    if (!rig || !exteriorHandle || !hallHandle) return;
+    const rs = rig.getState();
+    if (physics) {
+      const blocker = exteriorHandle.getClosedDoorBlocker();
+      if (rs.gateOpenedByTap && doorBlockerInstalled) {
+        physics.removeObstacle(blocker);
+        doorBlockerInstalled = false;
+      } else if (!rs.gateOpenedByTap && !doorBlockerInstalled) {
+        physics.addObstacle(blocker);
+        doorBlockerInstalled = true;
       }
     }
-  }
 
-  function applyEntryCurveTransform(flightT: number, parallaxBlend: number): void {
-    if (!camera || !sceneHandle) return;
-
-    const startX = springX * 1.15 * parallaxBlend;
-    const startY = framing.baseY + springY * 0.65 * parallaxBlend;
-    const startZ = framing.baseZ - activePose.z * 0.25;
-
-    // Glides at FPP eye level from Sadar Darwaza gate through archway (0, 1.62, -1.5) into Markazi Sehan
-    const ctrlX = reducedMotion ? 0 : 0.26;
-    const ctrlY = 1.62;
-    const ctrlZ = -1.5;
-
-    camPosX = quadBezier(startX, ctrlX, framing.entryLandX, flightT);
-    camPosY = quadBezier(startY, ctrlY, framing.entryLandY, flightT);
-    camPosZ = quadBezier(startZ, ctrlZ, framing.entryLandZ, flightT);
-
-    const lookX = springX * 0.15 * parallaxBlend;
-    const lookY =
-      framing.targetY * (1 - flightT) + framing.courtyardTargetY * flightT - springY * 0.1 * parallaxBlend;
-    const lookZ = -0.5 * (1 - flightT) + framing.courtyardTargetZ * flightT;
-
-    const nextFov = framing.fov + (framing.courtyardFov - framing.fov) * flightT;
-    if (Math.abs(camera.fov - nextFov) > 0.01) {
-      camera.fov = nextFov;
-      camera.updateProjectionMatrix();
+    if (!rs.insideMansion) {
+      exteriorHandle.setExteriorVisible(true);
+      exteriorHandle.setDoorOpenProgress(rs.doorOpenProgress);
+      const portalActive = rs.doorOpenProgress > 0.01;
+      hallHandle.group.visible = portalActive;
+      // Avoid double-lighting hall from both exterior sun and full interior lights while doors open outside
+      hallHandle.interiorLightsGroup.visible = false;
+      hallHandle.setStencilMasked(portalActive);
+      exteriorHandle.setPortalStencilActive(portalActive);
+      if (scene?.fog) {
+        (scene.fog as THREE.FogExp2).color.setHex(0xc2d5e3);
+        (scene.fog as THREE.FogExp2).density = 0.0022;
+      }
+      activeZone = 'gate';
+    } else {
+      exteriorHandle.setExteriorVisible(false);
+      exteriorHandle.setPortalStencilActive(false);
+      hallHandle.group.visible = true;
+      hallHandle.interiorLightsGroup.visible = true;
+      hallHandle.setStencilMasked(false);
+      if (scene?.fog) {
+        (scene.fog as THREE.FogExp2).color.setHex(0x1b1815);
+        (scene.fog as THREE.FogExp2).density = 0.0022;
+      }
+      activeZone = 'courtyard';
     }
-    camera.zoom = 1 + (activePose.scale - 1) * (1 - flightT);
-    camera.position.set(camPosX, camPosY, camPosZ);
-    camera.lookAt(lookX, lookY, lookZ);
-    activeCameraBankRad =
-      -springX * 0.018 * parallaxBlend +
-      Math.sin(flightT * Math.PI) * (reducedMotion ? 0.008 : 0.036);
-    camera.rotation.z = activeCameraBankRad;
-    camera.updateMatrixWorld();
-
-    sceneHandle.minaretsGroup.position.set(
-      -springX * 0.24 * parallaxBlend,
-      -springY * 0.12 * parallaxBlend,
-      0
-    );
-    sceneHandle.skyDomeGroup.position.set(camPosX * 0.55, camPosY * 0.55, camPosZ * 0.42);
-  }
-
-  function applyExitCurveTransform(t: number): void {
-    if (!camera || !sceneHandle) return;
-    const endX = springX * 1.15 * t;
-    const endY = framing.baseY + springY * 0.65 * t;
-    const endZ = framing.baseZ - activePose.z * 0.25;
-
-    camPosX = quadBezier(exitStartX, 0.2, endX, t);
-    camPosY = quadBezier(exitStartY, 1.62, endY, t);
-    camPosZ = quadBezier(exitStartZ, -1.5, endZ, t);
-
-    const lookY = framing.courtyardTargetY * (1 - t) + framing.targetY * t;
-    const lookZ = framing.courtyardTargetZ * (1 - t) - 0.5 * t;
-    const nextFov = exitStartFov + (framing.fov - exitStartFov) * t;
-    if (Math.abs(camera.fov - nextFov) > 0.01) {
-      camera.fov = nextFov;
-      camera.updateProjectionMatrix();
-    }
-    camera.position.set(camPosX, camPosY, camPosZ);
-    camera.lookAt(0, lookY, lookZ);
-    activeCameraBankRad = Math.sin(t * Math.PI) * (reducedMotion ? -0.006 : -0.028);
-    camera.rotation.z = activeCameraBankRad;
-    camera.updateMatrixWorld();
-    sceneHandle.skyDomeGroup.position.set(camPosX * 0.6, camPosY * 0.6, camPosZ * 0.42);
-  }
-
-  function clearAllWingDoorShutters(): void {
-    if (!mansionHandle) return;
-    for (const anchor of mansionHandle.getWingDoorWorldAnchors()) {
-      mansionHandle.setWingDoorOpenProgress(anchor.actId, 0);
-    }
-    mansionHandle.setFocusedWingDoor(null, 0);
-    lastAppliedWingDoorId = null;
   }
 
   function syncState(input: ThreeStageSyncInput): void {
@@ -434,9 +235,6 @@ export async function mountUnifiedPalaceStage(
     appliedDpr = resolveThreePixelRatio(deviceDpr, qualityTier);
     const dprChanged = appliedDpr !== prevDpr;
 
-    if (input.particleMultiplier !== undefined) {
-      particleMultiplier = input.particleMultiplier;
-    }
     if (input.reducedMotion !== undefined) {
       reducedMotion = input.reducedMotion;
     }
@@ -448,74 +246,52 @@ export async function mountUnifiedPalaceStage(
     const w = Math.max(1, Math.floor(input.viewportWidth));
     const h = Math.max(1, Math.floor(input.viewportHeight));
     const resized = w !== viewportW || h !== viewportH;
-    if (!resized && !dprChanged && !forceNextOffsetEmit) {
-      return;
-    }
+    if (!resized && !dprChanged) return;
 
     viewportW = w;
     viewportH = h;
-
-    framing = computeUnifiedFraming(w, h);
-    droneRig?.updateAspect(w / h);
+    activeFov = computeWideFppFov(w, h);
     camera.aspect = w / h;
-    if (activeZone === 'gate') {
-      camera.fov = framing.fov;
-    } else if (activeZone === 'courtyard') {
-      camera.fov = framing.courtyardFov;
-    }
+    camera.fov = activeFov;
     camera.updateProjectionMatrix();
 
     lease.renderer.setPixelRatio(appliedDpr);
     lease.renderer.setSize(w, h, false);
-
-    if (resized || forceNextOffsetEmit) {
-      recomputeRestingScreenAnchor();
-      if (activeZone === 'gate') {
-        forceNextOffsetEmit = true;
-        applyGatePose(0);
-      } else if (activeZone === 'courtyard' && droneRig) {
-        const rs = droneRig.update(camera, {
-          dtSec: 0.016,
-          elapsedSec: 0,
-          parallaxX: springX,
-          parallaxY: springY,
-          baseFov: framing.courtyardFov,
-          reducedMotion,
-        });
-        camPosX = rs.cameraX;
-        camPosY = rs.cameraY;
-        camPosZ = rs.cameraZ;
-        activeCameraBankRad = rs.bankRad;
-      }
+    if (composer) {
+      composer.setPixelRatio(appliedDpr);
+      composer.setSize(w, h);
     }
   }
 
   function dispose(): VramSnapshot {
     if (disposed) {
-      return {
-        geometries: 0,
-        textures: 0,
-        programs: 0,
-        triangles: 0,
-        calls: 0,
-        canvasWidth: 0,
-        canvasHeight: 0,
-        disposedObjectCount: 0,
-        disposedResourceCount: 0,
-        contextLost: false,
-      };
+      return lease
+        ? captureVramSnapshot(lease.renderer)
+        : {
+            geometries: 0,
+            textures: 0,
+            programs: 0,
+            triangles: 0,
+            calls: 0,
+            canvasWidth: 0,
+            canvasHeight: 0,
+            disposedObjectCount: 0,
+            disposedResourceCount: 0,
+            contextLost: false,
+          };
     }
     disposed = true;
-    onEntryProgress = undefined;
-    onThresholdCrossedCb = undefined;
-    onExitProgress = undefined;
-    onGateRestoredCb = undefined;
     externalSignal?.removeEventListener('abort', onExternalAbort);
     abortController.abort();
-    unregisterRaf?.();
-    unregisterRaf = null;
-    resizeObserver?.disconnect();
-    resizeObserver = null;
+
+    if (unregisterRaf) {
+      unregisterRaf();
+      unregisterRaf = null;
+    }
+    if (resizeObserver) {
+      resizeObserver.disconnect();
+      resizeObserver = null;
+    }
 
     let vramSnapshot: VramSnapshot = {
       geometries: 0,
@@ -530,45 +306,64 @@ export async function mountUnifiedPalaceStage(
       contextLost: false,
     };
 
-    if (sceneHandle && lease) {
-      vramSnapshot = disposeThreeScene(sceneHandle.scene, lease.renderer, {
+    if (scene && lease) {
+      vramSnapshot = disposeThreeScene(scene, lease.renderer, {
         preserveContext: true,
         extraDisposables: [
-          sceneHandle.materials,
-          sceneHandle.seal3D,
-          mansionHandle,
-          atmosphereEffects,
-          envHandle,
+          materials,
+          exteriorHandle,
+          hallHandle,
+          physics,
+          renderPass,
+          bloomPass,
+          outputPass,
+          composer,
+          composerRT,
+          envRT,
         ],
       });
       releaseSharedRenderer(lease);
     }
 
-    envHandle = null;
-    atmosphereEffects = null;
-    mansionHandle = null;
-    droneRig = null;
+    renderPass = null;
+    bloomPass = null;
+    outputPass = null;
+    composer = null;
+    composerRT = null;
+    envRT = null;
+    materials = null;
+    exteriorHandle = null;
+    hallHandle = null;
+    physics = null;
+    rig = null;
     raycaster = null;
     rayPointer = null;
-    sceneHandle = null;
+    scene = null;
     lease = null;
     camera = null;
-    projVec = null;
     sandbox.dispose();
     coreEventBus.emit('three:vram-disposed', vramSnapshot);
     return vramSnapshot;
   }
 
   try {
+    const traceStep = (step: string): void => {
+      if (typeof window !== 'undefined') {
+        (window as Window & { __QASR_STAGE_STEP__?: string }).__QASR_STAGE_STEP__ = step;
+      }
+    };
+    traceStep('loading-three');
     const loadStart = performance.now();
-    const three = await loadThreeCore({ signal: abortController.signal });
-    loadDurationMs = Number((performance.now() - loadStart).toFixed(2));
+    const [three, extras] = await Promise.all([
+      loadThreeCore({ signal: abortController.signal }),
+      loadThreeExtras({ signal: abortController.signal }),
+    ]);
+    traceStep('three-loaded');
 
     if (disposed || abortController.signal.aborted) {
       throw new Error('UnifiedPalaceStage aborted before initialization.');
     }
 
-    projVec = new three.Vector3();
     raycaster = new three.Raycaster();
     rayPointer = new three.Vector2();
 
@@ -576,117 +371,182 @@ export async function mountUnifiedPalaceStage(
     lease = acquireSharedRenderer(three, container, {
       antialias: spec.antialias,
       pixelRatio: appliedDpr,
-      toneMappingExposure: 1.06,
+      toneMappingExposure: 0.74,
     });
     lease.renderer.toneMapping = three.ACESFilmicToneMapping;
-    lease.renderer.toneMappingExposure = 1.06;
+    lease.renderer.toneMappingExposure = 0.74;
     lease.renderer.outputColorSpace = three.SRGBColorSpace;
+    lease.renderer.shadowMap.enabled = qualityTier !== 'performance';
+    lease.renderer.shadowMap.type = three.PCFShadowMap;
 
     viewportW = Math.max(1, container.clientWidth || options.capabilities.viewportWidth || 390);
     viewportH = Math.max(1, container.clientHeight || options.capabilities.viewportHeight || 844);
-    framing = computeUnifiedFraming(viewportW, viewportH);
+    activeFov = computeWideFppFov(viewportW, viewportH);
 
-    camera = new three.PerspectiveCamera(
-      activeZone === 'courtyard' ? framing.courtyardFov : framing.fov,
-      viewportW / viewportH,
-      0.1,
-      160
+    camera = new three.PerspectiveCamera(activeFov, viewportW / viewportH, 0.1, 220);
+    scene = new three.Scene();
+    scene.background = new three.Color(0x0b161f);
+    scene.fog = new three.FogExp2(0x16242f, 0.0045);
+
+    traceStep('pmrem-env');
+    // Photorealistic RoomEnvironment GPU IBL for crisp reflections on marble, brass & exterior GLB
+    const pmrem = new three.PMREMGenerator(lease.renderer);
+    const roomEnv = new extras.RoomEnvironment();
+    envRT = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envRT.texture;
+    roomEnv.dispose();
+    pmrem.dispose();
+
+    traceStep('loading-exterior-glb');
+    materials = createMansionInteriorMaterials(three, qualityTier);
+    const maxAniso = Math.min(4, lease.renderer.capabilities.getMaxAnisotropy());
+    exteriorHandle = await buildExteriorPalace(three, materials, {
+      signal: abortController.signal,
+      maxAnisotropy: maxAniso,
+    });
+    traceStep('exterior-glb-loaded');
+    if (disposed || abortController.signal.aborted) {
+      throw new Error('UnifiedPalaceStage aborted after loading exterior GLB.');
+    }
+    loadDurationMs = Number((performance.now() - loadStart).toFixed(2));
+
+    traceStep('building-hall');
+    hallHandle = buildMansionHall(three, materials, {
+      floorOffsetY: 0,
+      ReflectorCtor: extras.Reflector,
+      reflectorResolution: qualityTier === 'ultra' ? 512 : 384,
+    });
+    scene.add(exteriorHandle.group, hallHandle.group);
+
+    physics = createWalkableSurfacePhysics(three);
+    for (const w of exteriorHandle.getWalkableObjects()) {
+      physics.addWalkable(w);
+    }
+    for (const w of hallHandle.getWalkableObjects()) {
+      physics.addWalkable(w);
+    }
+    for (const obs of hallHandle.getObstacleObjects()) {
+      physics.addObstacle(obs);
+    }
+    physics.addObstacle(exteriorHandle.getClosedDoorBlocker());
+    doorBlockerInstalled = true;
+
+    rig = createMansionTourCameraRig(
+      three,
+      exteriorHandle.portalZ,
+      physics,
+      exteriorHandle.groundForecourtY
     );
-
-    sceneHandle = buildSadarDarwazaScene(three, qualityTier);
-    sceneHandle.scene.fog = new three.FogExp2(0x051216, 0.022);
-
-    // Zero-download < 25ms GPU PMREMGenerator procedural night-palace IBL environment map
-    envHandle = createPalaceEnvironmentMap(three, lease.renderer);
-    sceneHandle.scene.environment = envHandle.texture;
-
-    mansionHandle = buildMansionCourtyard(three, sceneHandle.materials);
-    sceneHandle.scene.add(mansionHandle.group);
-    atmosphereEffects = createAtmosphereEffects(three);
-    sceneHandle.scene.add(atmosphereEffects.group);
-
-    droneRig = createDroneCameraRig(three, viewportW / viewportH);
-    droneRig.setDoorAnchors(mansionHandle.getWingDoorWorldAnchors());
+    rig.setHallHandle(hallHandle);
+    rig.setDoorAnchors(hallHandle.getWingDoorWorldAnchors());
     if (options.courtyardCallbacks) {
-      droneRig.setCallbacks(options.courtyardCallbacks);
+      rig.setCallbacks({
+        onFocusedDoorChange: options.courtyardCallbacks.onFocusedDoorChange,
+        onWingDoorEnterCommit: options.courtyardCallbacks.onWingDoorEnterCommit,
+        onExteriorPhaseChange: options.courtyardCallbacks.onExteriorPhaseChange,
+      });
     }
 
-    recomputeRestingScreenAnchor();
+    if (activeZone === 'courtyard') {
+      rig.forceInsideCourtyard();
+    } else {
+      rig.resetToExterior();
+    }
+
+    // Update camera & portal stencil visibility once cleanly before compileAsync
+    rig.update(camera, {
+      dtSec: 0.016,
+      elapsedSec: 0,
+      parallaxX: 0,
+      parallaxY: 0,
+      baseFov: activeFov,
+      aspect: viewportW / viewportH,
+      reducedMotion,
+    });
+    syncSceneVisibilityForRig();
+
+    // Warm shaders with both groups temporarily visible so no compile hitch happens when opening doors
+    const prevHallVisible = hallHandle.group.visible;
+    const prevExtVisible = exteriorHandle.group.visible;
+    hallHandle.group.visible = true;
+    exteriorHandle.group.visible = true;
+
+    traceStep('compiling-shaders');
+    const glCtx = lease.renderer.getContext();
+    const supportsParallelCompile = Boolean(
+      glCtx && typeof glCtx.getExtension === 'function' && glCtx.getExtension('KHR_parallel_shader_compile')
+    );
+    const compileStart = performance.now();
+    const maybeCompileAsync = lease.renderer as THREE.WebGLRenderer & {
+      compileAsync?: (
+        targetScene: THREE.Object3D,
+        targetCamera: THREE.Camera
+      ) => Promise<void>;
+    };
+    if (supportsParallelCompile && typeof maybeCompileAsync.compileAsync === 'function') {
+      await maybeCompileAsync.compileAsync(scene, camera);
+      compileMode = 'compileAsync';
+    } else {
+      lease.renderer.compile(scene, camera);
+      compileMode = 'compileSync';
+    }
+    compileDurationMs = Number((performance.now() - compileStart).toFixed(2));
+    traceStep('shaders-compiled');
+
+    hallHandle.group.visible = prevHallVisible;
+    exteriorHandle.group.visible = prevExtVisible;
+
+    if (disposed || abortController.signal.aborted) {
+      throw new Error('UnifiedPalaceStage aborted after shader warmup.');
+    }
+
     syncState({
       qualityTier,
       deviceDpr,
       viewportWidth: viewportW,
       viewportHeight: viewportH,
-      particleMultiplier,
       cameraPose: activePose,
     });
 
-    if (activeZone === 'courtyard') {
-      sceneHandle.setDoorOpenProgress(1);
-      sceneHandle.seal3D.setUnlockBurst(1);
-      droneRig.resetToEntry();
-      const rs = droneRig.update(camera, {
-        dtSec: 0.016,
-        elapsedSec: 0,
-        parallaxX: 0,
-        parallaxY: 0,
-        baseFov: framing.courtyardFov,
-        reducedMotion,
-      });
-      camPosX = rs.cameraX;
-      camPosY = rs.cameraY;
-      camPosZ = rs.cameraZ;
+    if (qualityTier === 'ultra') {
+      composerRT = new three.WebGLRenderTarget(
+        Math.max(1, Math.floor(viewportW * appliedDpr)),
+        Math.max(1, Math.floor(viewportH * appliedDpr)),
+        {
+          stencilBuffer: true,
+          type: three.HalfFloatType,
+        }
+      );
+      composer = new extras.EffectComposer(lease.renderer, composerRT);
+      composer.setPixelRatio(appliedDpr);
+      composer.setSize(viewportW, viewportH);
+      renderPass = new extras.RenderPass(scene, camera);
+      bloomPass = new extras.UnrealBloomPass(
+        new three.Vector2(viewportW, viewportH),
+        0.14,
+        0.34,
+        1.05
+      );
+      outputPass = new extras.OutputPass();
+      composer.addPass(renderPass);
+      composer.addPass(bloomPass);
+      composer.addPass(outputPass);
+    }
+
+    traceStep('rendering-first-frame');
+    if (composer) {
+      composer.render();
     } else {
-      sceneHandle.setDoorOpenProgress(doorOpenProgress);
-      applyGatePose(0);
+      lease.renderer.render(scene, camera);
     }
-
-    const compileStart = performance.now();
-    const maybeCompileAsync = lease.renderer as THREE.WebGLRenderer & {
-      compileAsync?: (
-        s: THREE.Object3D,
-        c: THREE.Camera,
-        targetScene?: THREE.Scene | null
-      ) => Promise<THREE.Object3D>;
-    };
-
-    if (typeof maybeCompileAsync.compileAsync === 'function') {
-      await maybeCompileAsync.compileAsync(sceneHandle.scene, camera);
-      compileMode = 'compileAsync';
-    } else {
-      lease.renderer.compile(sceneHandle.scene, camera);
-      compileMode = 'compileSync';
-    }
-    compileDurationMs = Number((performance.now() - compileStart).toFixed(2));
-
-    if (disposed || abortController.signal.aborted) {
-      dispose();
-      throw new Error('UnifiedPalaceStage aborted after shader compilation.');
-    }
-
-    sceneHandle.update(0, 0.016, appliedDpr, 0, 0, framing.sealScale);
-    mansionHandle.update(0);
-    atmosphereEffects.update({
-      elapsedSec: 0,
-      chargeProgress: sealChargeProgress,
-      particleMultiplier,
-      pixelRatio: appliedDpr,
-      parallaxX: 0,
-      parallaxY: 0,
-    });
-    lease.renderer.render(sceneHandle.scene, camera);
-
-    if (activeZone === 'courtyard') {
-      cachedVisibleDoors = mansionHandle.countVisibleWingDoors(camera);
-    }
-
+    traceStep('ready');
     const readyTelemetry = captureTelemetry();
     options.onTelemetry?.(readyTelemetry);
     options.onReady?.(readyTelemetry);
 
     let lastTelemetryPushMs = 0;
     unregisterRaf = sandbox.registerRaf((dtMs, elapsedMs) => {
-      if (disposed || !lease || !sceneHandle || !camera || lease.isReleased()) {
+      if (disposed || !lease || !scene || !camera || !rig || !exteriorHandle || !hallHandle || lease.isReleased()) {
         return;
       }
       if (lease.getContextLostCount() > lease.getContextRestoredCount()) {
@@ -695,161 +555,42 @@ export async function mountUnifiedPalaceStage(
 
       const elapsedSec = elapsedMs * 0.001;
       const dtSec = dtMs * 0.001;
-      const clampedDt = Math.min(0.05, Math.max(0.001, dtSec));
+      stepSpring(dtSec, activePose.x, activePose.y);
 
-      sealEngagedSpring += (sealEngagedTarget - sealEngagedSpring) * Math.min(1, clampedDt * 11);
-      if (pulseIntensity > 0.001) {
-        pulseIntensity *= Math.exp(-clampedDt * 4.8);
-      } else {
-        pulseIntensity = 0;
-      }
-
-      const inputMag = Math.hypot(activePose.x, activePose.y);
-      const driftWeight = reducedMotion ? 0 : Math.max(0, 1 - inputMag / 0.06);
-      const driftX = Math.sin(elapsedSec * 0.45) * 0.08 * driftWeight;
-      const driftY = Math.sin(elapsedSec * 0.9) * 0.04 * driftWeight;
-      stepCriticallyDampedSpring(dtSec, activePose.x + driftX, activePose.y + driftY);
-
-      let activeParallaxX = springX;
-      let activeParallaxY = springY;
-
-      if (activeZone === 'entering') {
-        flightElapsedMs += Math.min(dtMs, 50);
-        const u = Math.min(1, flightElapsedMs / flightDurationMs);
-        flyProgress = u;
-        burstProgress = u;
-
-        sceneHandle.seal3D.setUnlockBurst(smoothstep01(u / 0.36));
-
-        doorOpenProgress = easeOutCubic((u - 0.08) / 0.44);
-        sceneHandle.setDoorOpenProgress(doorOpenProgress);
-
-        const flightT = easeInOutCubic((u - 0.2) / 0.8);
-        const parallaxBlend = 1 - flightT;
-        activeParallaxX = springX * parallaxBlend;
-        activeParallaxY = springY * parallaxBlend;
-        applyEntryCurveTransform(flightT, parallaxBlend);
-
-        onEntryProgress?.(u);
-
-        if (u >= 1) {
-          activeZone = 'courtyard';
-          doorOpenProgress = 1;
-          droneRig?.resetToEntry();
-          if (droneRig) {
-            const rs = droneRig.update(camera, {
-              dtSec: clampedDt,
-              elapsedSec,
-              parallaxX: springX,
-              parallaxY: springY,
-              baseFov: framing.courtyardFov,
-              reducedMotion,
-            });
-            camPosX = rs.cameraX;
-            camPosY = rs.cameraY;
-            camPosZ = rs.cameraZ;
-            activeCameraBankRad = rs.bankRad;
-          }
-          cachedVisibleDoors = mansionHandle?.countVisibleWingDoors(camera) ?? 5;
-          if (!entryTriggered) {
-            entryTriggered = true;
-            onThresholdCrossedCb?.();
-          }
-        }
-      } else if (activeZone === 'exiting-to-gate') {
-        flightElapsedMs += Math.min(dtMs, 50);
-        const u = Math.min(1, flightElapsedMs / flightDurationMs);
-        flyProgress = 1 - u;
-
-        const exitT = easeInOutCubic(u / 0.86);
-        activeParallaxX = springX * exitT;
-        activeParallaxY = springY * exitT;
-        applyExitCurveTransform(exitT);
-
-        doorOpenProgress = 1 - easeOutCubic((u - 0.28) / 0.62);
-        sceneHandle.setDoorOpenProgress(doorOpenProgress);
-
-        const restoreSealBurst = 1 - smoothstep01((u - 0.65) / 0.35);
-        burstProgress = restoreSealBurst;
-        sceneHandle.seal3D.setUnlockBurst(restoreSealBurst);
-
-        onExitProgress?.(u);
-
-        if (u >= 1) {
-          activeZone = 'gate';
-          doorOpenProgress = 0;
-          flyProgress = 0;
-          burstProgress = 0;
-          entryTriggered = false;
-          sealChargeProgress = 0;
-          clearAllWingDoorShutters();
-          sceneHandle.setDoorOpenProgress(0);
-          sceneHandle.seal3D.setChargeProgress(0);
-          sceneHandle.seal3D.setEngaged(false);
-          sceneHandle.seal3D.setUnlockBurst(0);
-          cachedVisibleDoors = 0;
-          applyGatePose(elapsedSec);
-          onGateRestoredCb?.();
-        }
-      } else if (activeZone === 'courtyard') {
-        if (droneRig && mansionHandle) {
-          const rs = droneRig.update(camera, {
-            dtSec: clampedDt,
-            elapsedSec,
-            parallaxX: springX,
-            parallaxY: springY,
-            baseFov: framing.courtyardFov,
-            reducedMotion,
-          });
-          camPosX = rs.cameraX;
-          camPosY = rs.cameraY;
-          camPosZ = rs.cameraZ;
-          activeCameraBankRad = rs.bankRad;
-          sceneHandle.skyDomeGroup.position.set(camPosX * 0.5, camPosY * 0.5, camPosZ * 0.45);
-
-          if (rs.focusedActId !== lastAppliedWingDoorId) {
-            if (lastAppliedWingDoorId !== null) {
-              mansionHandle.setWingDoorOpenProgress(lastAppliedWingDoorId, 0);
-            }
-            lastAppliedWingDoorId = rs.focusedActId;
-            mansionHandle.setFocusedWingDoor(rs.focusedActId, rs.focusedActId ? 1 : 0);
-          }
-          if (rs.focusedActId !== null) {
-            mansionHandle.setWingDoorOpenProgress(rs.focusedActId, rs.activeDoorOpenProgress);
-          }
-          cachedVisibleDoors = mansionHandle.countVisibleWingDoors(camera);
-        }
-      } else {
-        applyGatePose(elapsedSec);
-      }
-
-      sceneHandle.update(
-        elapsedSec,
+      const rs = rig.update(camera, {
         dtSec,
-        appliedDpr,
-        activeParallaxX,
-        activeParallaxY,
-        framing.sealScale,
-        sealChargeProgress
-      );
-      mansionHandle?.update(elapsedSec);
-      atmosphereEffects?.update({
         elapsedSec,
-        chargeProgress: activeZone === 'gate' ? sealChargeProgress : 0,
-        pulseIntensity,
-        burstProgress,
-        particleMultiplier,
-        pixelRatio: appliedDpr,
-        parallaxX: activeParallaxX,
-        parallaxY: activeParallaxY,
+        parallaxX: springX,
+        parallaxY: springY,
+        baseFov: activeFov,
+        aspect: viewportW / viewportH,
+        reducedMotion,
       });
-      lease.renderer.render(sceneHandle.scene, camera);
 
-      if (elapsedMs - lastTelemetryPushMs >= 500) {
+      syncSceneVisibilityForRig();
+      exteriorHandle.update(elapsedSec);
+      if (hallHandle.group.visible) {
+        hallHandle.update(elapsedSec);
+        cachedVisibleDoors = hallHandle.countVisibleWingDoors(camera);
+      } else {
+        cachedVisibleDoors = 0;
+      }
+
+      if (composer) {
+        composer.render();
+      } else {
+        lease.renderer.render(scene, camera);
+      }
+
+      if (rs.insideMansion && options.onSealScreenOffset) {
+        options.onSealScreenOffset({ offsetX: 0, offsetY: 0, scale: 1 });
+      }
+
+      if (elapsedMs - lastTelemetryPushMs >= 450) {
         lastTelemetryPushMs = elapsedMs;
         options.onTelemetry?.(captureTelemetry());
       }
-    }, 'unified-palace-3d-loop');
+    }, 'photorealistic-mansion-loop');
 
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver((entries) => {
@@ -862,7 +603,6 @@ export async function mountUnifiedPalaceStage(
             deviceDpr,
             viewportWidth: width,
             viewportHeight: height,
-            particleMultiplier,
             cameraPose: activePose,
           });
         }
@@ -872,212 +612,140 @@ export async function mountUnifiedPalaceStage(
 
     return {
       setDoorOpenProgress(progress: number): void {
-        doorOpenProgress = Math.max(0, Math.min(1, progress));
-        sceneHandle?.setDoorOpenProgress(doorOpenProgress);
+        if (progress > 0.5) {
+          rig?.tapExteriorGate();
+        }
       },
-      setSealCalligraphyCanvas(canvas: HTMLCanvasElement): void {
-        sceneHandle?.seal3D.setCalligraphyCanvas(canvas);
+      setSealCalligraphyCanvas(): void {
+        sealTexReady = true;
         options.onTelemetry?.(captureTelemetry());
       },
-      setSealChargeProgress(progress: number): void {
-        sealChargeProgress = Math.max(0, Math.min(1, progress));
-        sceneHandle?.seal3D.setChargeProgress(sealChargeProgress);
-      },
-      setSealEngaged(engaged: boolean): void {
-        sealEngagedTarget = engaged ? 1 : 0;
-        sceneHandle?.seal3D.setEngaged(engaged);
-      },
-      triggerSealMilestonePulse(milestoneIndex: number): void {
-        pulseIntensity = 1.0;
-        sceneHandle?.seal3D.triggerMilestonePulse(milestoneIndex);
-      },
+      setSealChargeProgress(): void {},
+      setSealEngaged(): void {},
+      triggerSealMilestonePulse(): void {},
       triggerSealUnlockSurge(): void {
-        pulseIntensity = 1.0;
-        sceneHandle?.seal3D.triggerUnlockSurge();
-        options.onTelemetry?.(captureTelemetry());
+        rig?.tapExteriorGate();
       },
       startGateFlyThrough(flyOptions?: GateFlyThroughOptions): void {
-        if (disposed || activeZone === 'entering' || entryTriggered) {
-          return;
-        }
-        const useReduced = flyOptions?.reducedMotion ?? reducedMotion;
-        flightDurationMs = useReduced ? REDUCED_ENTRY_DURATION_MS : ENTRY_DURATION_MS;
-        flightElapsedMs = 0;
-        flyProgress = 0;
-        activeZone = 'entering';
-        onEntryProgress = flyOptions?.onProgress;
-        onThresholdCrossedCb = flyOptions?.onThresholdCrossed;
-        pulseIntensity = 1.0;
-        sceneHandle?.seal3D.triggerUnlockSurge();
-        sceneHandle?.seal3D.setUnlockBurst(0);
+        rig?.tapExteriorGate();
+        flyOptions?.onThresholdCrossed?.();
       },
       flyBackToGate(backOptions?: FlyBackToGateOptions): void {
-        if (disposed || activeZone === 'gate' || activeZone === 'exiting-to-gate') {
-          if (activeZone === 'gate') {
-            backOptions?.onGateRestored?.();
-          }
-          return;
-        }
-        clearAllWingDoorShutters();
-        droneRig?.resetToEntry();
-        exitStartX = camera?.position.x ?? camPosX;
-        exitStartY = camera?.position.y ?? camPosY;
-        exitStartZ = camera?.position.z ?? camPosZ;
-        exitStartFov = camera?.fov ?? framing.courtyardFov;
-
-        const useReduced = backOptions?.reducedMotion ?? reducedMotion;
-        flightDurationMs = useReduced ? REDUCED_EXIT_DURATION_MS : EXIT_DURATION_MS;
-        flightElapsedMs = 0;
-        activeZone = 'exiting-to-gate';
-        entryTriggered = false;
-        onExitProgress = backOptions?.onProgress;
-        onGateRestoredCb = backOptions?.onGateRestored;
+        rig?.resetToExterior();
+        syncSceneVisibilityForRig();
+        backOptions?.onGateRestored?.();
       },
       setWingDoorNamesCanvases(entries: readonly WingDoorPlaqueCanvasEntry[]): void {
-        mansionHandle?.setWingDoorNamesCanvases(entries);
+        hallHandle?.setWingDoorNamesCanvases(entries);
       },
       applyDroneScrollDelta(deltaNormalized: number): void {
-        if (disposed || activeZone !== 'courtyard' || !droneRig) return;
-        droneRig.applyScrollDelta(deltaNormalized);
+        rig?.applyScrollDelta(deltaNormalized);
       },
       applyDroneHorizontalDelta(deltaNormalized: number): void {
-        if (disposed || activeZone !== 'courtyard' || !droneRig) return;
-        droneRig.applyHorizontalDelta(deltaNormalized);
+        rig?.applyHorizontalDelta(deltaNormalized);
+      },
+      applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void {
+        rig?.applyFppLookDelta(deltaYawRad, deltaPitchRad);
+      },
+      tapExteriorGate(): boolean {
+        return rig?.tapExteriorGate() ?? false;
       },
       handleCanvasTap(normalizedX: number, normalizedY: number): string | null {
-        if (
-          disposed ||
-          activeZone !== 'courtyard' ||
-          !droneRig ||
-          !mansionHandle ||
-          !raycaster ||
-          !rayPointer ||
-          !camera
-        ) {
+        if (disposed || !rig || !camera || !raycaster || !rayPointer || !exteriorHandle || !hallHandle) {
           return null;
         }
         camera.updateMatrixWorld();
         rayPointer.set(normalizedX, normalizedY);
         raycaster.setFromCamera(rayPointer, camera);
-        const hits = raycaster.intersectObjects(mansionHandle.getRaycastHitMeshes(), false);
-        const rawActId = hits[0]?.object?.userData?.actId;
-        const hitActId = typeof rawActId === 'string' ? rawActId : null;
 
-        if (hitActId) {
-          const anchor =
-            mansionHandle.getWingDoorWorldAnchors().find((a) => a.actId === hitActId) ?? null;
-          droneRig.focusDoor(anchor);
-          mansionHandle.setFocusedWingDoor(hitActId, 1);
-          lastAppliedWingDoorId = hitActId;
-          return hitActId;
+        const rs = rig.getState();
+        if (!rs.insideMansion) {
+          const hits = raycaster.intersectObjects(exteriorHandle.getGateHitMeshes(), false);
+          if (hits.length > 0 && !rs.gateOpenedByTap && rig.tapExteriorGate()) {
+            return '__gate__';
+          }
+          return null;
         }
 
-        clearAllWingDoorShutters();
-        droneRig.focusDoor(null);
+        const hits = raycaster.intersectObjects(hallHandle.getRaycastHitMeshes(), false);
+        const rawActId = hits[0]?.object?.userData?.actId;
+        const hitActId = typeof rawActId === 'string' ? rawActId : null;
+        if (hitActId) {
+          const anchor =
+            hallHandle.getWingDoorWorldAnchors().find((a) => a.actId === hitActId) ?? null;
+          if (anchor) {
+            rig.focusDoor(anchor);
+            return hitActId;
+          }
+        }
+        rig.focusDoor(null);
         return null;
       },
       focusWingDoor(actId: string | null): void {
-        if (disposed || !droneRig || !mansionHandle) return;
+        if (!rig || !hallHandle) return;
         if (actId === null) {
-          clearAllWingDoorShutters();
-          droneRig.focusDoor(null);
+          rig.focusDoor(null);
           return;
         }
-        const anchor =
-          mansionHandle.getWingDoorWorldAnchors().find((a) => a.actId === actId) ?? null;
-        if (lastAppliedWingDoorId && lastAppliedWingDoorId !== actId) {
-          mansionHandle.setWingDoorOpenProgress(lastAppliedWingDoorId, 0);
-        }
-        droneRig.focusDoor(anchor);
-        mansionHandle.setFocusedWingDoor(anchor ? actId : null, anchor ? 1 : 0);
-        lastAppliedWingDoorId = anchor ? actId : null;
+        const anchor = hallHandle.getWingDoorWorldAnchors().find((a) => a.actId === actId) ?? null;
+        rig.focusDoor(anchor);
       },
       setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void {
-        droneRig?.setCallbacks(callbacks);
+        rig?.setCallbacks({
+          onFocusedDoorChange: callbacks.onFocusedDoorChange,
+          onWingDoorEnterCommit: callbacks.onWingDoorEnterCommit,
+          onExteriorPhaseChange: callbacks.onExteriorPhaseChange,
+        });
       },
       syncPalaceZone(zone: 'gate' | 'courtyard'): void {
-        if (disposed || activeZone === 'entering' || activeZone === 'exiting-to-gate') {
-          return;
-        }
-        if (zone === 'courtyard' && activeZone === 'courtyard') {
-          // Backing out of a corridor smoothly pulls the drone back out of the open door threshold
-          if (droneRig?.getState().focusedActId) {
-            droneRig.reverseOutOfDoor();
-          }
-          return;
-        }
-        if (activeZone === zone) return;
-
-        activeZone = zone;
+        if (disposed || !rig) return;
+        const rs = rig.getState();
         if (zone === 'courtyard') {
-          doorOpenProgress = 1;
-          flyProgress = 1;
-          burstProgress = 1;
-          entryTriggered = true;
-          clearAllWingDoorShutters();
-          sceneHandle?.setDoorOpenProgress(1);
-          sceneHandle?.seal3D.setUnlockBurst(1);
-          droneRig?.resetToEntry();
-          if (camera && droneRig) {
-            const rs = droneRig.update(camera, {
-              dtSec: 0.016,
-              elapsedSec: 0,
-              parallaxX: springX,
-              parallaxY: springY,
-              baseFov: framing.courtyardFov,
-              reducedMotion,
-            });
-            camPosX = rs.cameraX;
-            camPosY = rs.cameraY;
-            camPosZ = rs.cameraZ;
-            activeCameraBankRad = rs.bankRad;
+          if (!rs.insideMansion) {
+            rig.forceInsideCourtyard();
           }
-        } else {
-          doorOpenProgress = 0;
-          flyProgress = 0;
-          burstProgress = 0;
-          entryTriggered = false;
-          cachedVisibleDoors = 0;
-          clearAllWingDoorShutters();
-          droneRig?.resetToEntry();
-          sceneHandle?.setDoorOpenProgress(0);
-          sceneHandle?.seal3D.setUnlockBurst(0);
-          if (camera) applyGatePose(0);
+        } else if (rs.insideMansion) {
+          rig.resetToExterior();
         }
+        syncSceneVisibilityForRig();
       },
       getGateFlyThroughTelemetry(): GateFlyThroughTelemetry {
+        const rs = rig?.getState();
         return {
-          active: activeZone === 'entering',
-          progress: Number(flyProgress.toFixed(4)),
-          doorOpenProgress: Number(doorOpenProgress.toFixed(4)),
-          cameraZ: Number(camPosZ.toFixed(4)),
+          active: Boolean(rs && !rs.insideMansion && rs.gateOpenedByTap),
+          progress: rs?.entryProgress ?? 0,
+          doorOpenProgress: rs?.doorOpenProgress ?? 0,
+          cameraZ: rs?.cameraZ ?? 42,
         };
       },
       getPalaceStageTelemetry(): PalaceStageTelemetry {
-        const visibleCount =
-          activeZone === 'courtyard' && camera && mansionHandle
-            ? mansionHandle.countVisibleWingDoors(camera)
-            : cachedVisibleDoors;
-        const rigState = droneRig?.getState();
+        const rs = rig?.getState();
+        const size = exteriorHandle?.glbSizeMeters ?? [0, 0, 0];
         return {
           activeZone,
-          flyProgress: Number(flyProgress.toFixed(4)),
-          doorOpenProgress: Number(doorOpenProgress.toFixed(4)),
-          cameraPosition: [
-            Number(camPosX.toFixed(3)),
-            Number(camPosY.toFixed(3)),
-            Number(camPosZ.toFixed(3)),
-          ],
-          cameraEyeHeightY: Number(camPosY.toFixed(3)),
-          fppYawRad: rigState?.fppYawRad ?? 0,
-          doorDepthSpreadZ: mansionHandle?.getDoorDepthSpreadZ() ?? 0,
-          visibleWingDoorsCount: visibleCount,
-          mansionRendered: Boolean(mansionHandle && !disposed),
-          droneScrollProgress: rigState?.scrollProgress ?? 0,
-          focusedActId: rigState?.focusedActId ?? null,
-          doorEntryProgress: rigState?.doorEntryProgress ?? 0,
-          cameraBankRad: Number(activeCameraBankRad.toFixed(4)),
-          ibEnvironmentReady: Boolean(envHandle && sceneHandle?.scene.environment),
+          flyProgress: rs?.entryProgress ?? 0,
+          doorOpenProgress: rs?.doorOpenProgress ?? 0,
+          cameraPosition: [rs?.cameraX ?? 0, rs?.cameraY ?? 1.65, rs?.cameraZ ?? 42],
+          cameraEyeHeightY: rs?.cameraY ?? 1.65,
+          fppYawRad: rs?.fppYawRad ?? 0,
+          fppPitchRad: rs?.fppPitchRad ?? 0,
+          doorDepthSpreadZ: hallHandle?.getDoorDepthSpreadZ() ?? 0,
+          visibleWingDoorsCount: cachedVisibleDoors,
+          mansionRendered: Boolean(hallHandle && !disposed),
+          exteriorLoaded: Boolean(exteriorHandle && !disposed),
+          exteriorSizeMeters: size,
+          approachProgress: rs?.approachProgress ?? 0,
+          gateOpenedByTap: rs?.gateOpenedByTap ?? false,
+          entryProgress: rs?.entryProgress ?? 0,
+          onStaircase: rs?.onStaircase ?? false,
+          floorLevel: rs?.floorLevel ?? 'exterior',
+          groundFloorY: rs?.groundFloorY ?? exteriorHandle?.groundForecourtY ?? -2.84,
+          stairProgress: rs?.stairProgress ?? 0,
+          droneScrollProgress: rs?.insideMansion ? 1 : rs?.approachProgress ?? 0,
+          focusedActId: rs?.focusedActId ?? null,
+          doorEntryProgress: rs?.doorEntryProgress ?? 0,
+          cameraBankRad: 0,
+          ibEnvironmentReady: Boolean(envRT && scene?.environment),
         };
       },
       syncState,

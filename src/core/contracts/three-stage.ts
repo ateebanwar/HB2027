@@ -127,6 +127,8 @@ export interface FlyBackToGateOptions {
   readonly onGateRestored?: () => void;
 }
 
+export type PalaceFloorLevel = 'exterior' | 'ground' | 'balcony';
+
 export interface PalaceStageTelemetry {
   readonly activeZone: PalaceZone;
   readonly flyProgress: number;
@@ -134,9 +136,19 @@ export interface PalaceStageTelemetry {
   readonly cameraPosition: readonly [number, number, number];
   readonly cameraEyeHeightY: number;
   readonly fppYawRad: number;
+  readonly fppPitchRad: number;
   readonly doorDepthSpreadZ: number;
   readonly visibleWingDoorsCount: number;
   readonly mansionRendered: boolean;
+  readonly exteriorLoaded: boolean;
+  readonly exteriorSizeMeters: readonly [number, number, number];
+  readonly approachProgress: number;
+  readonly gateOpenedByTap: boolean;
+  readonly entryProgress: number;
+  readonly onStaircase: boolean;
+  readonly floorLevel: PalaceFloorLevel;
+  readonly stairProgress: number;
+  readonly groundFloorY: number;
   readonly droneScrollProgress: number;
   readonly focusedActId: string | null;
   readonly doorEntryProgress: number;
@@ -147,6 +159,12 @@ export interface PalaceStageTelemetry {
 export interface CourtyardInteractionCallbacks {
   readonly onWingDoorEnterCommit?: (actId: string) => void;
   readonly onFocusedDoorChange?: (actId: string | null, titleUrdu: string | null) => void;
+  readonly onExteriorPhaseChange?: (phase: {
+    readonly approachProgress: number;
+    readonly gateOpenedByTap: boolean;
+    readonly entryProgress: number;
+    readonly enteredMansion: boolean;
+  }) => void;
 }
 
 export interface SadarDarwaza3DHandle {
@@ -164,6 +182,8 @@ export interface SadarDarwaza3DHandle {
   syncPalaceZone(zone: 'gate' | 'courtyard'): void;
   applyDroneScrollDelta(deltaNormalized: number): void;
   applyDroneHorizontalDelta(deltaNormalized: number): void;
+  applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void;
+  tapExteriorGate(): boolean;
   handleCanvasTap(normalizedX: number, normalizedY: number): string | null;
   focusWingDoor(actId: string | null): void;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;

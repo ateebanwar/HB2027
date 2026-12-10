@@ -30,13 +30,13 @@ interface WingDoorPlacement {
   readonly scale: number;
 }
 
-// Staggered architectural placement aligned cleanly inside colonnade bays (22.4 units Z-depth spread)
+// Staggered architectural placement aligned unobstructed inside wide bays (23.2 units Z-depth spread)
 const WING_DOOR_PLACEMENTS: readonly WingDoorPlacement[] = [
-  { actId: 'act-1', titleUrdu: 'بابِ اول — طلوعِ سحر', x: -8.4, yBase: -2.0, z: -12.6, rotY: 0.96, scale: 1.0 },
-  { actId: 'act-2', titleUrdu: 'بابِ دوم — کہکشاں', x: 8.4, yBase: -2.0, z: -17.8, rotY: -0.96, scale: 1.0 },
-  { actId: 'act-3', titleUrdu: 'بابِ سوم — آئینہ خانہ', x: 0.0, yBase: -1.72, z: -35.0, rotY: 0.0, scale: 1.18 },
-  { actId: 'act-4', titleUrdu: 'بابِ چہارم — صدائے گمشدہ', x: -8.4, yBase: -2.0, z: -23.0, rotY: 0.92, scale: 1.0 },
-  { actId: 'act-5', titleUrdu: 'بابِ پنجم — عرشِ نور', x: 8.4, yBase: -2.0, z: -28.2, rotY: -0.92, scale: 1.0 },
+  { actId: 'act-1', titleUrdu: 'بابِ اول — طلوعِ سحر', x: -8.6, yBase: -2.0, z: -12.4, rotY: 0.96, scale: 1.0 },
+  { actId: 'act-2', titleUrdu: 'بابِ دوم — کہکشاں', x: 8.6, yBase: -2.0, z: -18.6, rotY: -0.96, scale: 1.0 },
+  { actId: 'act-3', titleUrdu: 'بابِ سوم — آئینہ خانہ', x: 0.0, yBase: -1.72, z: -35.6, rotY: 0.0, scale: 1.18 },
+  { actId: 'act-4', titleUrdu: 'بابِ چہارم — صدائے گمشدہ', x: -8.6, yBase: -2.0, z: -24.8, rotY: 0.92, scale: 1.0 },
+  { actId: 'act-5', titleUrdu: 'بابِ پنجم — عرشِ نور', x: 8.6, yBase: -2.0, z: -30.2, rotY: -0.92, scale: 1.0 },
 ];
 
 const DOOR_DEPTH_SPREAD_Z =
@@ -271,9 +271,9 @@ export function buildMansionCourtyard(
   }
 
   // 2. Sculpted Colonnade Pillars, Pointed Arcade Vaults, Transverse Ribs & Oculus Canopy
-  const pillarZs = [-4.8, -10.0, -15.2, -20.4, -25.6, -30.8] as const;
+  const pillarZs = [-4.2, -9.2, -14.4, -20.6, -26.8, -32.6] as const;
   for (const side of [-1, 1] as const) {
-    const px = side * 6.4;
+    const px = side * 7.0;
     for (let i = 0; i < pillarZs.length; i += 1) {
       const pz = pillarZs[i]!;
       obsidianParts.push({
@@ -295,9 +295,11 @@ export function buildMansionCourtyard(
       aoParts.push(createAoQuad(three, px, pz, 2.2, 2.2));
 
       if (i < pillarZs.length - 1) {
-        const midZ = (pz + pillarZs[i + 1]!) * 0.5;
+        const nextZ = pillarZs[i + 1]!;
+        const midZ = (pz + nextZ) * 0.5;
+        const spanRadius = Math.abs(pz - nextZ) * 0.46;
         emeraldParts.push({
-          geometry: new three.TorusGeometry(2.45, 0.15, 8, 18, Math.PI),
+          geometry: new three.TorusGeometry(spanRadius, 0.15, 8, 18, Math.PI),
           matrix: composeMatrix(three, px, 4.78, midZ, Math.PI * 0.5),
         });
       }
@@ -310,18 +312,18 @@ export function buildMansionCourtyard(
     // Outer gallery enclosure walls set back cleanly behind staggered pavilion doors
     obsidianParts.push({
       geometry: new three.BoxGeometry(0.4, 9.6, 37.0),
-      matrix: composeMatrix(three, side * 10.6, 2.6, -20.5),
+      matrix: composeMatrix(three, side * 10.8, 2.6, -20.5),
     });
   }
 
   // Coffered overhead architectural cross beams spanning the soaring nave above eye level
   for (const bz of [-8.0, -14.5, -21.0, -27.5, -33.2]) {
     emeraldParts.push({
-      geometry: new three.BoxGeometry(12.8, 0.38, 0.45),
+      geometry: new three.BoxGeometry(14.0, 0.38, 0.45),
       matrix: composeMatrix(three, 0, 7.12, bz),
     });
     goldParts.push({
-      geometry: new three.BoxGeometry(12.2, 0.09, 0.52),
+      geometry: new three.BoxGeometry(13.4, 0.09, 0.52),
       matrix: composeMatrix(three, 0, 6.9, bz),
     });
   }
@@ -872,12 +874,12 @@ export function buildMansionCourtyard(
   const anchors: WingDoorAnchor[] = WING_DOOR_PLACEMENTS.map((p) => {
     const sinR = Math.sin(p.rotY);
     const cosR = Math.cos(p.rotY);
-    const standOff = 5.4 * p.scale;
+    const standOff = 6.2 * p.scale;
     const fppEyeY = p.actId === 'act-3' ? 1.68 : 1.66;
     return {
       actId: p.actId,
       titleUrdu: p.titleUrdu,
-      worldPosition: [p.x, p.yBase + 3.55 * p.scale, p.z] as const,
+      worldPosition: [p.x, p.yBase + 2.45 * p.scale, p.z] as const,
       focusTarget: [
         Number((p.x + sinR * standOff).toFixed(2)),
         fppEyeY,

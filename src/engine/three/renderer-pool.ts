@@ -109,6 +109,7 @@ function ensurePoolRenderer(
     canvas,
     antialias: options.antialias ?? true,
     alpha: true,
+    stencil: true,
     powerPreference: 'high-performance',
     preserveDrawingBuffer: false,
   });

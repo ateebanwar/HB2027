@@ -11,6 +11,10 @@ import {
   subscribeDeviceCapabilities,
 } from '@core/device/profiler';
 import {
+  createGyroscopeFppLook,
+  type GyroscopeFppLook,
+} from '@engine/input/gyroscope-fpp-look';
+import {
   createGyroscopeSensor,
   type GyroscopeSensor,
 } from '@engine/input/gyroscope-sensor';
@@ -28,8 +32,8 @@ import { PalaceHud } from './PalaceHud';
 import { PalaceInnerPlaceholder } from './PalaceInnerPlaceholder';
 import { SadarDarwaza3DHost, type SealChargeBridge } from './SadarDarwaza3DHost';
 import {
-  applySealScreenOffsetToTrack,
   SadarDarwazaShell,
+  type ExteriorPhaseSnapshot,
 } from './SadarDarwazaShell';
 
 const INITIAL_POSE: CameraPose = {
@@ -86,6 +90,12 @@ function PalaceStageContent() {
   const [lastVramDisposed, setLastVramDisposed] = useState<VramSnapshot | null>(null);
   const [is3DReady, setIs3DReady] = useState(false);
   const [isReturningToGate, setIsReturningToGate] = useState(false);
+  const [gyroEnabled, setGyroEnabled] = useState<boolean>(false);
+  const [exteriorPhase, setExteriorPhase] = useState<ExteriorPhaseSnapshot>({
+    approachProgress: 0,
+    gateOpenedByTap: false,
+    entryProgress: 0,
+  });
   const [focusedDoor, setFocusedDoor] = useState<{
     readonly actId: string;
     readonly titleUrdu: string;
@@ -93,6 +103,7 @@ function PalaceStageContent() {
 
   const cameraRef = useRef<CameraController | null>(null);
   const gyroRef = useRef<GyroscopeSensor | null>(null);
+  const gyroFppRef = useRef<GyroscopeFppLook | null>(null);
   const is3DReadyRef = useRef<boolean>(false);
   const sealBridgeRef = useRef<SealChargeBridge | null>(null);
   const sealTrackRef = useRef<HTMLDivElement | null>(null);
@@ -137,7 +148,20 @@ function PalaceStageContent() {
       camera.setTilt(tilt);
     });
 
+    const gyroFpp = createGyroscopeFppLook();
+    gyroFppRef.current = gyroFpp;
+    const syncGyroTimer = window.setTimeout(() => {
+      setGyroEnabled(gyroFpp.isEnabled());
+    }, 0);
+    const unsubGyroFpp = gyroFpp.subscribe((dYaw, dPitch) => {
+      sealBridgeRef.current?.applyFppLookDelta(dYaw, dPitch);
+    });
+
     return () => {
+      window.clearTimeout(syncGyroTimer);
+      unsubGyroFpp();
+      gyroFpp.dispose();
+      gyroFppRef.current = null;
       unsubGyro();
       gyro.dispose();
       gyroRef.current = null;
@@ -184,8 +208,27 @@ function PalaceStageContent() {
     if (gyroRef.current) {
       void gyroRef.current.requestPermission();
     }
+    const fppGyro = gyroFppRef.current;
+    if (fppGyro && !fppGyro.isEnabled() && fppGyro.getPermissionState() === 'prompt') {
+      void fppGyro.enable().then((res) => {
+        setGyroEnabled(res === 'granted');
+      });
+    }
     playAudioChime('tap');
   }, [playAudioChime, unlockAudio]);
+
+  const handleToggleGyro = useCallback(() => {
+    const fppGyro = gyroFppRef.current;
+    if (!fppGyro) return;
+    if (fppGyro.isEnabled()) {
+      fppGyro.disable();
+      setGyroEnabled(false);
+    } else {
+      void fppGyro.enable().then((res) => {
+        setGyroEnabled(res === 'granted');
+      });
+    }
+  }, []);
 
   const handleChargeStep = useCallback(
     (progress: number) => {
@@ -228,6 +271,32 @@ function PalaceStageContent() {
   const handleDroneHorizontalDelta = useCallback((deltaNormalized: number) => {
     sealBridgeRef.current?.applyDroneHorizontalDelta(deltaNormalized);
   }, []);
+
+  const handleFppLookDelta = useCallback((deltaYawRad: number, deltaPitchRad: number) => {
+    sealBridgeRef.current?.applyFppLookDelta(deltaYawRad, deltaPitchRad);
+  }, []);
+
+  const handleExteriorPhaseChange = useCallback(
+    (phase: {
+      readonly approachProgress: number;
+      readonly gateOpenedByTap: boolean;
+      readonly entryProgress: number;
+      readonly enteredMansion: boolean;
+    }) => {
+      setExteriorPhase({
+        approachProgress: phase.approachProgress,
+        gateOpenedByTap: phase.gateOpenedByTap,
+        entryProgress: phase.entryProgress,
+      });
+      if (phase.enteredMansion && prevLevelRef.current === 'gate') {
+        playAudioChime('unlock');
+        enterPalace();
+      } else if (!phase.enteredMansion && prevLevelRef.current === 'courtyard') {
+        stepUp();
+      }
+    },
+    [enterPalace, playAudioChime, stepUp]
+  );
 
   const handleCanvasTap = useCallback(
     (normalizedX: number, normalizedY: number) => {
@@ -283,8 +352,8 @@ function PalaceStageContent() {
     [reducedMotion, state.location.level, teleportTo]
   );
 
-  const handleSealScreenOffset = useCallback((offset: SealProjectedOffset) => {
-    applySealScreenOffsetToTrack(sealTrackRef.current, offset);
+  const handleSealScreenOffset = useCallback((_offset: SealProjectedOffset) => {
+    void _offset;
   }, []);
 
   const handle3DSceneReady = useCallback(() => {
@@ -330,6 +399,7 @@ function PalaceStageContent() {
           onVramDisposed={handleVramDisposed}
           onWingDoorEnterCommit={handleWingDoorEnterCommit}
           onFocusedDoorChange={handleFocusedDoorChange}
+          onExteriorPhaseChange={handleExteriorPhaseChange}
         />
 
         {state.location.level === 'gate' ? (
@@ -339,6 +409,7 @@ function PalaceStageContent() {
             cameraPose={cameraPose}
             stageMetrics={stageMetrics}
             reducedMotion={reducedMotion}
+            exteriorPhase={exteriorPhase}
             sealBridgeRef={sealBridgeRef}
             sealTrackRef={sealTrackRef}
             onUnlockStart={handleUnlockStart}
@@ -354,6 +425,7 @@ function PalaceStageContent() {
             focusedDoor={focusedDoor}
             onDroneScrollDelta={handleDroneScrollDelta}
             onDroneHorizontalDelta={handleDroneHorizontalDelta}
+            onFppLookDelta={handleFppLookDelta}
             onCanvasTap={handleCanvasTap}
             onUnfocusDoor={handleUnfocusDoor}
             onOpenCorridor={openCorridor}
@@ -368,6 +440,8 @@ function PalaceStageContent() {
           acts={acts}
           diwan={diwan}
           audioState={audioState}
+          gyroEnabled={gyroEnabled}
+          onToggleGyro={handleToggleGyro}
           onUnlockAudio={unlockAudio}
           onToggleMute={setAudioMuted}
           onStepBack={handleStepBack}
