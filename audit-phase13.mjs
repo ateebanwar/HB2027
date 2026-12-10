@@ -252,14 +252,29 @@ async function main() {
       await sleep(250);
     }
 
-    // Use native CDP DeviceOrientation sensor override (real browser deviceorientation stream!) + Event fallback
+    // Stream realistic smooth DeviceOrientation angle increments rotating yaw ~25 deg left
     await cdp.send('DeviceOrientation.setDeviceOrientationOverride', { alpha: 0, beta: 90, gamma: 0 });
-    await sleep(160);
-    for (let step = 1; step <= 8; step++) {
-      await cdp.send('DeviceOrientation.setDeviceOrientationOverride', { alpha: 25, beta: 92, gamma: 0 });
-      await sleep(60);
+    await sleep(120);
+    for (let step = 1; step <= 14; step++) {
+      const frac = step / 14;
+      await cdp.send('DeviceOrientation.setDeviceOrientationOverride', {
+        alpha: Number((25 * frac).toFixed(2)),
+        beta: Number((90 + 2 * frac).toFixed(2)),
+        gamma: 0,
+      });
+      await sleep(35);
     }
-    await sleep(300);
+    // Settle remaining low-pass steps cleanly
+    for (let s = 1; s <= 10; s++) {
+      await cdp.send('DeviceOrientation.setDeviceOrientationOverride', {
+        alpha: Number((25 + (s % 2) * 0.05).toFixed(3)),
+        beta: 92,
+        gamma: 0,
+      });
+      await sleep(30);
+    }
+    await cdp.send('DeviceOrientation.clearDeviceOrientationOverride');
+    await sleep(250);
     const afterGyroYaw = await cdp.evalExpr(`window.__QASR_GET_PALACE_STAGE_TELEMETRY__?.()`);
     const gyroDiag = await cdp.evalExpr(`({
       gyroBtnAttr: document.querySelector('[data-hud-gyro="true"]')?.getAttribute('data-gyro-enabled'),
@@ -292,7 +307,7 @@ async function main() {
       [0, 5.2],
     ];
     for (const targetPt of extWaypoints) {
-      for (let step = 0; step < 26; step++) {
+      for (let step = 0; step < 50; step++) {
         const cur = await cdp.evalExpr(`window.__QASR_GET_PALACE_STAGE_TELEMETRY__?.()`);
         if (!cur) break;
         const [cx, , cz] = cur.cameraPosition;
@@ -309,10 +324,10 @@ async function main() {
           await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 180, y: 400, button: 'left', clickCount: 1 });
           await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 180 + dragPx, y: 400, button: 'left' });
           await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 180 + dragPx, y: 400, button: 'left', clickCount: 1 });
-          await sleep(40);
+          await sleep(35);
         }
-        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 180, y: 400, deltaX: 0, deltaY: 200 });
-        await sleep(60);
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 180, y: 400, deltaX: 0, deltaY: 260 });
+        await sleep(55);
       }
     }
     await sleep(450);
@@ -373,11 +388,24 @@ async function main() {
     // 6. Test 360-deg gyro yaw + upward pitch (+55..65 deg toward chandeliers) & climb left curved staircase to balcony
     await cdp.send('DeviceOrientation.setDeviceOrientationOverride', { alpha: 25, beta: 90, gamma: 0 });
     await sleep(100);
-    for (let i = 1; i <= 12; i++) {
-      await cdp.send('DeviceOrientation.setDeviceOrientationOverride', { alpha: 205, beta: 148, gamma: 0 });
-      await sleep(50);
+    for (let i = 1; i <= 18; i++) {
+      const f = i / 18;
+      await cdp.send('DeviceOrientation.setDeviceOrientationOverride', {
+        alpha: Number((25 + 180 * f).toFixed(2)),
+        beta: Number((90 + 58 * f).toFixed(2)),
+        gamma: 0,
+      });
+      await sleep(35);
     }
-    await sleep(200);
+    for (let s = 1; s <= 10; s++) {
+      await cdp.send('DeviceOrientation.setDeviceOrientationOverride', {
+        alpha: Number((205 + (s % 2) * 0.05).toFixed(3)),
+        beta: 148,
+        gamma: 0,
+      });
+      await sleep(30);
+    }
+    await sleep(220);
     await cdp.send('DeviceOrientation.clearDeviceOrientationOverride');
     await sleep(300);
     const fullSpinTel = await cdp.evalExpr(`window.__QASR_GET_PALACE_STAGE_TELEMETRY__?.()`);
