@@ -734,6 +734,7 @@ export async function mountUnifiedPalaceStage(
           return null;
         }
         camera.updateMatrixWorld();
+        scene?.updateMatrixWorld();
         rayPointer.set(normalizedX, normalizedY);
         raycaster.setFromCamera(rayPointer, camera);
 
@@ -796,7 +797,7 @@ export async function mountUnifiedPalaceStage(
         const bdayInteract = firstBirthdayHit?.userData?.birthdayInteract;
         if (bdayInteract === 'balloon') {
           const distToBalloon = Math.hypot(rs.cameraX, rs.cameraZ - -3.35);
-          if (distToBalloon <= 6.5 && rs.groundFloorY < 1.2) {
+          if (distToBalloon <= 7.5 && rs.groundFloorY < 1.2) {
             if (hall.tapBirthdayBalloon(camera)) {
               return '__birthday_balloon__';
             }
@@ -853,7 +854,7 @@ export async function mountUnifiedPalaceStage(
               if (rig.walkOutOfExteriorGate()) {
                 return rawTapId;
               }
-            } else if (rs.cameraZ >= -0.35 && Math.abs(rs.cameraX) <= 2.3 && rs.groundFloorY < 0.85) {
+            } else if (rs.cameraZ >= -2.5 && Math.abs(rs.cameraX) <= 3.0 && rs.groundFloorY < 0.85) {
               rig.openInteriorExitGate();
               return rawTapId;
             }

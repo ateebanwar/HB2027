@@ -318,15 +318,18 @@ export function createBirthdayBalloonAndLetter(
 
   const heroBalloonGeo = new three.SphereGeometry(0.62, 32, 24);
   const heroBalloonMat = new three.MeshPhysicalMaterial({
-    color: 0xf4bdb6,
-    metalness: 0.72,
-    roughness: 0.16,
-    clearcoat: 0.9,
+    color: 0xf7b9bf,
+    metalness: 0.48,
+    roughness: 0.18,
+    emissive: 0x62242c,
+    emissiveIntensity: 0.42,
+    clearcoat: 0.92,
     clearcoatRoughness: 0.08,
     envMapIntensity: 2.1,
   });
   const heroBalloonMesh = new three.Mesh(heroBalloonGeo, heroBalloonMat);
   heroBalloonMesh.scale.set(1.0, 1.14, 0.94);
+  heroBalloonMesh.userData.birthdayInteract = 'balloon';
   heroBalloonMesh.frustumCulled = false;
 
   // Front Curved Spherical Label Cap (+Z equator, crisp undistorted UVs!)
@@ -354,14 +357,18 @@ export function createBirthdayBalloonAndLetter(
   );
   const labelCapMat = new three.MeshStandardMaterial({
     map: labelTex,
+    emissiveMap: labelTex,
+    emissive: 0xffe4a0,
+    emissiveIntensity: 0.65,
     transparent: true,
     roughness: 0.25,
-    metalness: 0.3,
+    metalness: 0.28,
     depthWrite: false,
     envMapIntensity: 1.3,
   });
   const labelCapMesh = new three.Mesh(labelCapGeo, labelCapMat);
   labelCapMesh.scale.set(1.0, 1.14, 0.94);
+  labelCapMesh.userData.birthdayInteract = 'balloon';
   labelCapMesh.frustumCulled = false;
 
   const collarGeo = new three.CylinderGeometry(0.055, 0.082, 0.06, 14);
@@ -432,11 +439,13 @@ export function createBirthdayBalloonAndLetter(
     transparent: true,
     opacity: 0.0,
     depthWrite: false,
+    side: three.DoubleSide,
   });
-  const balloonHitGeo = new three.SphereGeometry(0.95, 12, 10);
+  const balloonHitGeo = new three.SphereGeometry(1.12, 16, 12);
   const balloonHitMesh = new three.Mesh(balloonHitGeo, hitProxyMat);
   balloonHitMesh.userData.birthdayInteract = 'balloon';
   balloonHitMesh.visible = false;
+  haloRingMesh.userData.birthdayInteract = 'balloon';
 
   balloonRig.add(
     heroBalloonMesh,
@@ -623,10 +632,12 @@ export function createBirthdayBalloonAndLetter(
   const folioThickness = 0.008;
   const centerBackingGeo = new three.BoxGeometry(folioW, folioH, folioThickness);
   const centerBackingMesh = new three.Mesh(centerBackingGeo, parchmentBackMat);
+  centerBackingMesh.userData.birthdayInteract = 'letter';
 
   const centerFaceGeo = new three.PlaneGeometry(folioW - 0.006, folioH - 0.006);
   const centerFaceMesh = new three.Mesh(centerFaceGeo, letterPageMat);
   centerFaceMesh.position.z = folioThickness * 0.5 + 0.0012;
+  centerFaceMesh.userData.birthdayInteract = 'letter';
 
   // Gold edge trim around folio
   const letterGoldEdgeGeo = new three.BoxGeometry(folioW + 0.012, folioH + 0.012, folioThickness * 0.65);
@@ -656,12 +667,14 @@ export function createBirthdayBalloonAndLetter(
   const flapGeo = new three.BoxGeometry(folioW, flapH, 0.005);
   const bottomFlapMesh = new three.Mesh(flapGeo, flapMat);
   bottomFlapMesh.position.y = flapH * 0.5;
+  bottomFlapMesh.userData.birthdayInteract = 'letter';
 
   // Raised Crimson-Gold Wax Seal Disk centered on top of the L-fold flap
   const waxSealGeo = new three.CylinderGeometry(0.044, 0.048, 0.012, 24);
   waxSealGeo.rotateX(Math.PI * 0.5);
   const waxSealMesh = new three.Mesh(waxSealGeo, waxMat);
   waxSealMesh.position.set(0, flapH - 0.01, 0.008);
+  waxSealMesh.userData.birthdayInteract = 'letter';
   bottomFlapPivot.add(bottomFlapMesh, waxSealMesh);
 
   // Raycast hit proxy around sealed floating letter
@@ -825,8 +838,8 @@ export function createBirthdayBalloonAndLetter(
     if (currentStage === 'popping' || currentStage === 'letter_floating') {
       foldingShut = false;
       letterHitMesh.visible = false;
-      const dist = camAspect < 0.85 ? 0.92 : 0.72;
-      unfoldedTargetScale = camAspect < 0.85 ? 0.86 : 1.04;
+      const dist = camAspect < 0.85 ? 1.08 : 0.72;
+      unfoldedTargetScale = camAspect < 0.85 ? 0.78 : 1.04;
       desiredUnfoldPos.copy(camPos).addScaledVector(camForward, dist);
       setStage('letter_unfolded');
       return true;
@@ -881,7 +894,7 @@ export function createBirthdayBalloonAndLetter(
     stageElapsedSec += dt;
 
     if (currentStage === 'balloon_ready') {
-      const descendT = easeOutCubic(stageElapsedSec / 1.35);
+      const descendT = easeOutCubic(stageElapsedSec / 0.95);
       const bobY = Math.sin(elapsedSec * 2.1) * 0.055;
       balloonRig.position.set(
         BALLOON_ANCHOR[0] + Math.sin(elapsedSec * 0.9) * 0.04,
@@ -992,8 +1005,8 @@ export function createBirthdayBalloonAndLetter(
       if (camera) {
         camera.getWorldPosition(camWorldPosTmp);
         camera.getWorldDirection(camFwdTmp);
-        unfoldedTargetScale = camera.aspect < 0.85 ? 0.86 : 1.04;
-        const dist = camera.aspect < 0.85 ? 0.92 : 0.72;
+        unfoldedTargetScale = camera.aspect < 0.85 ? 0.78 : 1.04;
+        const dist = camera.aspect < 0.85 ? 1.08 : 0.72;
         desiredUnfoldPos.copy(camWorldPosTmp).addScaledVector(camFwdTmp, dist);
         const posLerp = 1 - Math.exp(-dt * 12);
         letterRoot.position.lerp(desiredUnfoldPos, posLerp);
@@ -1059,7 +1072,17 @@ export function createBirthdayBalloonAndLetter(
 
   return {
     group,
-    getInteractiveHitMeshes: () => [balloonHitMesh, letterHitMesh],
+    getInteractiveHitMeshes: () => [
+      balloonHitMesh,
+      heroBalloonMesh,
+      labelCapMesh,
+      haloRingMesh,
+      letterHitMesh,
+      centerBackingMesh,
+      centerFaceMesh,
+      bottomFlapMesh,
+      waxSealMesh,
+    ],
     getStage: () => currentStage,
     triggerEntranceBalloon,
     handleBalloonTapped,
