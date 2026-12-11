@@ -4,7 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { QualityBudget } from '@core/contracts/chamber';
 import type { TeleportTarget } from '@core/contracts/navigation';
 import type { CameraPose } from '@core/contracts/spatial';
-import type { SealProjectedOffset, VramSnapshot } from '@core/contracts/three-stage';
+import type {
+  BirthdayMomentStage,
+  PalacePreloadProgress,
+  SealProjectedOffset,
+  VramSnapshot,
+} from '@core/contracts/three-stage';
 import {
   getBaselineCapabilities,
   getDeviceCapabilitiesSnapshot,
@@ -35,6 +40,7 @@ import {
   SadarDarwazaShell,
   type ExteriorPhaseSnapshot,
 } from './SadarDarwazaShell';
+import { NastaleeqText } from '@shared/typography/NastaleeqText';
 
 const INITIAL_POSE: CameraPose = {
   x: 0,
@@ -89,6 +95,13 @@ function PalaceStageContent() {
   const [qualityBudget, setQualityBudget] = useState<QualityBudget>(INITIAL_QUALITY_BUDGET);
   const [lastVramDisposed, setLastVramDisposed] = useState<VramSnapshot | null>(null);
   const [is3DReady, setIs3DReady] = useState(false);
+  const [preloadProgress, setPreloadProgress] = useState<PalacePreloadProgress>({
+    percent: 0,
+    stageLabel: 'Loading Mansion Architecture',
+    stageLabelUrdu: 'قصرِ کائنات کی عمارت لوڈ ہو رہی ہے',
+    complete: false,
+  });
+  const [showPreloaderOverlay, setShowPreloaderOverlay] = useState(true);
   const [isReturningToGate, setIsReturningToGate] = useState(false);
   const [gyroEnabled, setGyroEnabled] = useState<boolean>(false);
   const [exteriorPhase, setExteriorPhase] = useState<ExteriorPhaseSnapshot>({
@@ -100,6 +113,7 @@ function PalaceStageContent() {
     readonly actId: string;
     readonly titleUrdu: string;
   } | null>(null);
+  const [birthdayStage, setBirthdayStage] = useState<BirthdayMomentStage>('idle');
 
   const cameraRef = useRef<CameraController | null>(null);
   const gyroRef = useRef<GyroscopeSensor | null>(null);
@@ -109,6 +123,7 @@ function PalaceStageContent() {
   const sealTrackRef = useRef<HTMLDivElement | null>(null);
   const poseBridgeRef = useRef<((pose: CameraPose) => void) | null>(null);
   const prevLevelRef = useRef(state.location.level);
+  const exitedViaWalkRef = useRef(false);
 
   useEffect(() => {
     // Purge any stale service workers so LAN mobile browsers never serve cached legacy builds.
@@ -121,6 +136,13 @@ function PalaceStageContent() {
           }
         })
         .catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    // Wait until startup preload & shader warmup finish so loading slices never trigger false FPS downgrades.
+    if (!preloadProgress.complete) {
+      return;
     }
 
     const monitor = createFrameMonitor({
@@ -136,7 +158,7 @@ function PalaceStageContent() {
       unsubMonitor();
       monitor.stop();
     };
-  }, [capabilities.isServer, capabilities.performanceTier]);
+  }, [preloadProgress.complete, capabilities.isServer, capabilities.performanceTier]);
 
   useEffect(() => {
     const camera = createCameraController({
@@ -193,11 +215,16 @@ function PalaceStageContent() {
 
     if (bridge && prevLevel !== state.location.level) {
       if (state.location.level === 'gate') {
-        const telemetry = bridge.getPalaceStageTelemetry();
-        if (telemetry && telemetry.activeZone === 'courtyard') {
-          bridge.flyBackToGate({ reducedMotion });
+        if (exitedViaWalkRef.current) {
+          exitedViaWalkRef.current = false;
+        } else {
+          const telemetry = bridge.getPalaceStageTelemetry();
+          if (telemetry && telemetry.activeZone === 'courtyard') {
+            bridge.flyBackToGate({ reducedMotion });
+          }
         }
       } else if (state.location.level === 'courtyard') {
+        exitedViaWalkRef.current = false;
         const telemetry = bridge.getPalaceStageTelemetry();
         if (telemetry && (telemetry.activeZone === 'gate' || prevLevel === 'corridor')) {
           bridge.syncPalaceZone('courtyard');
@@ -301,9 +328,11 @@ function PalaceStageContent() {
         entryProgress: phase.entryProgress,
       });
       if (phase.enteredMansion && prevLevelRef.current === 'gate') {
+        exitedViaWalkRef.current = false;
         playAudioChime('unlock');
         enterPalace();
       } else if (!phase.enteredMansion && prevLevelRef.current === 'courtyard') {
+        exitedViaWalkRef.current = true;
         stepUp();
       }
     },
@@ -313,12 +342,24 @@ function PalaceStageContent() {
   const handleCanvasTap = useCallback(
     (normalizedX: number, normalizedY: number) => {
       const hitActId = sealBridgeRef.current?.handleCanvasTap(normalizedX, normalizedY) ?? null;
-      if (hitActId) {
+      if (hitActId === '__birthday_balloon__') {
+        playAudioChime('balloon-pop');
+      } else if (hitActId === '__birthday_letter__') {
+        playAudioChime('letter-unfold');
+      } else if (hitActId) {
         playAudioChime('tap');
       }
     },
     [playAudioChime]
   );
+
+  const handleCloseBirthdayLetter = useCallback(() => {
+    sealBridgeRef.current?.closeBirthdayLetter();
+  }, []);
+
+  const handleBirthdayStageChange = useCallback((stage: BirthdayMomentStage) => {
+    setBirthdayStage(stage);
+  }, []);
 
   const handleUnfocusDoor = useCallback(() => {
     sealBridgeRef.current?.focusWingDoor(null);
@@ -342,6 +383,10 @@ function PalaceStageContent() {
     },
     []
   );
+
+  const handleEntranceCelebration = useCallback(() => {
+    playAudioChime('celebration');
+  }, [playAudioChime]);
 
   const handleTeleport = useCallback(
     (target: TeleportTarget) => {
@@ -371,10 +416,30 @@ function PalaceStageContent() {
   const handle3DSceneReady = useCallback(() => {
     is3DReadyRef.current = true;
     setIs3DReady(true);
+    setPreloadProgress({
+      percent: 100,
+      stageLabel: 'Palace Ready',
+      stageLabelUrdu: 'قصرِ کائنات تیار ہے',
+      complete: true,
+    });
     poseBridgeRef.current = (pose: CameraPose) => {
       sealBridgeRef.current?.setCameraPose(pose);
     };
   }, []);
+
+  const handlePreloadProgress = useCallback((progress: PalacePreloadProgress) => {
+    setPreloadProgress(progress);
+  }, []);
+
+  useEffect(() => {
+    if (!preloadProgress.complete) return;
+    const timer = window.setTimeout(() => {
+      setShowPreloaderOverlay(false);
+    }, 380);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [preloadProgress.complete]);
 
   const handleVramDisposed = useCallback((snapshot: VramSnapshot) => {
     is3DReadyRef.current = false;
@@ -408,11 +473,68 @@ function PalaceStageContent() {
           sealChargeBridgeRef={sealBridgeRef}
           onSealScreenOffset={handleSealScreenOffset}
           onSceneReady={handle3DSceneReady}
+          onPreloadProgress={handlePreloadProgress}
           onVramDisposed={handleVramDisposed}
           onWingDoorEnterCommit={handleWingDoorEnterCommit}
           onFocusedDoorChange={handleFocusedDoorChange}
+          onEntranceCelebration={handleEntranceCelebration}
+          onBirthdayStageChange={handleBirthdayStageChange}
           onExteriorPhaseChange={handleExteriorPhaseChange}
         />
+
+        {showPreloaderOverlay ? (
+          <div
+            data-palace-preloader="true"
+            data-preload-percent={preloadProgress.percent}
+            data-preload-complete={String(preloadProgress.complete)}
+            className="fixed inset-0 z-30 flex flex-col items-center justify-center px-6 text-center transition-opacity duration-350"
+            style={{
+              opacity: preloadProgress.complete ? 0 : 1,
+              pointerEvents: preloadProgress.complete ? 'none' : 'auto',
+              background:
+                'radial-gradient(ellipse 120% 85% at 50% 24%, #0d2b33 0%, #06181e 50%, #030a0d 100%)',
+            }}
+          >
+            <div className="w-full max-w-sm rounded-3xl border border-[#d4af37]/30 bg-[#051419]/85 px-6 py-8 shadow-[0_24px_60px_rgba(0,0,0,0.65)] backdrop-blur-md">
+              <NastaleeqText
+                as="h2"
+                goldGlow
+                className="text-2xl text-[#f5d684]"
+                style={{ lineHeight: 2.0 }}
+              >
+                قصرِ کائنات
+              </NastaleeqText>
+              <NastaleeqText
+                as="p"
+                className="mt-1 text-sm text-[#e8dfcc]/90"
+                style={{ lineHeight: 1.9 }}
+              >
+                {preloadProgress.stageLabelUrdu}
+              </NastaleeqText>
+              <p className="mt-2 text-xs tracking-wider text-[#d4af37]/85 uppercase">
+                {preloadProgress.stageLabel}
+              </p>
+              <div className="mt-5 h-2 w-full overflow-hidden rounded-full border border-[#d4af37]/25 bg-[#030b0e]">
+                <div
+                  data-preload-bar="true"
+                  className="h-full rounded-full transition-[width] duration-150 ease-out"
+                  style={{
+                    width: `${preloadProgress.percent}%`,
+                    background:
+                      'linear-gradient(90deg, #9f7c23 0%, #d4af37 50%, #fae39c 100%)',
+                    boxShadow: '0 0 12px rgba(245, 214, 132, 0.5)',
+                  }}
+                />
+              </div>
+              <p
+                data-preload-pct-text="true"
+                className="mt-2.5 font-mono text-xs font-semibold tabular-nums text-[#f5d684]"
+              >
+                {preloadProgress.percent}%
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         {state.location.level === 'gate' ? (
           <SadarDarwazaShell
@@ -435,6 +557,8 @@ function PalaceStageContent() {
             location={state.location}
             acts={acts}
             focusedDoor={focusedDoor}
+            birthdayStage={birthdayStage}
+            onCloseBirthdayLetter={handleCloseBirthdayLetter}
             onDroneScrollDelta={handleDroneScrollDelta}
             onDroneHorizontalDelta={handleDroneHorizontalDelta}
             onFppLookDelta={handleFppLookDelta}

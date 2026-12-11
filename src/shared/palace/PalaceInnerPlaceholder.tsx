@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { BIRTHDAY_LETTER_CONTENT } from '@core/contracts/birthday-letter';
 import type { ActDefinition, ActId, ChamberId } from '@core/contracts/chamber';
 import type { UrduCouplet } from '@core/contracts/blueprint';
 import type { PalaceLocation } from '@core/contracts/navigation';
+import type { BirthdayMomentStage } from '@core/contracts/three-stage';
 import { chamberRegistry } from '@registry/resolver';
 import { NastaleeqText } from '@shared/typography/NastaleeqText';
 
@@ -11,6 +13,8 @@ export interface PalaceInnerPlaceholderProps {
   readonly location: PalaceLocation;
   readonly acts: readonly ActDefinition[];
   readonly focusedDoor: { readonly actId: string; readonly titleUrdu: string } | null;
+  readonly birthdayStage?: BirthdayMomentStage;
+  readonly onCloseBirthdayLetter?: () => void;
   readonly onDroneScrollDelta: (deltaNormalized: number) => void;
   readonly onDroneHorizontalDelta: (deltaNormalized: number) => void;
   readonly onFppLookDelta: (deltaYawRad: number, deltaPitchRad: number) => void;
@@ -31,6 +35,8 @@ export interface PalaceInnerPlaceholderProps {
 export function PalaceInnerPlaceholder({
   location,
   focusedDoor,
+  birthdayStage = 'idle',
+  onCloseBirthdayLetter,
   onDroneScrollDelta,
   onFppLookDelta,
   onCanvasTap,
@@ -136,6 +142,7 @@ export function PalaceInnerPlaceholder({
         data-palace-courtyard="true"
         data-palace-inner="courtyard"
         data-focused-door={focusedDoor?.actId ?? 'none'}
+        data-birthday-stage={birthdayStage}
         className="fixed inset-0 z-10 touch-none select-none"
         onPointerDown={(e) => {
           if (twoFingerRef.current !== null) return;
@@ -203,7 +210,13 @@ export function PalaceInnerPlaceholder({
             >
               {focusedDoor
                 ? `${focusedDoor.titleUrdu} — اندر بڑھیں`
-                : '۳۶۰° دیکھنے کو ڈریگ کریں • چلنے کو سکرول کریں'}
+                : birthdayStage === 'balloon_ready'
+                  ? 'رُخسار کے غبارے پر ٹیپ کریں'
+                  : birthdayStage === 'letter_floating'
+                    ? 'خَط کھولنے کے لیے ٹیپ کریں'
+                    : birthdayStage === 'letter_unfolded'
+                      ? BIRTHDAY_LETTER_CONTENT.letterTitleUrdu
+                      : '۳۶۰° دیکھنے کو ڈریگ کریں • چلنے کو سکرول کریں'}
             </NastaleeqText>
             {focusedDoor && (
               <button
@@ -227,47 +240,71 @@ export function PalaceInnerPlaceholder({
           </div>
         </div>
 
-        {/* Bottom-Center Compact Walk Stepper for Smartphone FPP Roam & Stair Climbing */}
+        {/* Bottom-Center Compact Walk Stepper or Close Letter Action */}
         <div
           className="pointer-events-none fixed inset-x-0 flex justify-center gap-2 px-16"
           style={{ bottom: 'max(0.75rem, calc(var(--safe-bottom) + 0.5rem))' }}
         >
-          <button
-            type="button"
-            data-fpp-walk-backward="true"
-            aria-label="Walk backward"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              startHoldWalk(-1);
-            }}
-            onPointerUp={(e) => {
-              e.stopPropagation();
-              stopHoldWalk();
-            }}
-            onPointerLeave={stopHoldWalk}
-            onPointerCancel={stopHoldWalk}
-            className="pointer-events-auto qasr-neumorph flex h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#d4af37]/35 bg-[#06131a]/75 px-3.5 text-xs text-[#f4efe4] active:scale-95"
-          >
-            <NastaleeqText as="span">پیچھے</NastaleeqText>
-          </button>
-          <button
-            type="button"
-            data-fpp-walk-forward="true"
-            aria-label="Walk forward"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              startHoldWalk(1);
-            }}
-            onPointerUp={(e) => {
-              e.stopPropagation();
-              stopHoldWalk();
-            }}
-            onPointerLeave={stopHoldWalk}
-            onPointerCancel={stopHoldWalk}
-            className="pointer-events-auto qasr-neumorph flex h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#f5d684]/50 bg-[#0a212a]/85 px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
-          >
-            <NastaleeqText as="span" goldGlow>آگے بڑھیں</NastaleeqText>
-          </button>
+          {birthdayStage === 'letter_unfolded' ? (
+            <button
+              type="button"
+              data-close-birthday-letter="true"
+              aria-label="Close birthday letter"
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => {
+                e.stopPropagation();
+                onCloseBirthdayLetter?.();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCloseBirthdayLetter?.();
+              }}
+              className="pointer-events-auto qasr-neumorph flex h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#f5d684]/65 bg-[#081b22]/92 px-6 text-sm font-semibold text-[#f5d684] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md active:scale-95"
+            >
+              <NastaleeqText as="span" goldGlow>
+                {BIRTHDAY_LETTER_CONTENT.closeButtonLabelUrdu}
+              </NastaleeqText>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                data-fpp-walk-backward="true"
+                aria-label="Walk backward"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  startHoldWalk(-1);
+                }}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                  stopHoldWalk();
+                }}
+                onPointerLeave={stopHoldWalk}
+                onPointerCancel={stopHoldWalk}
+                className="pointer-events-auto qasr-neumorph flex h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#d4af37]/35 bg-[#06131a]/75 px-3.5 text-xs text-[#f4efe4] active:scale-95"
+              >
+                <NastaleeqText as="span">پیچھے</NastaleeqText>
+              </button>
+              <button
+                type="button"
+                data-fpp-walk-forward="true"
+                aria-label="Walk forward"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  startHoldWalk(1);
+                }}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                  stopHoldWalk();
+                }}
+                onPointerLeave={stopHoldWalk}
+                onPointerCancel={stopHoldWalk}
+                className="pointer-events-auto qasr-neumorph flex h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#f5d684]/50 bg-[#0a212a]/85 px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
+              >
+                <NastaleeqText as="span" goldGlow>آگے بڑھیں</NastaleeqText>
+              </button>
+            </>
+          )}
         </div>
       </div>
     );

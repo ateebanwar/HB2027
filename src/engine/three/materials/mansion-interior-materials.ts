@@ -4,6 +4,9 @@ import type { ThreeNamespace } from '../loader';
 
 export interface MansionInteriorMaterialBundle {
   readonly creamMarbleWall: THREE.Material;
+  readonly suiteWallUpperMat: THREE.Material;
+  readonly suiteCeilingMat: THREE.Material;
+  readonly suiteWainscotMat: THREE.Material;
   readonly ivoryMolding: THREE.Material;
   readonly carraraMarble: THREE.Material;
   readonly brightStairMarble: THREE.Material;
@@ -18,6 +21,7 @@ export interface MansionInteriorMaterialBundle {
   readonly tuftedLeather: THREE.Material;
   readonly velvetRose: THREE.Material;
   readonly velvetEmerald: THREE.Material;
+  readonly suiteVelvetSapphire: THREE.Material;
   readonly palmFoliageMat: THREE.Material;
   readonly brushedBrass: THREE.Material;
   readonly exteriorSandstone: THREE.Material;
@@ -426,13 +430,39 @@ export function createMansionInteriorMaterials(
     aniso
   );
 
-  // Moody Antique Sandstone / Dusky Parchment-Taupe Wall Plaster (#7d7160..#928471, roughness 0.72)
+  // Moody Antique Sandstone / Dusky Parchment-Taupe Wall Plaster (#7d7160..#928471, roughness 0.72) for GRAND_HALL
   const creamMarbleWall = new three.MeshStandardMaterial({
     color: 0x8a7d6c,
     map: creamMarbleTex,
     roughness: 0.72,
     metalness: 0.02,
     envMapIntensity: 0.55,
+  });
+
+  // Luminous Ivory-Cream / Champagne Silk-Plaster (#ebe1d2) balanced against bloom threshold
+  const suiteWallUpperMat = new three.MeshStandardMaterial({
+    color: 0xebe1d2,
+    map: creamMarbleTex,
+    roughness: 0.58,
+    metalness: 0.02,
+    envMapIntensity: 0.72,
+  });
+
+  // Bright Warm Alabaster Ceiling (#ede7dc) for Suites
+  const suiteCeilingMat = new three.MeshStandardMaterial({
+    color: 0xede7dc,
+    roughness: 0.64,
+    metalness: 0.01,
+    envMapIntensity: 0.62,
+  });
+
+  // Deep Walnut Lower Wainscoting Paneling (#3b2316 tonal warmth) contrasting against ivory upper walls
+  const suiteWainscotMat = new three.MeshStandardMaterial({
+    color: 0x8c5a3c,
+    map: walnutTex,
+    roughness: 0.36,
+    metalness: 0.06,
+    envMapIntensity: 0.68,
   });
 
   const ivoryMolding = new three.MeshStandardMaterial({
@@ -463,21 +493,19 @@ export function createMansionInteriorMaterials(
     envMapIntensity: 1.35,
   });
 
-  // Shining Architectural Tempered Glass Railing Panels + Subtle Emerald Polish Edge Tint
+  // Shining Architectural Single-Pass Tempered Glass Balustrade Panels (zero transmission extra pass)
   const temperedGlassRailingMat = new three.MeshPhysicalMaterial({
-    color: 0xdff6f0,
-    ior: 1.52,
+    color: 0xdff3ec,
     roughness: 0.04,
-    metalness: 0.1,
+    metalness: 0.12,
     clearcoat: 1.0,
     clearcoatRoughness: 0.04,
-    reflectivity: 1.0,
-    specularIntensity: 1.0,
+    reflectivity: 0.96,
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.25,
     depthWrite: false,
     side: three.DoubleSide,
-    envMapIntensity: 2.2,
+    envMapIntensity: 2.1,
   });
 
   const photoFrameGlassMat = new three.MeshPhysicalMaterial({
@@ -494,21 +522,21 @@ export function createMansionInteriorMaterials(
   });
 
   const mirrorGoldBrass = new three.MeshStandardMaterial({
-    color: 0xf4d177,
+    color: 0xf6d57e,
     metalness: 0.95,
-    roughness: 0.14,
-    envMapIntensity: 1.65,
+    roughness: 0.12,
+    envMapIntensity: 1.95,
     emissive: 0x3b2a08,
-    emissiveIntensity: 0.16,
+    emissiveIntensity: 0.18,
   });
 
-  // Polished 1024x1024 cream marble tile floor (roughness: 0.18, metalness: 0.05)
+  // Polished 1024x1024 cream marble tile floor (roughness: 0.14, metalness: 0.05)
   const inlaidFloorMarble = new three.MeshStandardMaterial({
     color: 0xd9d0be,
     map: inlaidFloorTex,
-    roughness: 0.18,
+    roughness: 0.14,
     metalness: 0.05,
-    envMapIntensity: 0.88,
+    envMapIntensity: 1.05,
   });
 
   // Warm polished oak/walnut hardwood parquet floor inside the 9 rooms
@@ -574,6 +602,16 @@ export function createMansionInteriorMaterials(
     sheenRoughness: 0.4,
     sheenColor: new three.Color(0x64b8b0),
     envMapIntensity: 0.46,
+  });
+
+  const suiteVelvetSapphire = new three.MeshPhysicalMaterial({
+    color: 0x1e437a,
+    roughness: 0.78,
+    metalness: 0.02,
+    sheen: 0.9,
+    sheenRoughness: 0.38,
+    sheenColor: new three.Color(0x82b6f8),
+    envMapIntensity: 0.58,
   });
 
   const palmFoliageMat = new three.MeshStandardMaterial({
@@ -810,6 +848,9 @@ export function createMansionInteriorMaterials(
 
   const stencilControlledMaterials: THREE.Material[] = [
     creamMarbleWall,
+    suiteWallUpperMat,
+    suiteCeilingMat,
+    suiteWainscotMat,
     ivoryMolding,
     carraraMarble,
     brightStairMarble,
@@ -824,6 +865,7 @@ export function createMansionInteriorMaterials(
     tuftedLeather,
     velvetRose,
     velvetEmerald,
+    suiteVelvetSapphire,
     palmFoliageMat,
     brushedBrass,
     wroughtIron,
@@ -877,6 +919,9 @@ export function createMansionInteriorMaterials(
 
   return {
     creamMarbleWall,
+    suiteWallUpperMat,
+    suiteCeilingMat,
+    suiteWainscotMat,
     ivoryMolding,
     carraraMarble,
     brightStairMarble,
@@ -891,6 +936,7 @@ export function createMansionInteriorMaterials(
     tuftedLeather,
     velvetRose,
     velvetEmerald,
+    suiteVelvetSapphire,
     palmFoliageMat,
     brushedBrass,
     exteriorSandstone,

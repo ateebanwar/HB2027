@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type {
+  BirthdayMomentStage,
   PalaceAvatarAnchorSnapshot,
   WingDoorPlaqueCanvasEntry,
 } from '@core/contracts/three-stage';
@@ -7,6 +8,8 @@ import type { ReflectorConstructor, ThreeNamespace } from '../loader';
 import type { MansionInteriorMaterialBundle } from '../materials/mansion-interior-materials';
 import type { PbrMaterialLibrary } from '../materials/PbrMaterialLibrary';
 import type { WalkableSurfacePhysics } from '../physics/WalkableSurfacePhysics';
+import { createBirthdayBalloonAndLetter } from '../effects/BirthdayBalloonAndLetter';
+import { createCelebrationBurstEffect } from '../effects/CelebrationBurstEffect';
 import { mergeStaticGeometries, type MergeGeometryPart } from '../utils/geometry-merge';
 import {
   DOOR_DEPTH_SPREAD_Z,
@@ -42,6 +45,11 @@ export interface MansionHallHandle {
   getWingDoorWorldAnchors(): readonly MansionHallDoorSpec[];
   getRaycastHitMeshes(): THREE.Object3D[];
   getWallTapHitMeshes(): THREE.Object3D[];
+  getBirthdayHitMeshes(): THREE.Object3D[];
+  tapBirthdayBalloon(camera: THREE.PerspectiveCamera): boolean;
+  tapBirthdayLetter(camera: THREE.PerspectiveCamera): boolean;
+  closeBirthdayLetter(): boolean;
+  getBirthdayStage(): BirthdayMomentStage;
   getWallTapTargets(): readonly WallTapTargetSpec[];
   getSuiteNavDescriptors(): readonly SuiteNavDescriptor[];
   getAvatarAnchorSnapshot(): PalaceAvatarAnchorSnapshot;
@@ -64,7 +72,11 @@ export interface MansionHallHandle {
   setPlanarReflectionActive(active: boolean): void;
   resizePlanarReflection(width: number, height: number, dpr: number): void;
   setStencilMasked(enabled: boolean): void;
-  update(elapsedSec: number): void;
+  triggerEntranceCelebration(): void;
+  setCelebrationWarmupVisible(visible: boolean): void;
+  resetEntranceCelebration(): void;
+  isEntranceCelebrationActive(): boolean;
+  update(elapsedSec: number, dtSec?: number, camera?: THREE.PerspectiveCamera): void;
   dispose(): void;
 }
 
@@ -358,6 +370,7 @@ export function buildMansionHall(
     readonly viewportWidth?: number;
     readonly viewportHeight?: number;
     readonly appliedDpr?: number;
+    readonly shadowMapSize?: number;
   }
 ): MansionHallHandle {
   const floorOffsetY = options?.floorOffsetY ?? 0;
@@ -418,13 +431,14 @@ export function buildMansionHall(
   const floorCenterZ = -10.6;
   const floorGeo = new three.PlaneGeometry(24, floorLength, 1, 1);
   let reflectorGeo: THREE.PlaneGeometry | null = null;
+  const initReflScale = initW <= 768 ? 0.35 : 0.5;
   const reflectorMesh = options?.Reflector
     ? (() => {
         reflectorGeo = new three.PlaneGeometry(24, floorLength);
         const refl = new options.Reflector(reflectorGeo, {
           clipBias: 0.003,
-          textureWidth: Math.max(128, Math.floor(initW * 0.5)),
-          textureHeight: Math.max(128, Math.floor(initH * 0.5)),
+          textureWidth: Math.max(96, Math.floor(initW * initReflScale)),
+          textureHeight: Math.max(96, Math.floor(initH * initReflScale)),
           color: 0x3b352c,
         });
         const origOnBeforeRender = refl.onBeforeRender.bind(refl);
@@ -884,10 +898,34 @@ export function buildMansionHall(
           ),
         });
       }
-      walkableColliderParts.push({
-        geometry: new three.BoxGeometry(treadSpanW + 0.25, 0.16, 1.06),
-        matrix: composeMatrix(three, midTreadX, sy + 0.09, sz, sYaw),
-      });
+      // Continuous sloped stair ramp colliders aligned cleanly along each curve segment (zero step-edge judder!)
+      if (i < stairStepCount) {
+        const tNext = (i + 1) / stairStepCount;
+        const pNext = leftStairCurve.getPointAt(tNext);
+        const nx = side === -1 ? pNext.x : -pNext.x;
+        const ny = pNext.y;
+        const nz = pNext.z;
+        const midX = (midTreadX + (nx + (side === -1 ? -1.08 : 1.08) * rightX + wallFlushX) * 0.5) * 0.5;
+        const topOffsetY = i === 0 ? 0.04 : 0.09;
+        const midY = (sy + ny) * 0.5 + topOffsetY;
+        const midZ = (sz + nz) * 0.5;
+        const dxSeg = nx - sx;
+        const dySeg = ny - sy;
+        const dzSeg = nz - sz;
+        const horizLen = Math.max(0.05, Math.hypot(dxSeg, dzSeg));
+        const segLen = Math.hypot(horizLen, dySeg);
+        const segYaw = Math.atan2(dxSeg, dzSeg);
+        const segPitch = -Math.atan2(dySeg, horizLen);
+        walkableColliderParts.push({
+          geometry: new three.BoxGeometry(treadSpanW + 0.3, 0.14, segLen + 0.34),
+          matrix: composeMatrix(three, midX, midY, midZ, segYaw, segPitch),
+        });
+      } else {
+        walkableColliderParts.push({
+          geometry: new three.BoxGeometry(treadSpanW + 0.28, 0.14, 1.05),
+          matrix: composeMatrix(three, midTreadX, sy + 0.09, sz, sYaw),
+        });
+      }
 
       const horizSpeed = Math.max(0.01, Math.hypot(stairSampleTan.x, stairSampleTan.z));
       const stairPitch = -Math.atan2(stairSampleTan.y, horizSpeed);
@@ -1366,7 +1404,8 @@ export function buildMansionHall(
   centralChandelierSpot.position.set(0, 7.9, -7.2);
   centralChandelierSpot.target.position.set(0, 0, -7.2);
   centralChandelierSpot.castShadow = false;
-  centralChandelierSpot.shadow.mapSize.set(1024, 1024);
+  const hallShadowSize = options?.shadowMapSize ?? 1024;
+  centralChandelierSpot.shadow.mapSize.set(hallShadowSize, hallShadowSize);
   centralChandelierSpot.shadow.bias = -0.0006;
   const backHallLight = new three.PointLight(0xffcf7d, 72, 38, 1.32);
   backHallLight.position.set(0, 7.2, -18.2);
@@ -1696,7 +1735,13 @@ export function buildMansionHall(
     return count;
   }
 
-  function update(elapsedSec: number): void {
+  const celebrationEffect = createCelebrationBurstEffect(three, [0, 3.25, -2.6]);
+  const birthdayMoment = createBirthdayBalloonAndLetter(three);
+  const birthdayCamPosTmp = new three.Vector3();
+  const birthdayCamFwdTmp = new three.Vector3();
+  group.add(celebrationEffect.group, birthdayMoment.group);
+
+  function update(elapsedSec: number, dtSec = 0.016, camera?: THREE.PerspectiveCamera): void {
     fireUniforms.uTime.value = elapsedSec;
     plaqueUniforms.uTime.value = elapsedSec;
 
@@ -1706,6 +1751,8 @@ export function buildMansionHall(
       Math.sin(elapsedSec * 3.1) * 2.1;
     fireplacePointLight.intensity = 24 + flicker;
 
+    celebrationEffect.update(dtSec, elapsedSec);
+    birthdayMoment.update(dtSec, elapsedSec, camera);
     roomsHandle.update(elapsedSec);
   }
 
@@ -1727,19 +1774,18 @@ export function buildMansionHall(
     }
     const floorMat = materials.inlaidFloorMarble as THREE.MeshStandardMaterial;
     const targetOpacity = useRefl ? 0.84 : 1.0;
-    const targetTrans = useRefl;
-    if (floorMat.opacity !== targetOpacity || floorMat.transparent !== targetTrans) {
-      floorMat.transparent = targetTrans;
-      floorMat.opacity = targetOpacity;
-      floorMat.needsUpdate = true;
+    if (!floorMat.transparent) {
+      floorMat.transparent = true;
     }
+    floorMat.opacity = targetOpacity;
   }
 
   function resizePlanarReflection(width: number, height: number, _dpr: number): void {
     void _dpr;
     if (!reflectorMesh) return;
-    const rw = Math.max(128, Math.floor(width * 0.5));
-    const rh = Math.max(128, Math.floor(height * 0.5));
+    const reflScale = width <= 768 ? 0.35 : 0.5;
+    const rw = Math.max(96, Math.floor(width * reflScale));
+    const rh = Math.max(96, Math.floor(height * reflScale));
     reflectorMesh.getRenderTarget().setSize(rw, rh);
   }
 
@@ -1790,6 +1836,8 @@ export function buildMansionHall(
     walkableColliderMesh.geometry.dispose();
     obstacleColliderMesh.geometry.dispose();
     physicsDummyMat.dispose();
+    celebrationEffect.dispose();
+    birthdayMoment.dispose();
   }
 
   return {
@@ -1807,6 +1855,19 @@ export function buildMansionHall(
     getWingDoorWorldAnchors: () => anchors,
     getRaycastHitMeshes: () => doorHitMeshes,
     getWallTapHitMeshes: () => roomsHandle.getWallTapHitMeshes(),
+    getBirthdayHitMeshes: () => birthdayMoment.getInteractiveHitMeshes(),
+    tapBirthdayBalloon(camera: THREE.PerspectiveCamera): boolean {
+      camera.getWorldPosition(birthdayCamPosTmp);
+      camera.getWorldDirection(birthdayCamFwdTmp);
+      return birthdayMoment.handleBalloonTapped(birthdayCamPosTmp, birthdayCamFwdTmp);
+    },
+    tapBirthdayLetter(camera: THREE.PerspectiveCamera): boolean {
+      camera.getWorldPosition(birthdayCamPosTmp);
+      camera.getWorldDirection(birthdayCamFwdTmp);
+      return birthdayMoment.handleLetterTapped(birthdayCamPosTmp, birthdayCamFwdTmp, camera.aspect);
+    },
+    closeBirthdayLetter: () => birthdayMoment.closeLetter(),
+    getBirthdayStage: () => birthdayMoment.getStage(),
     getWallTapTargets: () => roomsHandle.getWallTapTargets(),
     getSuiteNavDescriptors: () => roomsHandle.getSuiteNavDescriptors(),
     getAvatarAnchorSnapshot(): PalaceAvatarAnchorSnapshot {
@@ -1861,6 +1922,19 @@ export function buildMansionHall(
     setPlanarReflectionActive,
     resizePlanarReflection,
     setStencilMasked,
+    triggerEntranceCelebration: () => {
+      celebrationEffect.triggerBurst();
+      birthdayMoment.triggerEntranceBalloon();
+    },
+    setCelebrationWarmupVisible: (visible: boolean) => {
+      celebrationEffect.setWarmupVisible(visible);
+      birthdayMoment.setWarmupVisible(visible);
+    },
+    resetEntranceCelebration: () => {
+      celebrationEffect.reset();
+      birthdayMoment.reset();
+    },
+    isEntranceCelebrationActive: () => celebrationEffect.isActive(),
     update,
     dispose,
   };

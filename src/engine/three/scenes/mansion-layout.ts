@@ -225,6 +225,17 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
     lookPitchRad: 0.04,
   });
 
+  targets.push({
+    targetId: 'birthday-balloon',
+    kind: 'frame',
+    titleUrdu: 'رُخسار — سالگرہ مبارک',
+    floorY: floorOffsetY,
+    standPos: [0, floorOffsetY, -0.9],
+    targetPos: [0, 2.02 + floorOffsetY, -3.35],
+    lookYawRad: 0,
+    lookPitchRad: 0.14,
+  });
+
   for (const spec of HALL_FRAME_SPECS) {
     const normalX = Math.sin(spec.rotY);
     const normalZ = Math.cos(spec.rotY);

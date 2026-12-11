@@ -38,8 +38,15 @@ const BODY_RADIUS = 0.42;
  * upper balcony decks, balustrade barriers, and closed door blockers.
  */
 export function createWalkableSurfacePhysics(three: ThreeNamespace): WalkableSurfacePhysics {
+  interface BoundedCollider {
+    readonly obj: THREE.Object3D;
+    readonly box: THREE.Box3;
+  }
+
   const walkableList: THREE.Object3D[] = [];
   const obstacleList: THREE.Object3D[] = [];
+  const walkableBounded: BoundedCollider[] = [];
+  const obstacleBounded: BoundedCollider[] = [];
 
   const downRay = new three.Raycaster();
   const wallRay = new three.Raycaster();
@@ -49,18 +56,35 @@ export function createWalkableSurfacePhysics(three: ThreeNamespace): WalkableSur
   const sideDirTmp = new three.Vector3();
   const normalWorldTmp = new three.Vector3();
   const normalMatTmp = new three.Matrix3();
+  const boxTmp = new three.Box3();
+  const rayTmp = new three.Ray();
   const whiskerAngles = [0, -0.45, 0.45] as const;
 
-  function addUnique(list: THREE.Object3D[], obj: THREE.Object3D): void {
+  function addUnique(
+    list: THREE.Object3D[],
+    bounded: BoundedCollider[],
+    obj: THREE.Object3D
+  ): void {
     if (!list.includes(obj)) {
       list.push(obj);
+      obj.updateMatrixWorld(true);
+      boxTmp.setFromObject(obj);
+      if (!boxTmp.isEmpty()) {
+        boxTmp.expandByScalar(0.35);
+      }
+      bounded.push({ obj, box: boxTmp.clone() });
     }
   }
 
-  function removeItem(list: THREE.Object3D[], obj: THREE.Object3D): void {
+  function removeItem(
+    list: THREE.Object3D[],
+    bounded: BoundedCollider[],
+    obj: THREE.Object3D
+  ): void {
     const idx = list.indexOf(obj);
     if (idx >= 0) {
       list.splice(idx, 1);
+      bounded.splice(idx, 1);
     }
   }
 
@@ -78,24 +102,36 @@ export function createWalkableSurfacePhysics(three: ThreeNamespace): WalkableSur
     maxStepUp = 0.72,
     maxStepDown = 1.15
   ): number | null {
-    if (walkableList.length === 0) return null;
+    if (walkableBounded.length === 0) return null;
 
     originTmp.set(x, refFloorY + 1.2, z);
     downRay.set(originTmp, downDir);
     downRay.near = 0.01;
     downRay.far = 3.2;
 
-    const hits = downRay.intersectObjects(walkableList, true);
     let bestY: number | null = null;
+    for (const entry of walkableBounded) {
+      const b = entry.box;
+      if (
+        !b.isEmpty() &&
+        (x < b.min.x ||
+          x > b.max.x ||
+          z < b.min.z ||
+          z > b.max.z ||
+          refFloorY + maxStepUp < b.min.y ||
+          refFloorY - maxStepDown > b.max.y)
+      ) {
+        continue;
+      }
 
-    for (const hit of hits) {
-      if (getWorldNormalY(hit) < 0.35) continue;
-      const hy = hit.point.y;
-      if (hy > refFloorY + maxStepUp || hy < refFloorY - maxStepDown) continue;
-      // Among all step/floor surfaces within valid step-up/down range, pick the highest solid surface
-      // so stair treads sit cleanly above the underlying ground plane and lower floors never win.
-      if (bestY === null || hy > bestY) {
-        bestY = hy;
+      const hits = downRay.intersectObject(entry.obj, true);
+      for (const hit of hits) {
+        if (getWorldNormalY(hit) < 0.35) continue;
+        const hy = hit.point.y;
+        if (hy > refFloorY + maxStepUp || hy < refFloorY - maxStepDown) continue;
+        if (bestY === null || hy > bestY) {
+          bestY = hy;
+        }
       }
     }
 
@@ -109,7 +145,7 @@ export function createWalkableSurfacePhysics(three: ThreeNamespace): WalkableSur
     moveX: number,
     moveZ: number
   ): THREE.Intersection | null {
-    if (obstacleList.length === 0) return null;
+    if (obstacleBounded.length === 0) return null;
     const moveLen = Math.hypot(moveX, moveZ);
     if (moveLen < 1e-5) return null;
 
@@ -124,10 +160,17 @@ export function createWalkableSurfacePhysics(three: ThreeNamespace): WalkableSur
       wallRay.set(originTmp, dirTmp);
       wallRay.near = 0.01;
       wallRay.far = checkDist;
-      const hits = wallRay.intersectObjects(obstacleList, true);
-      for (const h of hits) {
-        if (!closest || h.distance < closest.distance) {
-          closest = h;
+      rayTmp.set(originTmp, dirTmp);
+
+      for (const entry of obstacleBounded) {
+        if (!entry.box.isEmpty() && !rayTmp.intersectsBox(entry.box)) {
+          continue;
+        }
+        const hits = wallRay.intersectObject(entry.obj, true);
+        for (const h of hits) {
+          if (!closest || h.distance < closest.distance) {
+            closest = h;
+          }
         }
       }
     }
@@ -241,15 +284,17 @@ export function createWalkableSurfacePhysics(three: ThreeNamespace): WalkableSur
   }
 
   return {
-    addWalkable: (obj) => addUnique(walkableList, obj),
-    removeWalkable: (obj) => removeItem(walkableList, obj),
-    addObstacle: (obj) => addUnique(obstacleList, obj),
-    removeObstacle: (obj) => removeItem(obstacleList, obj),
+    addWalkable: (obj) => addUnique(walkableList, walkableBounded, obj),
+    removeWalkable: (obj) => removeItem(walkableList, walkableBounded, obj),
+    addObstacle: (obj) => addUnique(obstacleList, obstacleBounded, obj),
+    removeObstacle: (obj) => removeItem(obstacleList, obstacleBounded, obj),
     sampleGroundY: (x, y, z) => sampleGroundY(x, y, z),
     resolveMove,
     dispose(): void {
       walkableList.length = 0;
       obstacleList.length = 0;
+      walkableBounded.length = 0;
+      obstacleBounded.length = 0;
     },
   };
 }

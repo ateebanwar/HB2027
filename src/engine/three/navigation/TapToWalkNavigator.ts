@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import type { ThreeNamespace } from '../loader';
 import type { WalkableSurfacePhysics } from '../physics/WalkableSurfacePhysics';
 import {
@@ -9,7 +10,10 @@ import {
 } from '../scenes/mansion-layout';
 
 const EYE_HEIGHT = 1.65;
-const WALK_SPEED_MPS = 5.35;
+const WALK_SPEED_MPS = 4.6;
+const ACCEL_RAMP_SEC = 0.3;
+const VERTICAL_SPRING_OMEGA = 16.0;
+const GAZE_LOOKAHEAD_LAMBDA = 5.5;
 
 interface NavEdge {
   readonly to: string;
@@ -58,6 +62,7 @@ export interface TapToWalkNavigator {
   startWalkOutOfRoom(actId: string, start: AutoWalkStartState): boolean;
   startWalkToWallTarget(targetId: string, start: AutoWalkStartState): WallTapTargetSpec | null;
   startWalkToExteriorGate(start: AutoWalkStartState): boolean;
+  startWalkOutOfExteriorGate(start: AutoWalkStartState): boolean;
   cancel(): void;
   isActive(): boolean;
   getTargetId(): string | null;
@@ -374,6 +379,13 @@ export function createTapToWalkNavigator(
       link(nodeId, 'ext-threshold', { requiresExteriorGateOpen: true });
       continue;
     }
+    if (wt.targetId === 'birthday-balloon') {
+      const nodeId = `wt-${wt.targetId}`;
+      addNode(nodeId, wt.standPos[0], wt.standPos[1], wt.standPos[2], 'ground');
+      link(nodeId, 'g-vestibule');
+      link(nodeId, 'g-south');
+      continue;
+    }
 
     const nodeId = `wt-${wt.targetId}`;
     const zone = wt.actId ? `room:${wt.actId}` : wt.floorY >= 3.2 ? 'balcony' : 'ground';
@@ -432,12 +444,14 @@ export function createTapToWalkNavigator(
   let activeTargetKind: 'door' | 'frame' | 'clock' | 'gate' | null = null;
   let activeTargetActId: string | null = null;
   let waypoints: Waypoint[] = [];
-  let segCumDist: number[] = [0];
+  let activeCurve: THREE.CatmullRomCurve3 | null = null;
   let totalDist = 0;
   let walkedDist = 0;
+  let walkElapsedSec = 0;
   let dwellElapsed = 0;
   let curX = 0;
   let curGroundY = 0;
+  let groundVelY = 0;
   let curZ = 0;
   let curYaw = 0;
   let curPitch = 0;
@@ -446,6 +460,8 @@ export function createTapToWalkNavigator(
   let inMansion = false;
   let gateOpen = false;
   const openedDoorsSent = new Set<string>();
+  const curvePosTmp = new three.Vector3();
+  const curveTanTmp = new three.Vector3();
   let lastEscortPlan: {
     readonly waypoints: readonly (readonly [number, number, number])[];
     readonly finalStandPos: readonly [number, number, number];
@@ -587,30 +603,36 @@ export function createTapToWalkNavigator(
     const built: Waypoint[] = [
       { x: start.x, y: start.groundY, z: start.z },
     ];
-    for (const n of nodePath) {
+    for (let idx = 0; idx < nodePath.length; idx += 1) {
+      const n = nodePath[idx]!;
+      const isLast = idx === nodePath.length - 1;
       const last = built[built.length - 1]!;
       const d = Math.hypot(n.x - last.x, n.y - last.y, n.z - last.z);
-      if (d > 0.08 || built.length === 1) {
-        built.push({ x: n.x, y: n.y, z: n.z, doorActId: n.doorActId });
+      if (d > 0.24 || isLast) {
+        if (isLast && d <= 0.12 && built.length > 1) {
+          built[built.length - 1] = { x: n.x, y: n.y, z: n.z, doorActId: n.doorActId };
+        } else {
+          built.push({ x: n.x, y: n.y, z: n.z, doorActId: n.doorActId });
+        }
       }
     }
 
-    const cum: number[] = [0];
-    let sum = 0;
-    for (let i = 1; i < built.length; i += 1) {
-      const p0 = built[i - 1]!;
-      const p1 = built[i]!;
-      sum += Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
-      cum.push(sum);
+    const curvePts = built.map((w) => new three.Vector3(w.x, w.y, w.z));
+    if (curvePts.length >= 2) {
+      activeCurve = new three.CatmullRomCurve3(curvePts, false, 'centripetal', 0.5);
+      totalDist = Math.max(0.01, activeCurve.getLength());
+    } else {
+      activeCurve = null;
+      totalDist = 0;
     }
 
     waypoints = built;
-    segCumDist = cum;
-    totalDist = sum;
     walkedDist = 0;
+    walkElapsedSec = 0;
     dwellElapsed = 0;
     curX = start.x;
     curGroundY = start.groundY;
+    groundVelY = 0;
     curZ = start.z;
     curYaw = start.yaw;
     curPitch = start.pitch;
@@ -706,68 +728,49 @@ export function createTapToWalkNavigator(
     return activatePath(nodePath, start, 0, 0.08, '__gate__', 'gate', null);
   }
 
+  function startWalkOutOfExteriorGate(start: AutoWalkStartState): boolean {
+    const startNode = findBestStartNode(start);
+    if (!startNode) return false;
+    const nodePath = solveShortestPath(startNode.id, 'ext-stair-base', true);
+    if (!nodePath) return false;
+    return activatePath(nodePath, start, Math.PI, -0.02, '__exit_to_garden__', 'gate', null);
+  }
+
   function cancel(): void {
     active = false;
+    activeCurve = null;
     activeTargetId = null;
     activeTargetKind = null;
     activeTargetActId = null;
     waypoints = [];
   }
 
-  function samplePolyline(distMeters: number): {
+  function sampleCurve(distMeters: number): {
     x: number;
     y: number;
     z: number;
     dirX: number;
     dirZ: number;
   } {
-    if (waypoints.length <= 1 || totalDist <= 0.001) {
+    if (!activeCurve || totalDist <= 0.02) {
       const p = waypoints[waypoints.length - 1] ?? { x: curX, y: curGroundY, z: curZ };
       return { x: p.x, y: p.y, z: p.z, dirX: 0, dirZ: -1 };
     }
-    const clampedD = clamp(distMeters, 0, totalDist);
-    let segIdx = 0;
-    for (let i = 1; i < segCumDist.length; i += 1) {
-      if (clampedD <= segCumDist[i]! || i === segCumDist.length - 1) {
-        segIdx = i - 1;
-        break;
-      }
+    const u = clamp(distMeters / totalDist, 0, 1);
+    const lookU = clamp((distMeters + Math.min(1.15, totalDist * 0.15)) / totalDist, 0, 1);
+    activeCurve.getPointAt(u, curvePosTmp);
+    activeCurve.getTangentAt(lookU, curveTanTmp);
+    const horizLen = Math.hypot(curveTanTmp.x, curveTanTmp.z);
+    if (horizLen < 0.01) {
+      activeCurve.getTangentAt(u, curveTanTmp);
     }
-    const a = waypoints[segIdx]!;
-    const b = waypoints[segIdx + 1]!;
-    const d0 = segCumDist[segIdx]!;
-    const d1 = segCumDist[segIdx + 1]!;
-    const segLen = Math.max(0.0001, d1 - d0);
-    const localT = clamp((clampedD - d0) / segLen, 0, 1);
-
-    const lookAheadD = clamp(clampedD + 1.1, 0, totalDist);
-    let aheadIdx = segIdx;
-    for (let i = segIdx + 1; i < segCumDist.length; i += 1) {
-      if (lookAheadD <= segCumDist[i]! || i === segCumDist.length - 1) {
-        aheadIdx = i - 1;
-        break;
-      }
-    }
-    const ahA = waypoints[aheadIdx]!;
-    const ahB = waypoints[aheadIdx + 1]!;
-    const ahLen = Math.max(0.0001, segCumDist[aheadIdx + 1]! - segCumDist[aheadIdx]!);
-    const ahT = clamp((lookAheadD - segCumDist[aheadIdx]!) / ahLen, 0, 1);
-    const ax = ahA.x + (ahB.x - ahA.x) * ahT;
-    const az = ahA.z + (ahB.z - ahA.z) * ahT;
-
-    const px = a.x + (b.x - a.x) * localT;
-    const py = a.y + (b.y - a.y) * localT;
-    const pz = a.z + (b.z - a.z) * localT;
-    const dx = ax - px;
-    const dz = az - pz;
-    const len = Math.hypot(dx, dz);
-
+    const tanLen = Math.max(0.0001, Math.hypot(curveTanTmp.x, curveTanTmp.z));
     return {
-      x: px,
-      y: py,
-      z: pz,
-      dirX: len > 0.01 ? dx / len : (b.x - a.x) / segLen,
-      dirZ: len > 0.01 ? dz / len : (b.z - a.z) / segLen,
+      x: curvePosTmp.x,
+      y: curvePosTmp.y,
+      z: curvePosTmp.z,
+      dirX: curveTanTmp.x / tanLen,
+      dirZ: curveTanTmp.z / tanLen,
     };
   }
 
@@ -780,6 +783,7 @@ export function createTapToWalkNavigator(
     if (!active) return null;
 
     const dt = clamp(dtSec, 0.001, 0.05);
+    walkElapsedSec += dt;
 
     if (activeTargetKind === 'door' && activeTargetActId && totalDist - walkedDist < 4.5) {
       if (!openedDoorsSent.has(activeTargetActId)) {
@@ -790,7 +794,7 @@ export function createTapToWalkNavigator(
 
     for (const wp of waypoints) {
       if (wp.doorActId && !openedDoorsSent.has(wp.doorActId)) {
-        if (Math.hypot(wp.x - curX, wp.z - curZ) <= 3.6) {
+        if (Math.hypot(wp.x - curX, wp.z - curZ) <= 3.8) {
           openedDoorsSent.add(wp.doorActId);
           options.onRequireDoorOpen(wp.doorActId);
         }
@@ -799,9 +803,12 @@ export function createTapToWalkNavigator(
 
     let speedScale = 1;
     if (totalDist > 0.35) {
+      const accelT = clamp(walkElapsedSec / ACCEL_RAMP_SEC, 0, 1);
+      const startEase = 0.22 + 0.78 * (accelT * accelT * (3 - 2 * accelT));
       const rem = totalDist - walkedDist;
-      const startEase = clamp(walkedDist / 0.55, 0.38, 1);
-      const endEase = clamp(rem / 0.85, 0.25, 1);
+      const decelZone = Math.min(1.85, totalDist * 0.35);
+      const decelT = clamp(rem / Math.max(0.45, decelZone), 0, 1);
+      const endEase = 0.16 + 0.84 * (decelT * decelT * (3 - 2 * decelT));
       speedScale = Math.min(startEase, endEase);
     }
 
@@ -812,35 +819,47 @@ export function createTapToWalkNavigator(
       dwellElapsed += dt;
     }
 
-    const sampled = samplePolyline(walkedDist);
+    const sampled = sampleCurve(walkedDist);
     curX = sampled.x;
     curZ = sampled.z;
 
     const sampledFloorY = physics.sampleGroundY(curX, sampled.y, curZ);
-    const groundLerp = 1 - Math.exp(-dt * 14.0);
-    const targetFloor = sampledFloorY !== null && Math.abs(sampledFloorY - sampled.y) <= 1.2 ? sampledFloorY : sampled.y;
-    curGroundY += (targetFloor - curGroundY) * groundLerp;
+    const targetFloor =
+      sampledFloorY !== null && Math.abs(sampledFloorY - sampled.y) <= 0.85
+        ? sampledFloorY
+        : sampled.y;
+
+    // Critically damped vertical eye-height follower eliminates stair step-edge pop
+    const kVert = VERTICAL_SPRING_OMEGA * VERTICAL_SPRING_OMEGA;
+    const cVert = 2 * VERTICAL_SPRING_OMEGA;
+    const ay = -kVert * (curGroundY - targetFloor) - cVert * groundVelY;
+    groundVelY += ay * dt;
+    curGroundY += groundVelY * dt;
 
     if (!inMansion && gateOpen && curZ <= portalZ - 0.2 && curGroundY >= -0.45) {
       inMansion = true;
+    } else if (inMansion && gateOpen && curZ > portalZ + 0.18 && curGroundY < 0.45) {
+      inMansion = false;
     }
 
     const remainingDist = Math.max(0, totalDist - walkedDist);
-    const travelYaw = Math.hypot(sampled.dirX, sampled.dirZ) > 0.05 ? Math.atan2(-sampled.dirX, -sampled.dirZ) : curYaw;
-    const blendToFinal = totalDist <= 0.35 ? 1 : clamp(1 - remainingDist / 1.55, 0, 1);
-    const desiredYaw =
-      blendToFinal < 0.35
-        ? travelYaw
-        : travelYaw + normalizeAngleDelta(travelYaw, finalYawRad) * Math.min(1, (blendToFinal - 0.35) / 0.65);
-    const desiredPitch = finalPitchRad * Math.min(1, blendToFinal * 1.15);
+    const travelYaw =
+      Math.hypot(sampled.dirX, sampled.dirZ) > 0.05
+        ? Math.atan2(-sampled.dirX, -sampled.dirZ)
+        : curYaw;
+    const blendT = totalDist <= 0.35 ? 1 : clamp(1 - remainingDist / 2.0, 0, 1);
+    const blendEase = blendT * blendT * (3 - 2 * blendT);
+    const desiredYaw = travelYaw + normalizeAngleDelta(travelYaw, finalYawRad) * blendEase;
+    const desiredPitch = finalPitchRad * Math.min(1, blendEase * 1.15);
 
     const yawDelta = normalizeAngleDelta(curYaw, desiredYaw);
     const pitchDelta = desiredPitch - curPitch;
-    const rotRate = 1 - Math.exp(-dt * 11.5);
-    curYaw += yawDelta * rotRate;
-    curPitch += pitchDelta * rotRate;
+    const yawRate = 1 - Math.exp(-dt * (blendT > 0.65 ? 8.5 : GAZE_LOOKAHEAD_LAMBDA));
+    const pitchRate = 1 - Math.exp(-dt * 8.0);
+    curYaw += yawDelta * yawRate;
+    curPitch += pitchDelta * pitchRate;
 
-    const headBob = movingPos ? Math.sin(walkedDist * 3.8) * 0.015 * speedScale : 0;
+    const headBob = movingPos ? Math.sin(walkedDist * 3.8) * 0.014 * speedScale : 0;
     const yawAligned = Math.abs(normalizeAngleDelta(curYaw, finalYawRad)) < 0.045;
     const pitchAligned = Math.abs(curPitch - finalPitchRad) < 0.045;
     const arrived = !movingPos && ((yawAligned && pitchAligned) || dwellElapsed >= 0.42);
@@ -875,6 +894,7 @@ export function createTapToWalkNavigator(
     startWalkOutOfRoom,
     startWalkToWallTarget,
     startWalkToExteriorGate,
+    startWalkOutOfExteriorGate,
     cancel,
     isActive: () => active,
     getTargetId: () => activeTargetId,

@@ -7,11 +7,13 @@ import type { CameraPose } from '@core/contracts/spatial';
 import {
   THREE_QUALITY_SPECS,
   type AvatarCompanionState,
+  type BirthdayMomentStage,
   type CourtyardInteractionCallbacks,
   type FlyBackToGateOptions,
   type Gate3DTelemetry,
   type GateFlyThroughOptions,
   type GateFlyThroughTelemetry,
+  type PalacePreloadProgress,
   type PalaceStageTelemetry,
   type PalaceZone,
   type SealProjectedOffset,
@@ -72,6 +74,7 @@ export interface MountUnifiedPalaceStageOptions {
   readonly signal?: AbortSignal;
   readonly onReady?: (telemetry: Gate3DTelemetry) => void;
   readonly onTelemetry?: (telemetry: Gate3DTelemetry) => void;
+  readonly onPreloadProgress?: (progress: PalacePreloadProgress) => void;
   readonly onSealScreenOffset?: (offset: SealProjectedOffset) => void;
   readonly courtyardCallbacks?: CourtyardInteractionCallbacks;
 }
@@ -86,20 +89,21 @@ function computeWideFppFov(width: number, height: number): number {
   return aspect > 1.85 ? 60 : 64;
 }
 
-function capMobilePixelRatio(deviceDpr: number): number {
+function capMobilePixelRatio(deviceDpr: number, viewportW: number): number {
   const winDpr =
     typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
       ? window.devicePixelRatio
       : deviceDpr;
   const safeDpr = Number.isFinite(winDpr) && winDpr > 0 ? winDpr : 1;
-  return Math.min(safeDpr, 2);
+  const isMobile = viewportW <= 768;
+  return Math.min(safeDpr, isMobile ? 1.75 : 2.0);
 }
 
 function computeAdaptivePostScale(viewportW: number, tier: ThreeQualityTier): number {
   if (viewportW <= 768) {
     return 0.5;
   }
-  return tier === 'ultra' ? 0.75 : 0.75;
+  return tier === 'ultra' ? 0.6 : 0.55;
 }
 
 /**
@@ -116,13 +120,12 @@ export async function mountUnifiedPalaceStage(
 ): Promise<UnifiedPalace3DHandle> {
   let qualityTier: ThreeQualityTier = options.qualityBudget.tier;
   let deviceDpr = options.capabilities.dpr;
-  let appliedDpr = capMobilePixelRatio(deviceDpr);
+  let viewportW = Math.max(1, container.clientWidth || options.capabilities.viewportWidth || 390);
+  let viewportH = Math.max(1, container.clientHeight || options.capabilities.viewportHeight || 844);
+  let appliedDpr = capMobilePixelRatio(deviceDpr, viewportW);
   let activePose: CameraPose = options.cameraPose;
   let reducedMotion = options.capabilities.motionPreference === 'reduced';
   let activeZone: PalaceZone = options.initialZone ?? 'gate';
-
-  let viewportW = Math.max(1, container.clientWidth || options.capabilities.viewportWidth || 390);
-  let viewportH = Math.max(1, container.clientHeight || options.capabilities.viewportHeight || 844);
   let activeFov = computeWideFppFov(viewportW, viewportH);
 
   let springX = 0;
@@ -133,6 +136,8 @@ export async function mountUnifiedPalaceStage(
   let loadDurationMs = 0;
   let compileDurationMs = 0;
   let compileMode: ThreeCompileMode = 'skipped';
+  let preloadPercent = 0;
+  let preloadComplete = false;
   let disposed = false;
 
   const sandbox = createChamberSandbox('unified-palace-3d');
@@ -154,7 +159,6 @@ export async function mountUnifiedPalaceStage(
   let camera: THREE.PerspectiveCamera | null = null;
   let composerTarget: THREE.WebGLRenderTarget | null = null;
   let composer: InstanceType<ThreeExtrasBundle['EffectComposer']> | null = null;
-  let gtaoPass: InstanceType<ThreeExtrasBundle['GTAOPass']> | null = null;
   let bloomPass: InstanceType<ThreeExtrasBundle['UnrealBloomPass']> | null = null;
   let outputPass: InstanceType<ThreeExtrasBundle['OutputPass']> | null = null;
   let resizeObserver: ResizeObserver | null = null;
@@ -164,6 +168,8 @@ export async function mountUnifiedPalaceStage(
   let cachedVisibleDoors = 0;
   let lastSceneDrawCalls = 0;
   let lastSceneTriangles = 0;
+  let lastBirthdayStage: BirthdayMomentStage = 'idle';
+  let activeCourtyardCallbacks: CourtyardInteractionCallbacks | undefined = options.courtyardCallbacks;
 
   function stepSpring(dtSec: number, targetX: number, targetY: number): void {
     if (reducedMotion) {
@@ -188,16 +194,15 @@ export async function mountUnifiedPalaceStage(
     }
   }
 
-  function renderActivePipeline(): void {
+  function renderActivePipeline(overrideZoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'room'): void {
     if (!lease || !scene || !camera) return;
-    const stencilNow = zoneManager?.isStencilActive() ?? false;
-    if (gtaoPass) {
-      gtaoPass.enabled = qualityTier !== 'performance' && !stencilNow;
-    }
+    const stencilNow =
+      overrideZoneKind === 'portal-stencil' ||
+      (overrideZoneKind === undefined && (zoneManager?.isStencilActive() ?? false));
     if (bloomPass) {
       bloomPass.enabled = qualityTier !== 'performance';
     }
-    if (composer && !stencilNow && qualityTier !== 'performance') {
+    if (composer && !stencilNow) {
       composer.render();
     } else {
       lease.renderer.render(scene, camera);
@@ -230,9 +235,11 @@ export async function mountUnifiedPalaceStage(
 
   function syncState(input: ThreeStageSyncInput): void {
     const prevDpr = appliedDpr;
+    const w = Math.max(1, Math.floor(input.viewportWidth));
+    const h = Math.max(1, Math.floor(input.viewportHeight));
     qualityTier = input.qualityTier;
     deviceDpr = input.deviceDpr;
-    appliedDpr = capMobilePixelRatio(deviceDpr);
+    appliedDpr = capMobilePixelRatio(deviceDpr, w);
     const dprChanged = appliedDpr !== prevDpr;
 
     if (input.reducedMotion !== undefined) {
@@ -243,8 +250,6 @@ export async function mountUnifiedPalaceStage(
     }
     if (disposed || !lease || !camera) return;
 
-    const w = Math.max(1, Math.floor(input.viewportWidth));
-    const h = Math.max(1, Math.floor(input.viewportHeight));
     const resized = w !== viewportW || h !== viewportH;
     if (!resized && !dprChanged) return;
 
@@ -255,29 +260,17 @@ export async function mountUnifiedPalaceStage(
     camera.fov = activeFov;
     camera.updateProjectionMatrix();
 
-    lease.renderer.setPixelRatio(Math.min(appliedDpr, 2));
+    lease.renderer.setPixelRatio(appliedDpr);
     lease.renderer.setSize(w, h, false);
     if (composer) {
-      composer.setPixelRatio(Math.min(appliedDpr, 2));
+      composer.setPixelRatio(appliedDpr);
       composer.setSize(w, h);
     }
 
     const postScale = computeAdaptivePostScale(w, qualityTier);
     const postW = Math.max(1, Math.floor(w * postScale));
     const postH = Math.max(1, Math.floor(h * postScale));
-    const stencilNow = zoneManager?.isStencilActive() ?? false;
 
-    if (gtaoPass) {
-      gtaoPass.enabled = qualityTier !== 'performance' && !stencilNow;
-      gtaoPass.setSize(postW, postH);
-      gtaoPass.updateGtaoMaterial({
-        radius: 0.36,
-        distanceExponent: 1.4,
-        thickness: 1.0,
-        scale: 1.05,
-        samples: w <= 768 ? 6 : 8,
-      });
-    }
     if (bloomPass) {
       bloomPass.enabled = qualityTier !== 'performance';
       bloomPass.setSize(postW, postH);
@@ -328,10 +321,6 @@ export async function mountUnifiedPalaceStage(
       contextLost: false,
     };
 
-    if (gtaoPass) {
-      gtaoPass.dispose();
-      gtaoPass = null;
-    }
     if (bloomPass) {
       bloomPass.dispose();
       bloomPass = null;
@@ -408,7 +397,7 @@ export async function mountUnifiedPalaceStage(
     const spec = THREE_QUALITY_SPECS[qualityTier];
     lease = acquireSharedRenderer(three, container, {
       antialias: spec.antialias,
-      pixelRatio: Math.min(appliedDpr, 2),
+      pixelRatio: appliedDpr,
       toneMappingExposure: 1.1,
     });
     lease.renderer.toneMapping = three.ACESFilmicToneMapping;
@@ -452,29 +441,16 @@ export async function mountUnifiedPalaceStage(
     const postW = Math.max(1, Math.floor(viewportW * initPostScale));
     const postH = Math.max(1, Math.floor(viewportH * initPostScale));
 
-    gtaoPass = new extras.GTAOPass(scene, camera, postW, postH);
-    gtaoPass.output = extras.GTAOPass.OUTPUT.Default;
-    gtaoPass.blendIntensity = 0.44;
-    gtaoPass.updateGtaoMaterial({
-      radius: 0.36,
-      distanceExponent: 1.4,
-      thickness: 1.0,
-      scale: 1.05,
-      samples: viewportW <= 768 ? 6 : 8,
-    });
-    gtaoPass.enabled = qualityTier !== 'performance';
-
     bloomPass = new extras.UnrealBloomPass(
       new three.Vector2(postW, postH),
-      0.22,
-      0.34,
-      0.92
+      0.18,
+      0.3,
+      0.96
     );
     bloomPass.enabled = qualityTier !== 'performance';
     outputPass = new extras.OutputPass();
 
     composer.addPass(baseRenderPass);
-    composer.addPass(gtaoPass);
     composer.addPass(bloomPass);
     composer.addPass(outputPass);
 
@@ -500,12 +476,62 @@ export async function mountUnifiedPalaceStage(
       Reflector: extras.Reflector,
       qualityTier,
       maxAnisotropy: maxAniso,
+      composerTarget,
       initialViewport: { width: viewportW, height: viewportH, dpr: appliedDpr },
       abortSignal: abortController.signal,
     });
 
     traceStep('loading-active-zone');
-    await zoneManager.initForZone(activeZone === 'courtyard' ? 'courtyard' : 'gate');
+    camera.position.set(0, 1.65, 36);
+    camera.lookAt(0, 1.65, 0);
+    camera.updateMatrixWorld();
+    await zoneManager.initForZone(activeZone === 'courtyard' ? 'courtyard' : 'gate', {
+      warmupRenderPass: (zoneKind, roomLook) => {
+        if (zoneKind === 'hall' || zoneKind === 'portal-stencil') {
+          camera?.position.set(0, 1.65, zoneKind === 'portal-stencil' ? 5.2 : -1.5);
+          camera?.lookAt(0, 1.65, -10.0);
+          camera?.updateMatrixWorld();
+          avatarRig?.syncForZone('GRAND_HALL');
+          avatarRig?.setState('entrance_welcome');
+          avatarRig?.update(0.016);
+          renderActivePipeline(zoneKind);
+          if (zoneKind === 'hall') {
+            camera?.position.set(0, 1.65, -4.5);
+            camera?.lookAt(0, 1.65, 3.0);
+            camera?.updateMatrixWorld();
+            renderActivePipeline(zoneKind);
+          }
+          return;
+        }
+        if (zoneKind === 'room') {
+          avatarRig?.syncForZone('ROOM_1');
+          avatarRig?.setState('entrance_welcome');
+          avatarRig?.update(0.016);
+          if (roomLook) {
+            camera?.position.set(roomLook.camPos[0], roomLook.camPos[1], roomLook.camPos[2]);
+            camera?.lookAt(roomLook.lookPos[0], roomLook.lookPos[1], roomLook.lookPos[2]);
+            camera?.updateMatrixWorld();
+            renderActivePipeline(zoneKind);
+            camera?.position.set(roomLook.lookPos[0], roomLook.lookPos[1], roomLook.lookPos[2]);
+            camera?.lookAt(roomLook.camPos[0], roomLook.camPos[1], roomLook.camPos[2]);
+            camera?.updateMatrixWorld();
+            renderActivePipeline(zoneKind);
+            return;
+          }
+        } else {
+          camera?.position.set(0, 1.65, 36);
+          camera?.lookAt(0, 1.65, 0);
+          camera?.updateMatrixWorld();
+          avatarRig?.syncForZone('EXTERIOR_ESTATE');
+        }
+        renderActivePipeline(zoneKind);
+      },
+      onPreloadProgress: (prog) => {
+        preloadPercent = prog.percent;
+        preloadComplete = prog.complete;
+        options.onPreloadProgress?.(prog);
+      },
+    });
     if (disposed || abortController.signal.aborted) {
       throw new Error('UnifiedPalaceStage aborted during zone initialization.');
     }
@@ -545,6 +571,10 @@ export async function mountUnifiedPalaceStage(
       },
       onExitGateOpenRequest: () => {
         zoneManager?.notifyExitToExteriorRequested();
+      },
+      onEntranceCelebration: () => {
+        zoneManager?.getHallHandle()?.triggerEntranceCelebration();
+        options.courtyardCallbacks?.onEntranceCelebration?.();
       },
     });
 
@@ -609,6 +639,11 @@ export async function mountUnifiedPalaceStage(
         cachedVisibleDoors = hall.countVisibleWingDoors(camera);
       } else {
         cachedVisibleDoors = 0;
+      }
+      const nextBdayStage: BirthdayMomentStage = hall?.getBirthdayStage() ?? 'idle';
+      if (nextBdayStage !== lastBirthdayStage) {
+        lastBirthdayStage = nextBdayStage;
+        activeCourtyardCallbacks?.onBirthdayStageChange?.(nextBdayStage);
       }
 
       renderActivePipeline();
@@ -748,6 +783,32 @@ export async function mountUnifiedPalaceStage(
 
         if (!hall) return null;
 
+        if (hall.getBirthdayStage() === 'letter_unfolded') {
+          if (Math.abs(normalizedX) > 0.55 || Math.abs(normalizedY) > 0.58) {
+            hall.closeBirthdayLetter();
+            return '__birthday_letter_close__';
+          }
+          return null;
+        }
+
+        const birthdayHits = raycaster.intersectObjects(hall.getBirthdayHitMeshes(), false);
+        const firstBirthdayHit = birthdayHits[0]?.object;
+        const bdayInteract = firstBirthdayHit?.userData?.birthdayInteract;
+        if (bdayInteract === 'balloon') {
+          const distToBalloon = Math.hypot(rs.cameraX, rs.cameraZ - -3.35);
+          if (distToBalloon <= 6.5 && rs.groundFloorY < 1.2) {
+            if (hall.tapBirthdayBalloon(camera)) {
+              return '__birthday_balloon__';
+            }
+          } else if (rig.walkToWallTarget('birthday-balloon')) {
+            return 'birthday-balloon';
+          }
+        } else if (bdayInteract === 'letter') {
+          if (hall.tapBirthdayLetter(camera)) {
+            return '__birthday_letter__';
+          }
+        }
+
         const allInteractive = [
           ...hall.getRaycastHitMeshes(),
           ...hall.getWallTapHitMeshes(),
@@ -788,6 +849,14 @@ export async function mountUnifiedPalaceStage(
         if (typeof rawTapId === 'string') {
           if (rawTapId === 'entrance-exit') {
             zoneManager.notifyExitToExteriorRequested();
+            if (rs.gateOpenedByTap && rs.doorOpenProgress >= 0.35) {
+              if (rig.walkOutOfExteriorGate()) {
+                return rawTapId;
+              }
+            } else if (rs.cameraZ >= -0.35 && Math.abs(rs.cameraX) <= 2.3 && rs.groundFloorY < 0.85) {
+              rig.openInteriorExitGate();
+              return rawTapId;
+            }
           }
           if (rig.walkToWallTarget(rawTapId)) {
             return rawTapId;
@@ -811,7 +880,11 @@ export async function mountUnifiedPalaceStage(
           ) ?? null;
         rig.focusDoor(anchor);
       },
+      closeBirthdayLetter(): boolean {
+        return zoneManager?.getHallHandle()?.closeBirthdayLetter() ?? false;
+      },
       setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void {
+        activeCourtyardCallbacks = callbacks;
         rig?.setCallbacks({
           onFocusedDoorChange: callbacks.onFocusedDoorChange,
           onWingDoorEnterCommit: callbacks.onWingDoorEnterCommit,
@@ -823,6 +896,10 @@ export async function mountUnifiedPalaceStage(
           },
           onExitGateOpenRequest: () => {
             zoneManager?.notifyExitToExteriorRequested();
+          },
+          onEntranceCelebration: () => {
+            zoneManager?.getHallHandle()?.triggerEntranceCelebration();
+            callbacks.onEntranceCelebration?.();
           },
         });
       },
@@ -909,6 +986,10 @@ export async function mountUnifiedPalaceStage(
           ibEnvironmentReady: Boolean(envHandle && scene?.environment),
           autoWalking: rs?.autoWalking ?? false,
           autoWalkTargetId: rs?.autoWalkTargetId ?? null,
+          entranceCelebrationActive: hall?.isEntranceCelebrationActive() ?? false,
+          birthdayStage: hall?.getBirthdayStage() ?? 'idle',
+          preloadPercent,
+          preloadComplete,
           avatarAnchors: avatarRig?.getAnchorSnapshot() ?? hall?.getAvatarAnchorSnapshot(),
         };
       },

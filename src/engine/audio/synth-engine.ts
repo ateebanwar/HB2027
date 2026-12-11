@@ -12,7 +12,15 @@ export type SynthAudioStatus =
   | 'muted'
   | 'unsupported';
 
-export type ChimeKind = 'tap' | 'seal' | 'seal-tick' | 'unlock' | 'complete';
+export type ChimeKind =
+  | 'tap'
+  | 'seal'
+  | 'seal-tick'
+  | 'unlock'
+  | 'complete'
+  | 'celebration'
+  | 'balloon-pop'
+  | 'letter-unfold';
 
 const NOCTURNAL_SCALE_HZ = [220, 277.18, 329.63, 440] as const;
 const MUTE_RAMP_SEC = 0.18;
@@ -59,6 +67,22 @@ const CHIME_RECIPES: Record<ChimeKind, readonly ChimeStep[]> = {
     { freqHz: 523.25, delaySec: 0, durationSec: 0.16, peakGain: 0.045, waveform: 'sine' },
     { freqHz: 659.25, delaySec: 0.08, durationSec: 0.2, peakGain: 0.045, waveform: 'sine' },
     { freqHz: 783.99, delaySec: 0.16, durationSec: 0.28, peakGain: 0.05, waveform: 'triangle' },
+  ],
+  celebration: [
+    { freqHz: 528.0, delaySec: 0.03, durationSec: 0.2, peakGain: 0.04, waveform: 'sine' },
+    { freqHz: 660.0, delaySec: 0.09, durationSec: 0.24, peakGain: 0.042, waveform: 'sine' },
+    { freqHz: 792.0, delaySec: 0.15, durationSec: 0.28, peakGain: 0.044, waveform: 'triangle' },
+    { freqHz: 1056.0, delaySec: 0.22, durationSec: 0.36, peakGain: 0.038, waveform: 'sine' },
+    { freqHz: 1320.0, delaySec: 0.3, durationSec: 0.48, peakGain: 0.032, waveform: 'sine' },
+  ],
+  'balloon-pop': [
+    { freqHz: 987.77, delaySec: 0.02, durationSec: 0.14, peakGain: 0.032, waveform: 'sine' },
+    { freqHz: 1318.5, delaySec: 0.07, durationSec: 0.22, peakGain: 0.028, waveform: 'sine' },
+  ],
+  'letter-unfold': [
+    { freqHz: 440, delaySec: 0.04, durationSec: 0.24, peakGain: 0.026, waveform: 'sine' },
+    { freqHz: 554.37, delaySec: 0.12, durationSec: 0.32, peakGain: 0.028, waveform: 'triangle' },
+    { freqHz: 659.25, delaySec: 0.2, durationSec: 0.38, peakGain: 0.024, waveform: 'sine' },
   ],
 };
 
@@ -447,6 +471,80 @@ export function createSynthEngine(): SynthEngine {
     const bus = ensureMasterGraph(ctx);
     const recipe = CHIME_RECIPES[kind];
     const baseTime = ctx.currentTime;
+
+    if (kind === 'celebration' || kind === 'balloon-pop' || kind === 'letter-unfold') {
+      const sampleRate = ctx.sampleRate || 44100;
+      const isPaper = kind === 'letter-unfold';
+      const durSec = isPaper ? 0.32 : kind === 'balloon-pop' ? 0.16 : 0.22;
+      const frameCount = Math.max(128, Math.floor(sampleRate * durSec));
+      const noiseBuf = ctx.createBuffer(1, frameCount, sampleRate);
+      const ch = noiseBuf.getChannelData(0);
+      for (let i = 0; i < frameCount; i += 1) {
+        const t = i / frameCount;
+        const env = isPaper ? Math.sin(t * Math.PI) * 0.55 : Math.exp(-t * (kind === 'balloon-pop' ? 22.0 : 14.0));
+        ch[i] = (Math.random() * 2 - 1) * env;
+      }
+
+      const noiseSrc = ctx.createBufferSource();
+      noiseSrc.buffer = noiseBuf;
+      const popFilter = ctx.createBiquadFilter();
+      popFilter.type = 'bandpass';
+      popFilter.Q.setValueAtTime(isPaper ? 2.2 : 1.4, baseTime);
+      popFilter.frequency.setValueAtTime(isPaper ? 1400 : kind === 'balloon-pop' ? 2400 : 1850, baseTime);
+      popFilter.frequency.exponentialRampToValueAtTime(isPaper ? 2600 : 480, baseTime + durSec * 0.85);
+
+      const popGain = ctx.createGain();
+      popGain.gain.setValueAtTime(0.0001, baseTime);
+      popGain.gain.exponentialRampToValueAtTime(isPaper ? 0.045 : kind === 'balloon-pop' ? 0.2 : 0.16, baseTime + (isPaper ? 0.06 : 0.004));
+      popGain.gain.exponentialRampToValueAtTime(0.0001, baseTime + durSec);
+
+      noiseSrc.connect(popFilter);
+      popFilter.connect(popGain);
+      popGain.connect(bus);
+
+      onNodesCreated(3);
+      let cleanedBurst = false;
+      let burstSafetyTimer: ReturnType<typeof setTimeout> | null = null;
+      const cleanupBurst = () => {
+        if (cleanedBurst) return;
+        cleanedBurst = true;
+        if (burstSafetyTimer !== null) {
+          clearTimeout(burstSafetyTimer);
+          burstSafetyTimer = null;
+        }
+        activeCleanups.delete(cleanupBurst);
+        try {
+          noiseSrc.onended = null;
+          noiseSrc.disconnect();
+          popFilter.disconnect();
+          popGain.disconnect();
+        } catch {
+          // Ignore already disconnected nodes.
+        }
+        onNodesDisposed(3);
+      };
+      activeCleanups.add(cleanupBurst);
+      noiseSrc.onended = cleanupBurst;
+      burstSafetyTimer = setTimeout(cleanupBurst, Math.ceil(durSec * 1000) + 140);
+      noiseSrc.start(baseTime);
+      noiseSrc.stop(baseTime + durSec);
+
+      if (!isPaper) {
+        const thumpOsc = ctx.createOscillator();
+        const thumpGain = ctx.createGain();
+        thumpOsc.type = 'sine';
+        thumpOsc.frequency.setValueAtTime(kind === 'balloon-pop' ? 190 : 145, baseTime);
+        thumpOsc.frequency.exponentialRampToValueAtTime(44, baseTime + 0.085);
+        thumpGain.gain.setValueAtTime(0.0001, baseTime);
+        thumpGain.gain.exponentialRampToValueAtTime(kind === 'balloon-pop' ? 0.13 : 0.09, baseTime + 0.004);
+        thumpGain.gain.exponentialRampToValueAtTime(0.0001, baseTime + 0.1);
+        thumpOsc.connect(thumpGain);
+        thumpGain.connect(bus);
+        trackVoiceNodes(thumpOsc, thumpGain, 220);
+        thumpOsc.start(baseTime);
+        thumpOsc.stop(baseTime + 0.11);
+      }
+    }
 
     for (let i = 0; i < recipe.length; i += 1) {
       const step = recipe[i]!;

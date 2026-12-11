@@ -5,11 +5,13 @@ import type { DeviceCapabilities, QualityBudget } from '@core/contracts/chamber'
 import type { CameraPose } from '@core/contracts/spatial';
 import type {
   AvatarCompanionState,
+  BirthdayMomentStage,
   CourtyardInteractionCallbacks,
   FlyBackToGateOptions,
   Gate3DTelemetry,
   GateFlyThroughOptions,
   GateFlyThroughTelemetry,
+  PalacePreloadProgress,
   PalaceStageTelemetry,
   SadarDarwaza3DHandle,
   SealProjectedOffset,
@@ -34,6 +36,7 @@ export interface SealChargeBridge {
   toggleExteriorGate(): boolean;
   handleCanvasTap(normalizedX: number, normalizedY: number): string | null;
   focusWingDoor(actId: string | null): void;
+  closeBirthdayLetter(): boolean;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;
   setAvatarState(state: AvatarCompanionState): void;
   getAvatarState(): AvatarCompanionState;
@@ -57,9 +60,12 @@ export interface SadarDarwaza3DHostProps {
   readonly onSealScreenOffset?: (offset: SealProjectedOffset) => void;
   readonly onSceneReady?: (telemetry: Gate3DTelemetry) => void;
   readonly onTelemetryUpdate?: (telemetry: Gate3DTelemetry) => void;
+  readonly onPreloadProgress?: (progress: PalacePreloadProgress) => void;
   readonly onVramDisposed?: (snapshot: VramSnapshot) => void;
   readonly onWingDoorEnterCommit?: (actId: string) => void;
   readonly onFocusedDoorChange?: (actId: string | null, titleUrdu: string | null) => void;
+  readonly onEntranceCelebration?: () => void;
+  readonly onBirthdayStageChange?: (stage: BirthdayMomentStage) => void;
   readonly onExteriorPhaseChange?: CourtyardInteractionCallbacks['onExteriorPhaseChange'];
 }
 
@@ -90,9 +96,12 @@ export function SadarDarwaza3DHost({
   onSealScreenOffset,
   onSceneReady,
   onTelemetryUpdate,
+  onPreloadProgress,
   onVramDisposed,
   onWingDoorEnterCommit,
   onFocusedDoorChange,
+  onEntranceCelebration,
+  onBirthdayStageChange,
   onExteriorPhaseChange,
 }: SadarDarwaza3DHostProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -106,9 +115,12 @@ export function SadarDarwaza3DHost({
   const onSealOffsetRef = useRef(onSealScreenOffset);
   const onSceneReadyRef = useRef(onSceneReady);
   const onTelemetryRef = useRef(onTelemetryUpdate);
+  const onPreloadProgressRef = useRef(onPreloadProgress);
   const onDisposedRef = useRef(onVramDisposed);
   const onWingEnterRef = useRef(onWingDoorEnterCommit);
   const onFocusedDoorRef = useRef(onFocusedDoorChange);
+  const onEntranceCelebrationRef = useRef(onEntranceCelebration);
+  const onBirthdayStageRef = useRef(onBirthdayStageChange);
   const onExteriorPhaseRef = useRef(onExteriorPhaseChange);
 
   const [isReady, setIsReady] = useState(false);
@@ -124,9 +136,12 @@ export function SadarDarwaza3DHost({
     onSealOffsetRef.current = onSealScreenOffset;
     onSceneReadyRef.current = onSceneReady;
     onTelemetryRef.current = onTelemetryUpdate;
+    onPreloadProgressRef.current = onPreloadProgress;
     onDisposedRef.current = onVramDisposed;
     onWingEnterRef.current = onWingDoorEnterCommit;
     onFocusedDoorRef.current = onFocusedDoorChange;
+    onEntranceCelebrationRef.current = onEntranceCelebration;
+    onBirthdayStageRef.current = onBirthdayStageChange;
     onExteriorPhaseRef.current = onExteriorPhaseChange;
 
     const handle = handleRef.current;
@@ -152,9 +167,12 @@ export function SadarDarwaza3DHost({
     onSealScreenOffset,
     onSceneReady,
     onTelemetryUpdate,
+    onPreloadProgress,
     onVramDisposed,
     onWingDoorEnterCommit,
     onFocusedDoorChange,
+    onEntranceCelebration,
+    onBirthdayStageChange,
     onExteriorPhaseChange,
   ]);
 
@@ -221,6 +239,10 @@ export function SadarDarwaza3DHost({
             setTelemetry(snapshot);
             onTelemetryRef.current?.(snapshot);
           },
+          onPreloadProgress: (prog) => {
+            if (!active) return;
+            onPreloadProgressRef.current?.(prog);
+          },
           onSealScreenOffset: (offset) => {
             if (!active) return;
             onSealOffsetRef.current?.(offset);
@@ -233,6 +255,14 @@ export function SadarDarwaza3DHost({
             onFocusedDoorChange: (actId, titleUrdu) => {
               if (!active) return;
               onFocusedDoorRef.current?.(actId, titleUrdu);
+            },
+            onEntranceCelebration: () => {
+              if (!active) return;
+              onEntranceCelebrationRef.current?.();
+            },
+            onBirthdayStageChange: (stage) => {
+              if (!active) return;
+              onBirthdayStageRef.current?.(stage);
             },
             onExteriorPhaseChange: (phase) => {
               if (!active) return;
@@ -309,6 +339,9 @@ export function SadarDarwaza3DHost({
             },
             focusWingDoor(actId: string | null) {
               stageHandle.focusWingDoor(actId);
+            },
+            closeBirthdayLetter() {
+              return stageHandle.closeBirthdayLetter?.() ?? false;
             },
             setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks) {
               stageHandle.setCourtyardCallbacks(callbacks);

@@ -55,6 +55,7 @@ export interface MansionSingleRoomHandle {
   getObstacleObjects(): THREE.Object3D[];
   getWallTapHitMeshes(): THREE.Object3D[];
   getWallTapTargets(): readonly WallTapTargetSpec[];
+  setLightsVisible(visible: boolean): void;
   setExitDoorOpenProgress(progress: number): void;
   setExitDoorVisible(visible: boolean): void;
   dispose(): void;
@@ -518,8 +519,8 @@ export function buildHallClocksAndFrames(
   wallTapHitMeshes.push(groundClockHitMesh);
 
   const innerGateHit = new three.Mesh(tapBoxGeo, wallTapHitMat);
-  innerGateHit.position.set(0, 2.8, 3.15);
-  innerGateHit.scale.set(4.1, 6.2, 0.55);
+  innerGateHit.position.set(0, 2.9, 2.96);
+  innerGateHit.scale.set(4.2, 6.6, 0.9);
   innerGateHit.userData.tapTargetId = 'entrance-exit';
   innerGateHit.userData.tapKind = 'gate';
   innerGateHit.updateMatrixWorld(true);
@@ -652,7 +653,8 @@ export function buildSingleSuiteRoom(
   materials: MansionInteriorMaterialBundle,
   pbrLib: PbrMaterialLibrary,
   door: HallDoorPlacement,
-  floorOffsetY = 0
+  floorOffsetY = 0,
+  options?: { readonly shadowMapSize?: number }
 ): MansionSingleRoomHandle {
   const group = new three.Group();
   group.name = `mansion-suite-${door.roomId}`;
@@ -678,7 +680,10 @@ export function buildSingleSuiteRoom(
     .multiply(composeMat(three, lateralX, suiteFloorRelY, -foyerDepth));
 
   const wallParts: MergeGeometryPart[] = [];
+  const ceilingParts: MergeGeometryPart[] = [];
+  const wainscotParts: MergeGeometryPart[] = [];
   const moldingParts: MergeGeometryPart[] = [];
+  const goldTrimParts: MergeGeometryPart[] = [];
   const carraraParts: MergeGeometryPart[] = [];
   const floorParts: MergeGeometryPart[] = [];
   const rugParts: MergeGeometryPart[] = [];
@@ -686,6 +691,7 @@ export function buildSingleSuiteRoom(
   const leatherParts: MergeGeometryPart[] = [];
   const velvetRoseParts: MergeGeometryPart[] = [];
   const velvetEmeraldParts: MergeGeometryPart[] = [];
+  const velvetSapphireParts: MergeGeometryPart[] = [];
   const brassParts: MergeGeometryPart[] = [];
   const coveParts: MergeGeometryPart[] = [];
   const crystalParts: MergeGeometryPart[] = [];
@@ -789,21 +795,45 @@ export function buildSingleSuiteRoom(
   });
 
   wallParts.push(
-    { geometry: new three.BoxGeometry(SUITE_WIDTH + 0.2, 0.14, SUITE_DEPTH + 0.2), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH + 0.06, midZ)) },
     { geometry: frontWallGeo, matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0, -0.2)) },
     { geometry: new three.BoxGeometry(SUITE_WIDTH + 0.2, suiteH, 0.22), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH * 0.5, -SUITE_DEPTH - 0.08)) },
     { geometry: new three.BoxGeometry(0.22, suiteH, SUITE_DEPTH + 0.2), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW - 0.08, suiteH * 0.5, midZ)) },
     { geometry: new three.BoxGeometry(0.22, suiteH, SUITE_DEPTH + 0.2), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW + 0.08, suiteH * 0.5, midZ)) }
+  );
+  ceilingParts.push({
+    geometry: new three.BoxGeometry(SUITE_WIDTH + 0.2, 0.14, SUITE_DEPTH + 0.2),
+    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH + 0.06, midZ)),
+  });
+
+  // High-Contrast Deep Walnut Lower Wainscoting (0..0.96m) + Crisp Brushed-Gold Dado Trim & Ceiling Cornice
+  const dadoH = 0.96;
+  wainscotParts.push(
+    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.04, dadoH, 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, dadoH * 0.5, -SUITE_DEPTH + 0.04)) },
+    { geometry: new three.BoxGeometry(0.06, dadoH, SUITE_DEPTH - 0.04), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.04, dadoH * 0.5, midZ)) },
+    { geometry: new three.BoxGeometry(0.06, dadoH, SUITE_DEPTH - 0.04), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.04, dadoH * 0.5, midZ)) }
+  );
+  const frontLeftSpan = Math.max(0.2, (doorLocalXInSuite - 0.92) - (-halfW + 0.05));
+  const frontRightSpan = Math.max(0.2, (halfW - 0.05) - (doorLocalXInSuite + 0.92));
+  wainscotParts.push(
+    { geometry: new three.BoxGeometry(frontLeftSpan, dadoH, 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.05 + frontLeftSpan * 0.5, dadoH * 0.5, -0.02)) },
+    { geometry: new three.BoxGeometry(frontRightSpan, dadoH, 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.05 - frontRightSpan * 0.5, dadoH * 0.5, -0.02)) }
+  );
+  goldTrimParts.push(
+    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.06, 0.08, 0.09), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, dadoH + 0.04, -SUITE_DEPTH + 0.055)) },
+    { geometry: new three.BoxGeometry(0.09, 0.08, SUITE_DEPTH - 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.055, dadoH + 0.04, midZ)) },
+    { geometry: new three.BoxGeometry(0.09, 0.08, SUITE_DEPTH - 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.055, dadoH + 0.04, midZ)) },
+    { geometry: new three.BoxGeometry(frontLeftSpan, 0.08, 0.09), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.05 + frontLeftSpan * 0.5, dadoH + 0.04, -0.02)) },
+    { geometry: new three.BoxGeometry(frontRightSpan, 0.08, 0.09), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.05 - frontRightSpan * 0.5, dadoH + 0.04, -0.02)) },
+    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.22, 0.06, 0.08), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.16, -SUITE_DEPTH + 0.08)) },
+    { geometry: new three.BoxGeometry(0.08, 0.06, SUITE_DEPTH - 0.22), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.08, suiteH - 0.16, midZ)) },
+    { geometry: new three.BoxGeometry(0.08, 0.06, SUITE_DEPTH - 0.22), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.08, suiteH - 0.16, midZ)) }
   );
 
   moldingParts.push(
     { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.2, 0.16, 0.14), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.09, -SUITE_DEPTH + 0.12)) },
     { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.2, 0.16, 0.14), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.09, -0.12)) },
     { geometry: new three.BoxGeometry(0.14, 0.16, SUITE_DEPTH - 0.2), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.12, suiteH - 0.09, midZ)) },
-    { geometry: new three.BoxGeometry(0.14, 0.16, SUITE_DEPTH - 0.2), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.12, suiteH - 0.09, midZ)) },
-    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.1, 0.12, 0.08), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 1.0, -SUITE_DEPTH + 0.06)) },
-    { geometry: new three.BoxGeometry(0.08, 0.12, SUITE_DEPTH - 0.1), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.06, 1.0, midZ)) },
-    { geometry: new three.BoxGeometry(0.08, 0.12, SUITE_DEPTH - 0.1), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.06, 1.0, midZ)) }
+    { geometry: new three.BoxGeometry(0.14, 0.16, SUITE_DEPTH - 0.2), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.12, suiteH - 0.09, midZ)) }
   );
 
   const leftCheekW = Math.max(0.2, doorLocalXInSuite - 0.86 - -halfW);
@@ -922,7 +952,7 @@ export function buildSingleSuiteRoom(
       { geometry: new three.BoxGeometry(0.06, 0.44, 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, -0.25, 0.22, midZ - 1.12)) },
       { geometry: new three.BoxGeometry(0.06, 0.44, 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0.25, 0.22, midZ - 1.12)) }
     );
-    leatherParts.push(
+    velvetSapphireParts.push(
       { geometry: new three.BoxGeometry(0.58, 0.1, 0.54), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.51, midZ - 1.34)) },
       { geometry: new three.BoxGeometry(0.6, 0.62, 0.12), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.84, midZ - 1.6)) }
     );
@@ -1008,8 +1038,11 @@ export function buildSingleSuiteRoom(
     if (m) trackedGeometries.push(m.geometry);
   };
 
-  trackMesh(addMergedIfNonEmpty(wallParts, materials.creamMarbleWall));
+  trackMesh(addMergedIfNonEmpty(wallParts, materials.suiteWallUpperMat));
+  trackMesh(addMergedIfNonEmpty(ceilingParts, materials.suiteCeilingMat));
+  trackMesh(addMergedIfNonEmpty(wainscotParts, materials.suiteWainscotMat));
   trackMesh(addMergedIfNonEmpty(moldingParts, materials.ivoryMolding));
+  trackMesh(addMergedIfNonEmpty(goldTrimParts, materials.mirrorGoldBrass));
   trackMesh(addMergedIfNonEmpty(carraraParts, materials.brightStairMarble));
   trackMesh(addMergedIfNonEmpty(floorParts, materials.hardwoodFloorMat));
   trackMesh(addMergedIfNonEmpty(rugParts, materials.persianCarpet));
@@ -1017,6 +1050,7 @@ export function buildSingleSuiteRoom(
   trackMesh(addMergedIfNonEmpty(leatherParts, materials.tuftedLeather));
   trackMesh(addMergedIfNonEmpty(velvetRoseParts, materials.velvetRose));
   trackMesh(addMergedIfNonEmpty(velvetEmeraldParts, materials.velvetEmerald));
+  trackMesh(addMergedIfNonEmpty(velvetSapphireParts, materials.suiteVelvetSapphire));
   trackMesh(addMergedIfNonEmpty(brassParts, materials.brushedBrass));
   trackMesh(addMergedIfNonEmpty(coveParts, materials.coveLightEmissive));
   trackMesh(addMergedIfNonEmpty(crystalParts, materials.chandelierCrystal));
@@ -1071,14 +1105,31 @@ export function buildSingleSuiteRoom(
 
   const wallTapHitMeshes: THREE.Mesh[] = [...builtRoomFrames.hitMeshes, roomExitHitMesh];
 
-  // Single Room Light (sole potential shadow caster while inside ROOM_X!)
+  // Bright Multi-Layered Suite Lighting (hero chandelier + balanced hemi fill, zero over-exposure bloom)
+  const roomShadowSize = options?.shadowMapSize ?? 1024;
   vTmp.set(0, suiteH - 1.05, midZ).applyMatrix4(suiteOriginMat);
-  const roomLight = new three.PointLight(0xffcf7d, 56, 26, 1.32);
+  const roomLight = new three.PointLight(0xffe4b5, 44, 32, 1.24);
   roomLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomLight.castShadow = false;
-  roomLight.shadow.mapSize.set(1024, 1024);
+  roomLight.shadow.mapSize.set(roomShadowSize, roomShadowSize);
   roomLight.shadow.bias = -0.0008;
-  group.add(roomLight);
+
+  const roomFillHemi = new three.HemisphereLight(0xfff7ea, 0x6b533b, 0.5);
+  vTmp.set(-halfW * 0.45, suiteH - 1.5, -SUITE_DEPTH * 0.72).applyMatrix4(suiteOriginMat);
+  const roomAccentLight = new three.PointLight(0xffdca0, 12, 18, 1.35);
+  roomAccentLight.position.set(vTmp.x, vTmp.y, vTmp.z);
+  roomAccentLight.castShadow = false;
+  const roomLightsGroup = new three.Group();
+  roomLightsGroup.name = `room-lights-${door.roomId}`;
+  roomLightsGroup.add(roomLight, roomFillHemi, roomAccentLight);
+  group.add(roomLightsGroup);
+
+  function setLightsVisible(visible: boolean): void {
+    roomLightsGroup.visible = visible;
+    roomLight.visible = visible;
+    roomFillHemi.visible = visible;
+    roomAccentLight.visible = visible;
+  }
 
   const colliderDummyMat = new three.MeshBasicMaterial();
   const walkableMesh = new three.Mesh(mergeStaticGeometries(three, walkableParts), colliderDummyMat);
@@ -1115,6 +1166,8 @@ export function buildSingleSuiteRoom(
     tapBoxGeo.dispose();
     wallTapHitMat.dispose();
     roomLight.dispose();
+    roomFillHemi.dispose();
+    roomAccentLight.dispose();
     for (const m of builtRoomFrames.artworkMaterials) {
       m.map = null;
       m.dispose();
@@ -1134,6 +1187,7 @@ export function buildSingleSuiteRoom(
     getObstacleObjects: () => [obstacleMesh],
     getWallTapHitMeshes: () => wallTapHitMeshes,
     getWallTapTargets: () => roomWallTapTargets,
+    setLightsVisible,
     setExitDoorOpenProgress,
     setExitDoorVisible,
     dispose,

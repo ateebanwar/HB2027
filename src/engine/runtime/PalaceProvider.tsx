@@ -287,13 +287,9 @@ export function PalaceProvider({
       const hashLocation = window.location.hash
         ? decodeLocationHash(window.location.hash, topology)
         : null;
-      const historyLocation = isHistorySnapshot(window.history.state)
-        ? validateLocationWithTopology(window.history.state.location, topology)
-        : null;
-      const storedLocation = validateLocationWithTopology(loadedProgress.lastLocation, topology);
 
-      const initialTarget =
-        hashLocation ?? historyLocation ?? storedLocation ?? ({ level: 'gate' } as const);
+      // Always initialize on `/` strictly at the distant exterior estate gate unless explicit hash deep-link exists
+      const initialTarget = hashLocation ?? ({ level: 'gate' } as const);
 
       if (!isHistorySnapshot(window.history.state)) {
         const chain = buildAncestorChain(initialTarget);

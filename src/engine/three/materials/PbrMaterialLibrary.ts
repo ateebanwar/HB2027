@@ -22,6 +22,7 @@ export interface PbrMaterialLibrary {
   acquireInteriorBundle(): MansionInteriorMaterialBundle;
   releaseInteriorBundle(): void;
   acquireFrameTexture(imagePath: string): THREE.Texture;
+  prebindFrameImage(imagePath: string, image: HTMLImageElement): THREE.Texture;
   releaseFrameTexture(imagePath: string): void;
   getInteriorBundleIfLoaded(): MansionInteriorMaterialBundle | null;
   populateProtectedSet(seen: Set<unknown>): void;
@@ -346,6 +347,22 @@ export function createPbrMaterialLibrary(
       tex.anisotropy = aniso;
       tex.minFilter = three.LinearMipmapLinearFilter;
       tex.magFilter = three.LinearFilter;
+      frameTexEntries.set(imagePath, { tex, refs: 1 });
+      return tex;
+    },
+    prebindFrameImage(imagePath: string, image: HTMLImageElement): THREE.Texture {
+      const existing = frameTexEntries.get(imagePath);
+      if (existing) {
+        existing.tex.image = image;
+        existing.tex.needsUpdate = true;
+        return existing.tex;
+      }
+      const tex = new three.Texture(image);
+      tex.colorSpace = three.SRGBColorSpace;
+      tex.anisotropy = aniso;
+      tex.minFilter = three.LinearMipmapLinearFilter;
+      tex.magFilter = three.LinearFilter;
+      tex.needsUpdate = true;
       frameTexEntries.set(imagePath, { tex, refs: 1 });
       return tex;
     },

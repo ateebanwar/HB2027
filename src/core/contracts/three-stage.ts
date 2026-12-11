@@ -150,6 +150,20 @@ export type AvatarCompanionState =
   | 'escorting'
   | 'idle_beside';
 
+export type BirthdayMomentStage =
+  | 'idle'
+  | 'balloon_ready'
+  | 'popping'
+  | 'letter_floating'
+  | 'letter_unfolded';
+
+export interface PalacePreloadProgress {
+  readonly percent: number;
+  readonly stageLabel: string;
+  readonly stageLabelUrdu: string;
+  readonly complete: boolean;
+}
+
 export interface PalaceStageTelemetry {
   readonly activeZone: PalaceZone;
   readonly streamZone: SpatialStreamZone;
@@ -186,6 +200,10 @@ export interface PalaceStageTelemetry {
   readonly ibEnvironmentReady: boolean;
   readonly autoWalking?: boolean;
   readonly autoWalkTargetId?: string | null;
+  readonly entranceCelebrationActive?: boolean;
+  readonly birthdayStage?: BirthdayMomentStage;
+  readonly preloadPercent?: number;
+  readonly preloadComplete?: boolean;
   readonly avatarAnchors?: PalaceAvatarAnchorSnapshot;
 }
 
@@ -200,6 +218,8 @@ export interface PalaceAvatarAnchorSnapshot {
 export interface CourtyardInteractionCallbacks {
   readonly onWingDoorEnterCommit?: (actId: string) => void;
   readonly onFocusedDoorChange?: (actId: string | null, titleUrdu: string | null) => void;
+  readonly onEntranceCelebration?: () => void;
+  readonly onBirthdayStageChange?: (stage: BirthdayMomentStage) => void;
   readonly onExteriorPhaseChange?: (phase: {
     readonly approachProgress: number;
     readonly gateOpenedByTap: boolean;
@@ -228,6 +248,7 @@ export interface SadarDarwaza3DHandle {
   toggleExteriorGate(): boolean;
   handleCanvasTap(normalizedX: number, normalizedY: number): string | null;
   focusWingDoor(actId: string | null): void;
+  closeBirthdayLetter?(): boolean;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;
   setAvatarState(state: AvatarCompanionState): void;
   getAvatarState(): AvatarCompanionState;

@@ -17,6 +17,7 @@ export interface ExteriorPalaceHandle {
   getGateHitMeshes(): THREE.Object3D[];
   setDoorOpenProgress(progress: number): void;
   setPortalStencilActive(active: boolean): void;
+  setExteriorStenciled(enabled: boolean): void;
   setExteriorVisible(visible: boolean): void;
   update(elapsedSec: number): void;
   dispose(): void;
@@ -255,7 +256,12 @@ function carveExteriorMainArchway(
 export async function buildExteriorPalace(
   three: ThreeNamespace,
   materials: ExteriorMaterialSubset | MansionInteriorMaterialBundle,
-  options?: { readonly signal?: AbortSignal; readonly maxAnisotropy?: number }
+  options?: {
+    readonly signal?: AbortSignal;
+    readonly maxAnisotropy?: number;
+    readonly shadowMapSize?: number;
+    readonly glbArrayBuffer?: ArrayBuffer;
+  }
 ): Promise<ExteriorPalaceHandle> {
   const group = new three.Group();
   group.name = 'palace-exterior-world';
@@ -275,8 +281,13 @@ export async function buildExteriorPalace(
 
   let gltfScene: THREE.Group | null = null;
   try {
-    const gltf = await gltfLoader.loadAsync('/models/exterior.glb');
-    gltfScene = gltf.scene;
+    if (options?.glbArrayBuffer) {
+      const gltf = await gltfLoader.parseAsync(options.glbArrayBuffer, '/');
+      gltfScene = gltf.scene;
+    } else {
+      const gltf = await gltfLoader.loadAsync('/models/exterior.glb');
+      gltfScene = gltf.scene;
+    }
   } finally {
     dracoLoader?.dispose();
   }
@@ -562,7 +573,7 @@ export async function buildExteriorPalace(
     side: three.DoubleSide,
     envMapIntensity: 0.22,
   });
-  tuftMat.customProgramCacheKey = () => 'qasr-botanical-grass-wind-v1';
+  tuftMat.customProgramCacheKey = () => 'qasr-botanical-grass-wind-v2';
   tuftMat.onBeforeCompile = (shader) => {
     shader.uniforms.uWindTime = skyUniforms.uTime;
     shader.vertexShader = `uniform float uWindTime;\n` + shader.vertexShader;
@@ -571,7 +582,10 @@ export async function buildExteriorPalace(
       `#include <begin_vertex>
       float hFactor = clamp(position.y / 0.34, 0.0, 1.0);
       vec4 instOrigin = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-      float sway = sin(uWindTime * 1.65 + instOrigin.x * 0.42 + instOrigin.z * 0.36) * 0.042;
+      float camDist = length(instOrigin.xz - cameraPosition.xz);
+      float distFade = 1.0 - smoothstep(34.0, 58.0, camDist);
+      transformed *= mix(0.08, 1.0, distFade);
+      float sway = sin(uWindTime * 1.65 + instOrigin.x * 0.42 + instOrigin.z * 0.36) * 0.042 * distFade;
       transformed.x += sway * hFactor * hFactor;
       transformed.z += sway * 0.65 * hFactor * hFactor;`
     );
@@ -641,19 +655,20 @@ export async function buildExteriorPalace(
   kerbRight.receiveShadow = true;
   group.add(drivewayStone, kerbLeft, kerbRight);
 
-  // Dense Instanced 3D Tapered Botanical Grass Tufts (4,200 tufts = 12,600 curved blades in 1 draw call!)
+  // Optimized Instanced 3D Tapered Botanical Grass Tufts (~1,833 tufts = ~5,500 curved blades in 1 draw call!)
   const tuftGeo = createGrassTuftGeometry(three);
-  const tuftCount = 4200;
+  const tuftCount = 1833;
   const grassTuftInstanced = new three.InstancedMesh(tuftGeo, tuftMat, tuftCount);
   grassTuftInstanced.receiveShadow = true;
+  grassTuftInstanced.frustumCulled = true;
   const instDummy = new three.Object3D();
   const tuftColor = new three.Color();
   for (let i = 0; i < tuftCount; i += 1) {
     const side = i % 2 === 0 ? -1 : 1;
     const rx = fractSeed(i * 1.17 + 5.2);
     const rz = fractSeed(i * 2.83 + 11.9);
-    const xPos = side * (4.08 + Math.pow(rx, 1.42) * 21.0);
-    const zPos = 10.2 + rz * 54.0;
+    const xPos = side * (4.06 + Math.pow(rx, 1.55) * 16.5);
+    const zPos = 10.6 + rz * 49.0;
     const scale = 0.65 + fractSeed(i * 3.91) * 0.75;
     const tiltX = (fractSeed(i * 6.4) - 0.5) * 0.18;
     const tiltZ = (fractSeed(i * 8.1) - 0.5) * 0.18;
@@ -739,11 +754,12 @@ export async function buildExteriorPalace(
   treeCrowns.instanceMatrix.needsUpdate = true;
   group.add(treeTrunks, treeCrowns);
 
-  // Exterior Sunlit Golden Daylight + Crisp 2048x2048 PCFSoftShadowMap & Clear Sky Hemisphere Fill
-  const extSun = new three.DirectionalLight(0xfff4de, 2.7);
+  // Exterior Sunlit Golden Daylight + Adaptive PCFSoftShadowMap (1024px mobile / 2048px desktop)
+  const smSize = options?.shadowMapSize ?? 2048;
+  const extSun = new three.DirectionalLight(0xfff2d6, 2.85);
   extSun.position.set(22, 34, 40);
   extSun.castShadow = true;
-  extSun.shadow.mapSize.set(2048, 2048);
+  extSun.shadow.mapSize.set(smSize, smSize);
   extSun.shadow.camera.near = 10;
   extSun.shadow.camera.far = 98;
   extSun.shadow.camera.left = -32;
@@ -753,8 +769,8 @@ export async function buildExteriorPalace(
   extSun.shadow.bias = -0.0005;
   extSun.shadow.normalBias = 0.028;
 
-  const extHemi = new three.HemisphereLight(0xdceeff, 0x4a6b3c, 1.15);
-  const extFill = new three.DirectionalLight(0xfff6e8, 0.9);
+  const extHemi = new three.HemisphereLight(0xdceeff, 0x3e6232, 1.05);
+  const extFill = new three.DirectionalLight(0xfff6e8, 0.85);
   extFill.position.set(-18, 16, 44);
   group.add(extSun, extFill, extHemi);
 
@@ -813,11 +829,6 @@ export async function buildExteriorPalace(
       geometry: new three.BoxGeometry(extStairWidth + 0.07, 0.022, 0.036),
       matrix: makeStairMat(0, stepTopY - 0.008, stepZ + extStepDepth * 0.5 + 0.02),
     });
-    // Overlapping flat walkable raycast collider box per step
-    stWalkableParts.push({
-      geometry: new three.BoxGeometry(extStairWidth + 0.1, 0.08, extStepDepth + 0.22),
-      matrix: makeStairMat(0, stepTopY - 0.04, stepZ),
-    });
 
     // Flanking turned classical balustrade posts along left & right stringers
     for (const side of [-1, 1] as const) {
@@ -831,6 +842,12 @@ export async function buildExteriorPalace(
   const slopeLen = Math.hypot(runLen, Math.abs(groundForecourtY));
   const midSlopeY = groundForecourtY * 0.5;
   const midSlopeZ = extStartZ - runLen * 0.5;
+
+  // Continuous sloped stair ramp collider aligned precisely with step nosings for zero-jitter climbing
+  stWalkableParts.push({
+    geometry: new three.BoxGeometry(extStairWidth + 0.24, 0.16, slopeLen + 0.48),
+    matrix: makeStairMat(0, midSlopeY - 0.05, midSlopeZ, slopeAngle),
+  });
 
   for (const side of [-1, 1] as const) {
     const sx = side * 3.88;
@@ -930,6 +947,7 @@ export async function buildExteriorPalace(
     colorWrite: false,
     depthWrite: false,
     depthTest: true,
+    side: three.DoubleSide,
     stencilWrite: true,
     stencilRef: 1,
     stencilFunc: three.AlwaysStencilFunc,
@@ -946,6 +964,7 @@ export async function buildExteriorPalace(
     colorWrite: false,
     depthWrite: true,
     depthFunc: three.AlwaysDepth,
+    side: three.DoubleSide,
     stencilWrite: true,
     stencilRef: 1,
     stencilFunc: three.EqualStencilFunc,
@@ -1038,26 +1057,36 @@ export async function buildExteriorPalace(
   const fanlightSpokeGeo = new three.BoxGeometry(0.065, 1.98, 0.205);
   const doorHandleGeo = new three.TorusGeometry(0.13, 0.028, 8, 16);
 
-  function populateDoorLeafTrim(
-    doorGroup: THREE.Group,
-    isLeft: boolean
-  ): void {
+  const trimEulerTmp = new three.Euler();
+  const trimQuatTmp = new three.Quaternion();
+  const trimPosTmp = new three.Vector3();
+  const trimScaleTmp = new three.Vector3();
+  const trimMatTmp = new three.Matrix4();
+  const makeTrimMat = (x: number, y: number, z: number, rz = 0): THREE.Matrix4 => {
+    trimEulerTmp.set(0, 0, rz);
+    trimQuatTmp.setFromEuler(trimEulerTmp);
+    trimPosTmp.set(x, y, z);
+    trimScaleTmp.set(1, 1, 1);
+    return trimMatTmp.compose(trimPosTmp, trimQuatTmp, trimScaleTmp).clone();
+  };
+
+  function buildBatchedDoorTrimGeometry(isLeft: boolean): THREE.BufferGeometry {
     const dir = isLeft ? 1 : -1;
     const midX = dir * (archDoorHalfW * 0.5);
+    const parts: MergeGeometryPart[] = [];
 
-    // Horizontal brass transom & panel rails
     for (const ry of [0.24, 2.25, 4.56]) {
-      const rail = new three.Mesh(ry > 4.4 ? transomBarGeo : horizontalRailGeo, mainDoorBrassMat);
-      rail.position.set(midX, ry, 0.08);
-      doorGroup.add(rail);
+      parts.push({
+        geometry: ry > 4.4 ? transomBarGeo : horizontalRailGeo,
+        matrix: makeTrimMat(midX, ry, 0.08),
+      });
     }
-    // Vertical gilded stiles
     for (const sx of [dir * 0.16, dir * (archDoorHalfW - 0.14)]) {
-      const stile = new three.Mesh(verticalStileGeo, mainDoorBrassMat);
-      stile.position.set(sx, 2.38, 0.08);
-      doorGroup.add(stile);
+      parts.push({
+        geometry: verticalStileGeo,
+        matrix: makeTrimMat(sx, 2.38, 0.08),
+      });
     }
-    // Curved gilded perimeter segments tracing 100% of the top arch curve
     const archSegs = 10;
     for (let i = 0; i < archSegs; i += 1) {
       const t0 = (i / archSegs) * (Math.PI * 0.5);
@@ -1067,49 +1096,55 @@ export async function buildExteriorPalace(
       const y0 = archSpringY + archRiseY * Math.sin(t0);
       const x1 = dir * archDoorHalfW * (1 - Math.cos(t1));
       const y1 = archSpringY + archRiseY * Math.sin(t1);
-      const seg = new three.Mesh(archRibSegGeo, mainDoorBrassMat);
-      seg.position.set(
-        dir * archDoorHalfW * (1 - Math.cos(tm)) - dir * 0.05,
-        archSpringY + archRiseY * Math.sin(tm) - 0.05,
-        0.08
-      );
-      seg.rotation.z = Math.atan2(y1 - y0, x1 - x0);
-      doorGroup.add(seg);
+      parts.push({
+        geometry: archRibSegGeo,
+        matrix: makeTrimMat(
+          dir * archDoorHalfW * (1 - Math.cos(tm)) - dir * 0.05,
+          archSpringY + archRiseY * Math.sin(tm) - 0.05,
+          0.08,
+          Math.atan2(y1 - y0, x1 - x0)
+        ),
+      });
     }
-    // Radial fanlight gilded-iron spokes inside the curved top crown
     for (const angDeg of [20, 44, 68]) {
       const rad = (angDeg * Math.PI) / 180;
-      const spoke = new three.Mesh(fanlightSpokeGeo, mainDoorBrassMat);
       const spokeCenterX = dir * archDoorHalfW - dir * Math.cos(rad) * 0.96;
       const spokeCenterY = archSpringY + Math.sin(rad) * 0.96;
-      spoke.position.set(spokeCenterX, spokeCenterY, 0.08);
-      spoke.rotation.z = dir * (Math.PI * 0.5 - rad);
-      doorGroup.add(spoke);
+      parts.push({
+        geometry: fanlightSpokeGeo,
+        matrix: makeTrimMat(spokeCenterX, spokeCenterY, 0.08, dir * (Math.PI * 0.5 - rad)),
+      });
     }
-    // Ring handle near center meeting stile
-    const handle = new three.Mesh(doorHandleGeo, mainDoorBrassMat);
-    handle.position.set(dir * (archDoorHalfW - 0.26), 1.55, 0.19);
-    doorGroup.add(handle);
+    parts.push({
+      geometry: doorHandleGeo,
+      matrix: makeTrimMat(dir * (archDoorHalfW - 0.26), 1.55, 0.19),
+    });
+    if (isLeft) {
+      parts.push({
+        geometry: astragalGeo,
+        matrix: makeTrimMat(archDoorHalfW - 0.01, (archSpringY + archRiseY) * 0.5, 0.09),
+      });
+    }
+    return mergeStaticGeometries(three, parts);
   }
+
+  const astragalGeo = new three.BoxGeometry(0.055, archSpringY + archRiseY - 0.05, 0.24);
+  const leftTrimGeo = buildBatchedDoorTrimGeometry(true);
+  const rightTrimGeo = buildBatchedDoorTrimGeometry(false);
 
   const leftMainDoor = new three.Group();
   leftMainDoor.name = 'leftMainDoor';
   leftMainDoor.position.set(-archDoorHalfW, 0, portalZ - 0.02);
   const leftLeaf = new three.Mesh(leftLeafGeo, mainDoorWoodMat);
-  leftMainDoor.add(leftLeaf);
-  populateDoorLeafTrim(leftMainDoor, true);
-  // Decorative center astragal molding attached strictly to leftMainDoor (swings 100% clear when opened!)
-  const astragalGeo = new three.BoxGeometry(0.055, archSpringY + archRiseY - 0.05, 0.24);
-  const astragalStrip = new three.Mesh(astragalGeo, mainDoorBrassMat);
-  astragalStrip.position.set(archDoorHalfW - 0.01, (archSpringY + archRiseY) * 0.5, 0.09);
-  leftMainDoor.add(astragalStrip);
+  const leftTrimMesh = new three.Mesh(leftTrimGeo, mainDoorBrassMat);
+  leftMainDoor.add(leftLeaf, leftTrimMesh);
 
   const rightMainDoor = new three.Group();
   rightMainDoor.name = 'rightMainDoor';
   rightMainDoor.position.set(archDoorHalfW, 0, portalZ - 0.02);
   const rightLeaf = new three.Mesh(rightLeafGeo, mainDoorWoodMat);
-  rightMainDoor.add(rightLeaf);
-  populateDoorLeafTrim(rightMainDoor, false);
+  const rightTrimMesh = new three.Mesh(rightTrimGeo, mainDoorBrassMat);
+  rightMainDoor.add(rightLeaf, rightTrimMesh);
 
   group.add(leftMainDoor, rightMainDoor);
 
@@ -1136,6 +1171,75 @@ export async function buildExteriorPalace(
     });
   }
 
+  const exteriorStenciledMats = new Set<THREE.Material>([
+    skyMat,
+    lawnMat,
+    drivewayMat,
+    tuftMat,
+    hedgeMat,
+    treeTrunkMat,
+    treeFoliageMat,
+    materials.exteriorSandstone,
+    materials.carraraMarble,
+  ]);
+  group.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (
+      mesh === stencilMaskMesh ||
+      mesh === stencilDepthClearMesh ||
+      mesh === leftLeaf ||
+      mesh === rightLeaf ||
+      mesh === leftTrimMesh ||
+      mesh === rightTrimMesh
+    ) {
+      return;
+    }
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      if (m) exteriorStenciledMats.add(m);
+    }
+  });
+  let isExteriorStenciled = false;
+
+  function setExteriorStenciled(enabled: boolean): void {
+    if (isExteriorStenciled === enabled) return;
+    isExteriorStenciled = enabled;
+    for (const mat of exteriorStenciledMats) {
+      if (enabled) {
+        mat.stencilWrite = true;
+        mat.stencilRef = 1;
+        mat.stencilFunc = three.EqualStencilFunc;
+        mat.stencilFail = three.KeepStencilOp;
+        mat.stencilZFail = three.KeepStencilOp;
+        mat.stencilZPass = three.KeepStencilOp;
+      } else {
+        mat.stencilWrite = false;
+        mat.stencilFunc = three.AlwaysStencilFunc;
+      }
+    }
+    group.traverse((obj) => {
+      if (obj === stencilMaskMesh) {
+        obj.renderOrder = 1;
+      } else if (obj === stencilDepthClearMesh) {
+        obj.renderOrder = 2;
+      } else if (
+        obj === leftMainDoor ||
+        obj === rightMainDoor ||
+        obj === leftLeaf ||
+        obj === rightLeaf ||
+        obj === leftTrimMesh ||
+        obj === rightTrimMesh
+      ) {
+        obj.renderOrder = currentDoorOpen > 0.01 ? 4 : 0;
+      } else if (obj === skyMesh) {
+        obj.renderOrder = enabled ? 4 : -2;
+      } else {
+        obj.renderOrder = enabled ? 4 : 0;
+      }
+    });
+  }
+
   function setPortalStencilActive(active: boolean): void {
     const show = active && currentDoorOpen > 0.01;
     stencilMaskMesh.visible = show;
@@ -1144,6 +1248,9 @@ export async function buildExteriorPalace(
 
   function setExteriorVisible(visible: boolean): void {
     group.visible = visible;
+    if (!visible) {
+      setExteriorStenciled(false);
+    }
   }
 
   function update(elapsedSec: number): void {
@@ -1189,6 +1296,8 @@ export async function buildExteriorPalace(
     fanlightSpokeGeo.dispose();
     doorHandleGeo.dispose();
     astragalGeo.dispose();
+    leftTrimGeo.dispose();
+    rightTrimGeo.dispose();
     gateHitGeo.dispose();
     balGeo.dispose();
     stLimestoneMesh.geometry.dispose();
@@ -1217,6 +1326,7 @@ export async function buildExteriorPalace(
     getGateHitMeshes: () => [gateHitMesh],
     setDoorOpenProgress,
     setPortalStencilActive,
+    setExteriorStenciled,
     setExteriorVisible,
     update,
     dispose,

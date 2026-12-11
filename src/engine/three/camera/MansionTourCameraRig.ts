@@ -11,6 +11,7 @@ export interface MansionTourRigCallbacks {
   readonly onWingDoorEnterCommit?: (actId: string) => void;
   readonly onDoorOpenRequest?: (actId: string, opening: boolean) => void;
   readonly onExitGateOpenRequest?: () => void;
+  readonly onEntranceCelebration?: () => void;
   readonly onExteriorPhaseChange?: (phase: {
     readonly approachProgress: number;
     readonly gateOpenedByTap: boolean;
@@ -62,12 +63,14 @@ export interface MansionTourCameraRig {
   tapExteriorGate(): boolean;
   toggleExteriorGate(): boolean;
   openInteriorExitGate(): void;
+  closeExteriorGate(): void;
   closeMainGateAfterThreshold(): void;
   walkToWingDoor(actId: string): boolean;
   walkIntoRoom(actId: string): boolean;
   walkOutOfRoom(actId: string): boolean;
   walkToWallTarget(targetId: string): boolean;
   walkToExteriorGate(): boolean;
+  walkOutOfExteriorGate(): boolean;
   cancelAutoWalk(): void;
   focusDoor(anchor: MansionHallDoorSpec | null): void;
   closeWingDoor(actId: string): void;
@@ -190,6 +193,7 @@ export function createMansionTourCameraRig(
   let lastReportedGateOpen = false;
   let lastReportedEntry = -1;
   let lastReportedInside = false;
+  let celebrationFiredThisVisit = false;
 
   const lookTargetTmp = new three.Vector3();
 
@@ -368,6 +372,16 @@ export function createMansionTourCameraRig(
     return navigator.startWalkToExteriorGate(currentWalkStartState());
   }
 
+  function walkOutOfExteriorGate(): boolean {
+    if (!navigator) return false;
+    hasUserWalked = true;
+    walkVelocity = 0;
+    if (!gateOpenedByTap) {
+      openInteriorExitGate();
+    }
+    return navigator.startWalkOutOfExteriorGate(currentWalkStartState());
+  }
+
   function applyScrollDelta(deltaNormalized: number): void {
     if (!Number.isFinite(deltaNormalized) || Math.abs(deltaNormalized) < 1e-5) {
       return;
@@ -430,6 +444,12 @@ export function createMansionTourCameraRig(
     }
   }
 
+  function closeExteriorGate(): void {
+    if (gateOpenedByTap) {
+      startMainDoorTransition(false);
+    }
+  }
+
   function closeMainGateAfterThreshold(): void {
     if (!insideMansion) return;
     if (gateOpenedByTap || gateDoorLinearT > 0.01) {
@@ -479,6 +499,7 @@ export function createMansionTourCameraRig(
     gateDoorOpenProgress = 1;
     entryProgress = 1;
     insideMansion = true;
+    celebrationFiredThisVisit = true;
     floorLevel = 'ground';
     onStaircase = false;
     stairProgress = 0;
@@ -512,6 +533,7 @@ export function createMansionTourCameraRig(
     gateDoorOpenProgress = 0;
     entryProgress = 0;
     insideMansion = false;
+    celebrationFiredThisVisit = false;
     floorLevel = 'exterior';
     onStaircase = false;
     stairProgress = 0;
@@ -598,7 +620,19 @@ export function createMansionTourCameraRig(
       smoothYaw = walkStep.yaw;
       targetPitch = walkStep.pitch;
       smoothPitch = walkStep.pitch;
+      const prevWalkInside = insideMansion;
       insideMansion = walkStep.insideMansion;
+      if (prevWalkInside !== insideMansion) {
+        if (!insideMansion) {
+          celebrationFiredThisVisit = false;
+          floorLevel = 'exterior';
+        }
+        syncExteriorGateProximity();
+        emitExteriorPhase();
+      } else if (!insideMansion) {
+        syncExteriorGateProximity();
+        emitExteriorPhase();
+      }
 
       if (walkStep.arrived) {
         if (walkStep.targetKind === 'door' && walkStep.targetActId) {
@@ -713,8 +747,19 @@ export function createMansionTourCameraRig(
       onStaircase = targetGroundY > 0.14 && targetGroundY < BALCONY_DECK_Y - 0.18;
       floorLevel = targetGroundY >= BALCONY_THRESHOLD_Y ? 'balcony' : 'ground';
 
-      if (targetPosZ > portalZ + 0.35 && targetGroundY < 0.45) {
+      if (!celebrationFiredThisVisit && targetPosZ <= 0.15 && targetGroundY < 0.85) {
+        celebrationFiredThisVisit = true;
+        callbacks.onEntranceCelebration?.();
+      }
+
+      if (!gateOpenedByTap || gateDoorOpenProgress <= 0.35) {
+        if (targetPosZ > portalZ - 0.12 && targetGroundY < 0.85 && Math.abs(targetPosX) < 2.6) {
+          targetPosZ = portalZ - 0.12;
+        }
+      } else if (targetPosZ > portalZ + 0.18 && targetGroundY < 0.45) {
         insideMansion = false;
+        hasUserWalked = true;
+        celebrationFiredThisVisit = false;
         floorLevel = 'exterior';
         syncExteriorGateProximity();
         emitExteriorPhase();
@@ -768,12 +813,14 @@ export function createMansionTourCameraRig(
     tapExteriorGate,
     toggleExteriorGate,
     openInteriorExitGate,
+    closeExteriorGate,
     closeMainGateAfterThreshold,
     walkToWingDoor,
     walkIntoRoom,
     walkOutOfRoom,
     walkToWallTarget,
     walkToExteriorGate,
+    walkOutOfExteriorGate,
     cancelAutoWalk,
     focusDoor,
     closeWingDoor,
