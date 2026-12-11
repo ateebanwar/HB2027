@@ -53,53 +53,101 @@ function makeProceduralTexture(
 }
 
 function createGrassTuftGeometry(three: ThreeNamespace): THREE.BufferGeometry {
-  // 3 crossed curved tapered grass blades -> 9 triangles per tuft
+  // Multi-segment tapered curved 3D grass tuft (3 arched blades x 4 vertical segments = 21 tris/tuft)
+  // Includes per-vertex root-to-tip linear RGB color gradient (#182912 root -> #5c823b tip)
   const bladeCount = 3;
-  const triPos = new Float32Array(bladeCount * 9 * 3);
-  const triNorm = new Float32Array(bladeCount * 9 * 3);
+  const segs = 4;
+  const trisPerBlade = segs * 2 - 1;
+  const totalVerts = bladeCount * trisPerBlade * 3;
+  const triPos = new Float32Array(totalVerts * 3);
+  const triNorm = new Float32Array(totalVerts * 3);
+  const triCol = new Float32Array(totalVerts * 3);
+
+  const cRoot = [0.008, 0.022, 0.005] as const;
+  const cMid = [0.045, 0.095, 0.02] as const;
+  const cTip = [0.105, 0.195, 0.038] as const;
   let ptr = 0;
+
+  const pushVert = (
+    px: number,
+    py: number,
+    pz: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    tH: number
+  ) => {
+    triPos[ptr] = px;
+    triPos[ptr + 1] = py;
+    triPos[ptr + 2] = pz;
+    triNorm[ptr] = nx;
+    triNorm[ptr + 1] = ny;
+    triNorm[ptr + 2] = nz;
+    if (tH < 0.5) {
+      const k = tH * 2;
+      triCol[ptr] = cRoot[0] + (cMid[0] - cRoot[0]) * k;
+      triCol[ptr + 1] = cRoot[1] + (cMid[1] - cRoot[1]) * k;
+      triCol[ptr + 2] = cRoot[2] + (cMid[2] - cRoot[2]) * k;
+    } else {
+      const k = (tH - 0.5) * 2;
+      triCol[ptr] = cMid[0] + (cTip[0] - cMid[0]) * k;
+      triCol[ptr + 1] = cMid[1] + (cTip[1] - cMid[1]) * k;
+      triCol[ptr + 2] = cMid[2] + (cTip[2] - cMid[2]) * k;
+    }
+    ptr += 3;
+  };
+
   for (let b = 0; b < bladeCount; b += 1) {
-    const yaw = (b * Math.PI) / bladeCount + 0.18;
+    const yaw = (b * Math.PI * 2) / bladeCount + 0.25;
     const cosY = Math.cos(yaw);
     const sinY = Math.sin(yaw);
-    const lean = 0.075 + b * 0.022;
+    const maxH = 0.28 + b * 0.035;
+    const baseHalfW = 0.034;
+    const totalLean = 0.09 + b * 0.028;
 
-    const p0x = -0.042 * cosY;
-    const p0z = 0.042 * sinY;
-    const p1x = 0.042 * cosY;
-    const p1z = -0.042 * sinY;
-    const p2x = -0.02 * cosY + sinY * lean * 0.42;
-    const p2z = 0.02 * sinY + cosY * lean * 0.42;
-    const p3x = 0.02 * cosY + sinY * lean * 0.42;
-    const p3z = -0.02 * sinY + cosY * lean * 0.42;
-    const tipX = sinY * lean;
-    const tipZ = cosY * lean;
+    for (let s = 0; s < segs; s += 1) {
+      const t0 = s / segs;
+      const t1 = (s + 1) / segs;
+      const w0 = baseHalfW * (1 - t0 * 0.88);
+      const w1 = baseHalfW * (1 - t1 * 0.88);
+      const y0 = t0 * maxH;
+      const y1 = t1 * maxH;
+      const arc0 = t0 * t0 * totalLean;
+      const arc1 = t1 * t1 * totalLean;
+      const nx = sinY * 0.28;
+      const ny = 0.94;
+      const nz = cosY * 0.28;
 
-    const verts = [
-      p0x, 0, p0z,
-      p1x, 0, p1z,
-      p2x, 0.13, p2z,
-      p1x, 0, p1z,
-      p3x, 0.13, p3z,
-      p2x, 0.13, p2z,
-      p2x, 0.13, p2z,
-      p3x, 0.13, p3z,
-      tipX, 0.28, tipZ,
-    ];
-    for (let k = 0; k < verts.length; k += 3) {
-      triPos[ptr] = verts[k]!;
-      triPos[ptr + 1] = verts[k + 1]!;
-      triPos[ptr + 2] = verts[k + 2]!;
-      triNorm[ptr] = sinY * 0.25;
-      triNorm[ptr + 1] = 0.96;
-      triNorm[ptr + 2] = cosY * 0.25;
-      ptr += 3;
+      const ax = -w0 * cosY + sinY * arc0;
+      const az = w0 * sinY + cosY * arc0;
+      const bx = w0 * cosY + sinY * arc0;
+      const bz = -w0 * sinY + cosY * arc0;
+
+      if (s === segs - 1) {
+        const tx = sinY * arc1;
+        const tz = cosY * arc1;
+        pushVert(ax, y0, az, nx, ny, nz, t0);
+        pushVert(bx, y0, bz, nx, ny, nz, t0);
+        pushVert(tx, y1, tz, nx, ny, nz, t1);
+      } else {
+        const cx = -w1 * cosY + sinY * arc1;
+        const cz = w1 * sinY + cosY * arc1;
+        const dx = w1 * cosY + sinY * arc1;
+        const dz = -w1 * sinY + cosY * arc1;
+        pushVert(ax, y0, az, nx, ny, nz, t0);
+        pushVert(bx, y0, bz, nx, ny, nz, t0);
+        pushVert(cx, y1, cz, nx, ny, nz, t1);
+        pushVert(bx, y0, bz, nx, ny, nz, t0);
+        pushVert(dx, y1, dz, nx, ny, nz, t1);
+        pushVert(cx, y1, cz, nx, ny, nz, t1);
+      }
     }
   }
 
   const geo = new three.BufferGeometry();
   geo.setAttribute('position', new three.BufferAttribute(triPos, 3));
   geo.setAttribute('normal', new three.BufferAttribute(triNorm, 3));
+  geo.setAttribute('color', new three.BufferAttribute(triCol, 3));
   return geo;
 }
 
@@ -157,9 +205,9 @@ function carveExteriorMainArchway(
 
         const insideDoorCutout =
           cz >= 2.15 &&
-          cy >= 0.06 &&
+          cy >= -0.08 &&
           cy <= apexY &&
-          ((cz <= 3.26 && Math.abs(cx) <= halfBaseW + 0.14) ||
+          ((cz <= 3.26 && Math.abs(cx) <= halfBaseW + 0.16) ||
             (cz <= 3.65 && Math.abs(cx) <= archMaxHalfW));
 
         // Also remove hollow interior-intruding GLB backfaces inside the enclosed hall footprint
@@ -210,7 +258,9 @@ export async function buildExteriorPalace(
   const group = new three.Group();
   group.name = 'palace-exterior-world';
 
-  const { GLTFLoader, DRACOLoader } = await loadThreeLoaders({ signal: options?.signal });
+  const { GLTFLoader, DRACOLoader, toCreasedNormals } = await loadThreeLoaders({
+    signal: options?.signal,
+  });
   const gltfLoader = new GLTFLoader();
   let dracoLoader: InstanceType<typeof DRACOLoader> | null = null;
   try {
@@ -259,11 +309,23 @@ export async function buildExteriorPalace(
   const carvedTriangleCount = carveExteriorMainArchway(three, gltfScene);
 
   const maxAniso = Math.max(1, options?.maxAnisotropy ?? 4);
+  const creaseAngleRad = (30 * Math.PI) / 180;
   const tunedExteriorMats = new Set<THREE.Material>();
   gltfScene.traverse((obj) => {
     obj.renderOrder = 0;
     const mesh = obj as THREE.Mesh;
     if (mesh.isMesh) {
+      if (mesh.geometry) {
+        const creasedGeo = toCreasedNormals(mesh.geometry, creaseAngleRad);
+        const uvAttr = creasedGeo.getAttribute('uv');
+        if (uvAttr && !creasedGeo.getAttribute('uv2')) {
+          creasedGeo.setAttribute('uv2', uvAttr);
+        }
+        if (creasedGeo !== mesh.geometry) {
+          mesh.geometry.dispose();
+          mesh.geometry = creasedGeo;
+        }
+      }
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -284,10 +346,12 @@ export async function buildExteriorPalace(
         if (std.color) {
           std.color.setHex(0xfff7ea);
         }
-        std.bumpMap = materials.limestoneBumpTex;
-        std.bumpScale = 0.018;
+        std.normalMap = materials.limestoneNormalTex;
+        std.normalScale = new three.Vector2(0.42, 0.42);
+        std.aoMap = materials.limestoneAoTex;
+        std.aoMapIntensity = 0.72;
         std.roughnessMap = materials.limestoneRoughnessTex;
-        std.roughness = 0.58;
+        std.roughness = 0.56;
         std.metalness = 0.04;
         if ('envMapIntensity' in std) {
           std.envMapIntensity = 0.45;
@@ -349,32 +413,77 @@ export async function buildExteriorPalace(
   skyMesh.renderOrder = -2;
   group.add(skyMesh);
 
-  const grassAlbedoTex = makeProceduralTexture(three, 256, 26, 26, true, (data, s) => {
+  // 4K-Tiled Botanical Estate Grass Ground PBR (2048x2048 multi-octave meadow, clover & dry thatch)
+  const turfTexSize = 2048;
+  const twoPiGrass = Math.PI * 2;
+  const turfHeightBuf = new Float32Array(turfTexSize * turfTexSize);
+  const sinGX = new Float32Array(turfTexSize);
+  const cosGY = new Float32Array(turfTexSize);
+  const sinMacro = new Float32Array(turfTexSize);
+  for (let i = 0; i < turfTexSize; i += 1) {
+    const f = i / turfTexSize;
+    sinGX[i] = Math.sin(f * twoPiGrass * 24.0);
+    cosGY[i] = Math.cos(f * twoPiGrass * 21.0);
+    sinMacro[i] = Math.sin(f * twoPiGrass * 3.0);
+  }
+
+  const grassAlbedoTex = makeProceduralTexture(three, turfTexSize, 26, 26, true, (data, s) => {
     for (let y = 0; y < s; y += 1) {
+      const mY = sinMacro[y]!;
+      const cY = cosGY[y]!;
+      const yOff = y * s;
       for (let x = 0; x < s; x += 1) {
-        const h1 = fractSeed(x * 0.73 + y * 19.31);
-        const h2 = Math.sin(x * 0.18 + Math.cos(y * 0.14) * 2.1) * 0.5 + 0.5;
-        const blade = Math.sin((x + h1 * 4.0) * 1.15) * Math.cos((y + h2 * 3.0) * 1.35);
-        const t = Math.max(0, Math.min(1, 0.45 + blade * 0.25 + (h1 - 0.5) * 0.35 + h2 * 0.15));
-        const idx = (y * s + x) * 4;
-        // Organic estate turf palette (#2d5a27 -> #3f7a35 with dark earth flecks)
-        data[idx] = Math.round(36 + t * 34);
-        data[idx + 1] = Math.round(76 + t * 54);
-        data[idx + 2] = Math.round(31 + t * 24);
+        const hash1 = ((x * 73856093) ^ (y * 19349663)) & 255;
+        const hash2 = ((x * 2654435761) ^ (y * 2246822519)) & 255;
+        const macro = (sinMacro[x]! * 0.5 + mY * 0.5) * 0.5 + 0.5;
+        const blade = (sinGX[x]! + cY) * 0.25 + (hash1 / 255 - 0.5) * 0.48;
+        const cloverPatch = macro > 0.66 && (hash2 & 3) === 0 ? 0.18 : 0;
+        const thatch = (hash2 & 31) === 1 ? 0.24 : 0;
+        const hVal = Math.max(0, Math.min(1, 0.46 + blade * 0.42 + macro * 0.22));
+        turfHeightBuf[yOff + x] = hVal;
+
+        const r = 34 + hVal * 34 + thatch * 68 - cloverPatch * 10;
+        const g = 62 + hVal * 52 + cloverPatch * 32 + thatch * 22;
+        const b = 22 + hVal * 20 + thatch * 12;
+        const idx = (yOff + x) * 4;
+        data[idx] = Math.max(14, Math.min(255, r | 0));
+        data[idx + 1] = Math.max(24, Math.min(255, g | 0));
+        data[idx + 2] = Math.max(10, Math.min(255, b | 0));
         data[idx + 3] = 255;
       }
     }
   }, maxAniso);
-  const grassBumpTex = makeProceduralTexture(three, 128, 26, 26, false, (data, s) => {
+
+  const grassBumpTex = makeProceduralTexture(three, turfTexSize, 26, 26, false, (data, s) => {
+    const mask = s - 1;
+    const strength = 3.2;
     for (let y = 0; y < s; y += 1) {
+      const ym = ((y - 1) & mask) * s;
+      const yp = ((y + 1) & mask) * s;
+      const yc = y * s;
       for (let x = 0; x < s; x += 1) {
-        const g = Math.round((0.35 + fractSeed(x * 3.7 + y * 13.1) * 0.65) * 255);
-        const idx = (y * s + x) * 4;
-        data[idx] = g;
-        data[idx + 1] = g;
-        data[idx + 2] = g;
+        const xm = (x - 1) & mask;
+        const xp = (x + 1) & mask;
+        const dx = (turfHeightBuf[yc + xp]! - turfHeightBuf[yc + xm]!) * strength;
+        const dy = (turfHeightBuf[yp + x]! - turfHeightBuf[ym + x]!) * strength;
+        const nz = 1 / Math.hypot(-dx, -dy, 1);
+        const idx = (yc + x) * 4;
+        data[idx] = (((-dx * nz) * 0.5 + 0.5) * 255) | 0;
+        data[idx + 1] = (((-dy * nz) * 0.5 + 0.5) * 255) | 0;
+        data[idx + 2] = ((nz * 0.5 + 0.5) * 255) | 0;
         data[idx + 3] = 255;
       }
+    }
+  }, maxAniso);
+
+  const grassRoughnessTex = makeProceduralTexture(three, turfTexSize, 26, 26, false, (data, s) => {
+    for (let i = 0; i < s * s; i += 1) {
+      const val = Math.max(175, Math.min(248, (236 - turfHeightBuf[i]! * 52) | 0));
+      const idx = i * 4;
+      data[idx] = val;
+      data[idx + 1] = val;
+      data[idx + 2] = val;
+      data[idx + 3] = 255;
     }
   }, maxAniso);
 
@@ -427,11 +536,12 @@ export async function buildExteriorPalace(
   const lawnMat = new three.MeshStandardMaterial({
     color: 0xffffff,
     map: grassAlbedoTex,
-    bumpMap: grassBumpTex,
-    bumpScale: 0.075,
+    normalMap: grassBumpTex,
+    normalScale: new three.Vector2(0.72, 0.72),
+    roughnessMap: grassRoughnessTex,
     roughness: 0.88,
     metalness: 0.0,
-    envMapIntensity: 0.22,
+    envMapIntensity: 0.24,
   });
   const drivewayMat = new three.MeshStandardMaterial({
     color: 0xffffff,
@@ -444,18 +554,33 @@ export async function buildExteriorPalace(
   });
   const tuftMat = new three.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.9,
+    vertexColors: true,
+    roughness: 0.86,
     metalness: 0.0,
     side: three.DoubleSide,
-    envMapIntensity: 0.14,
+    envMapIntensity: 0.22,
   });
+  tuftMat.customProgramCacheKey = () => 'qasr-botanical-grass-wind-v1';
+  tuftMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = skyUniforms.uTime;
+    shader.vertexShader = `uniform float uWindTime;\n` + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      float hFactor = clamp(position.y / 0.34, 0.0, 1.0);
+      vec4 instOrigin = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      float sway = sin(uWindTime * 1.65 + instOrigin.x * 0.42 + instOrigin.z * 0.36) * 0.042;
+      transformed.x += sway * hFactor * hFactor;
+      transformed.z += sway * 0.65 * hFactor * hFactor;`
+    );
+  };
   const hedgeMat = new three.MeshStandardMaterial({
     color: 0x20421d,
-    bumpMap: grassBumpTex,
-    bumpScale: 0.06,
-    roughness: 0.92,
+    normalMap: grassBumpTex,
+    normalScale: new three.Vector2(0.45, 0.45),
+    roughness: 0.9,
     metalness: 0.0,
-    envMapIntensity: 0.15,
+    envMapIntensity: 0.16,
   });
   const treeTrunkMat = new three.MeshStandardMaterial({
     color: 0x453224,
@@ -465,8 +590,8 @@ export async function buildExteriorPalace(
   });
   const treeFoliageMat = new three.MeshStandardMaterial({
     color: 0x1b3a19,
-    bumpMap: grassBumpTex,
-    bumpScale: 0.07,
+    normalMap: grassBumpTex,
+    normalScale: new three.Vector2(0.5, 0.5),
     roughness: 0.88,
     metalness: 0.0,
     envMapIntensity: 0.16,
@@ -510,9 +635,9 @@ export async function buildExteriorPalace(
   kerbRight.receiveShadow = true;
   group.add(drivewayStone, kerbLeft, kerbRight);
 
-  // Instanced 3D Grass Tufts (1,200 blades bordering walkway & garden lawn — 1 draw call!)
+  // Dense Instanced 3D Tapered Botanical Grass Tufts (4,200 tufts = 12,600 curved blades in 1 draw call!)
   const tuftGeo = createGrassTuftGeometry(three);
-  const tuftCount = 1200;
+  const tuftCount = 4200;
   const grassTuftInstanced = new three.InstancedMesh(tuftGeo, tuftMat, tuftCount);
   grassTuftInstanced.receiveShadow = true;
   const instDummy = new three.Object3D();
@@ -521,19 +646,22 @@ export async function buildExteriorPalace(
     const side = i % 2 === 0 ? -1 : 1;
     const rx = fractSeed(i * 1.17 + 5.2);
     const rz = fractSeed(i * 2.83 + 11.9);
-    const xPos = side * (4.1 + Math.pow(rx, 1.35) * 18.0);
-    const zPos = 10.5 + rz * 54.0;
-    const scale = 0.72 + fractSeed(i * 3.91) * 0.78;
+    const xPos = side * (4.08 + Math.pow(rx, 1.42) * 21.0);
+    const zPos = 10.2 + rz * 54.0;
+    const scale = 0.65 + fractSeed(i * 3.91) * 0.75;
+    const tiltX = (fractSeed(i * 6.4) - 0.5) * 0.18;
+    const tiltZ = (fractSeed(i * 8.1) - 0.5) * 0.18;
     instDummy.position.set(xPos, groundForecourtY, zPos);
-    instDummy.rotation.set(0, fractSeed(i * 5.13) * Math.PI * 2, 0);
-    instDummy.scale.set(scale, scale * (0.85 + fractSeed(i * 7.3) * 0.5), scale);
+    instDummy.rotation.set(tiltX, fractSeed(i * 5.13) * Math.PI * 2, tiltZ);
+    instDummy.scale.set(scale, scale * (0.78 + fractSeed(i * 7.3) * 0.56), scale);
     instDummy.updateMatrix();
     grassTuftInstanced.setMatrixAt(i, instDummy.matrix);
-    // Linear RGB values matching rich dark emerald lawn (#2d5a27..#3f7a35 -> ~0.03..0.11 linear)
+    // Modulate per-tuft brightness cleanly around vertex root-to-tip gradient
+    const shade = 0.82 + fractSeed(i * 2.1) * 0.36;
     tuftColor.setRGB(
-      0.025 + fractSeed(i * 2.1) * 0.022,
-      0.075 + fractSeed(i * 3.3) * 0.045,
-      0.018 + fractSeed(i * 4.7) * 0.015
+      shade * (0.92 + fractSeed(i * 4.1) * 0.14),
+      shade * (0.98 + fractSeed(i * 3.3) * 0.1),
+      shade * 0.88
     );
     grassTuftInstanced.setColorAt(i, tuftColor);
   }
@@ -964,6 +1092,11 @@ export async function buildExteriorPalace(
   const leftLeaf = new three.Mesh(leftLeafGeo, mainDoorWoodMat);
   leftMainDoor.add(leftLeaf);
   populateDoorLeafTrim(leftMainDoor, true);
+  // Decorative center astragal molding attached strictly to leftMainDoor (swings 100% clear when opened!)
+  const astragalGeo = new three.BoxGeometry(0.055, archSpringY + archRiseY - 0.05, 0.24);
+  const astragalStrip = new three.Mesh(astragalGeo, mainDoorBrassMat);
+  astragalStrip.position.set(archDoorHalfW - 0.01, (archSpringY + archRiseY) * 0.5, 0.09);
+  leftMainDoor.add(astragalStrip);
 
   const rightMainDoor = new three.Group();
   rightMainDoor.name = 'rightMainDoor';
@@ -1014,6 +1147,7 @@ export async function buildExteriorPalace(
   function dispose(): void {
     grassAlbedoTex.dispose();
     grassBumpTex.dispose();
+    grassRoughnessTex.dispose();
     cobbleAlbedoTex.dispose();
     cobbleBumpTex.dispose();
     lawnMat.dispose();
@@ -1048,6 +1182,7 @@ export async function buildExteriorPalace(
     archRibSegGeo.dispose();
     fanlightSpokeGeo.dispose();
     doorHandleGeo.dispose();
+    astragalGeo.dispose();
     gateHitGeo.dispose();
     balGeo.dispose();
     stLimestoneMesh.geometry.dispose();

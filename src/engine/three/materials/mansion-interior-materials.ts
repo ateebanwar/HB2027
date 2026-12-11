@@ -6,6 +6,10 @@ export interface MansionInteriorMaterialBundle {
   readonly creamMarbleWall: THREE.Material;
   readonly ivoryMolding: THREE.Material;
   readonly carraraMarble: THREE.Material;
+  readonly brightStairMarble: THREE.Material;
+  readonly temperedGlassRailingMat: THREE.Material;
+  readonly photoFrameGlassMat: THREE.Material;
+  readonly mirrorGoldBrass: THREE.Material;
   readonly inlaidFloorMarble: THREE.Material;
   readonly hardwoodFloorMat: THREE.Material;
   readonly persianCarpet: THREE.Material;
@@ -24,7 +28,9 @@ export interface MansionInteriorMaterialBundle {
   readonly daylightGlass: THREE.Material;
   readonly limestoneExterior: THREE.Material;
   readonly limestoneBumpTex: THREE.DataTexture;
+  readonly limestoneNormalTex: THREE.DataTexture;
   readonly limestoneRoughnessTex: THREE.DataTexture;
+  readonly limestoneAoTex: THREE.DataTexture;
   readonly contactShadowMat: THREE.Material;
   readonly textures: readonly THREE.DataTexture[];
   readonly stencilControlledMaterials: readonly THREE.Material[];
@@ -437,13 +443,63 @@ export function createMansionInteriorMaterials(
     envMapIntensity: 0.55,
   });
 
-  // Honed Ivory-Cream Carrara Marble (#d8d1c5, roughness 0.24) for Flush Staircases & Columns
+  // Honed Ivory-Cream Carrara Marble (#d8d1c5, roughness 0.24) for Flush Columns
   const carraraMarble = new three.MeshStandardMaterial({
     color: 0xd8d1c5,
     map: carraraTex,
     roughness: 0.24,
     metalness: 0.04,
     envMapIntensity: 0.78,
+  });
+
+  // Luminous Thassos/Carrara White-Ivory Marble (#f6f2ea) with Clearcoat for Curved Grand Staircases
+  const brightStairMarble = new three.MeshPhysicalMaterial({
+    color: 0xf6f2ea,
+    map: carraraTex,
+    roughness: 0.16,
+    metalness: 0.03,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 1.35,
+  });
+
+  // Shining Architectural Tempered Glass Railing Panels + Subtle Emerald Polish Edge Tint
+  const temperedGlassRailingMat = new three.MeshPhysicalMaterial({
+    color: 0xdff6f0,
+    ior: 1.52,
+    roughness: 0.04,
+    metalness: 0.1,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    reflectivity: 1.0,
+    specularIntensity: 1.0,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+    side: three.DoubleSide,
+    envMapIntensity: 2.2,
+  });
+
+  const photoFrameGlassMat = new three.MeshPhysicalMaterial({
+    color: 0xf4f9fa,
+    roughness: 0.06,
+    metalness: 0.05,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    reflectivity: 0.9,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+    envMapIntensity: 1.35,
+  });
+
+  const mirrorGoldBrass = new three.MeshStandardMaterial({
+    color: 0xf4d177,
+    metalness: 0.95,
+    roughness: 0.14,
+    envMapIntensity: 1.65,
+    emissive: 0x3b2a08,
+    emissiveIntensity: 0.16,
   });
 
   // Polished 1024x1024 cream marble tile floor (roughness: 0.18, metalness: 0.05)
@@ -467,6 +523,8 @@ export function createMansionInteriorMaterials(
   const persianCarpet = new three.MeshStandardMaterial({
     color: 0xf8f0e4,
     map: carpetTex,
+    bumpMap: leatherTex,
+    bumpScale: 0.014,
     roughness: 0.92,
     metalness: 0.02,
     envMapIntensity: 0.24,
@@ -475,40 +533,47 @@ export function createMansionInteriorMaterials(
   const carvedWalnut = new three.MeshStandardMaterial({
     color: 0xf5e2d2,
     map: walnutTex,
-    roughness: 0.36,
+    roughness: 0.34,
     metalness: 0.06,
-    envMapIntensity: 0.68,
+    envMapIntensity: 0.72,
   });
 
   const mahoganyDoorMat = new three.MeshStandardMaterial({
     color: 0xf5e2d2,
     map: doorPanelTex,
-    roughness: 0.34,
+    roughness: 0.32,
     metalness: 0.08,
-    envMapIntensity: 0.75,
+    envMapIntensity: 0.78,
   });
 
   const tuftedLeather = new three.MeshStandardMaterial({
     color: 0xf3e4d6,
     map: leatherTex,
-    roughness: 0.42,
+    bumpMap: leatherTex,
+    bumpScale: 0.015,
+    roughness: 0.4,
     metalness: 0.04,
-    envMapIntensity: 0.78,
+    envMapIntensity: 0.82,
   });
 
-  // Kept for interface compatibility
-  const velvetRose = new three.MeshStandardMaterial({
+  const velvetRose = new three.MeshPhysicalMaterial({
     color: 0x7b2830,
-    roughness: 0.85,
-    metalness: 0.04,
-    envMapIntensity: 0.42,
+    roughness: 0.84,
+    metalness: 0.02,
+    sheen: 0.86,
+    sheenRoughness: 0.42,
+    sheenColor: new three.Color(0xc8747c),
+    envMapIntensity: 0.45,
   });
 
-  const velvetEmerald = new three.MeshStandardMaterial({
+  const velvetEmerald = new three.MeshPhysicalMaterial({
     color: 0x164c50,
-    roughness: 0.84,
-    metalness: 0.04,
-    envMapIntensity: 0.42,
+    roughness: 0.82,
+    metalness: 0.02,
+    sheen: 0.88,
+    sheenRoughness: 0.4,
+    sheenColor: new three.Color(0x64b8b0),
+    envMapIntensity: 0.46,
   });
 
   const palmFoliageMat = new three.MeshStandardMaterial({
@@ -535,27 +600,74 @@ export function createMansionInteriorMaterials(
     envMapIntensity: 0.85,
   });
 
-  // 8. High-Frequency 1024x1024 Natural Limestone Grain Bump & Roughness Maps (seamless on curved/GLB UVs)
+  // 8. 2048x2048 4K-Tiled Carved Limestone Grain + Tangent-Space Normal + Cavity AO + Roughness Maps
+  const limestoneTexSize = qualityTier === 'performance' ? 1024 : 2048;
+  const sinX = new Float32Array(limestoneTexSize);
+  const cosY = new Float32Array(limestoneTexSize);
+  const sinFast = new Float32Array(limestoneTexSize);
+  for (let i = 0; i < limestoneTexSize; i += 1) {
+    const f = i / limestoneTexSize;
+    sinX[i] = Math.sin(f * twoPi * 38.0);
+    cosY[i] = Math.cos(f * twoPi * 71.0);
+    sinFast[i] = Math.sin(f * twoPi * 11.0);
+  }
+
+  const heightBuf = new Float32Array(limestoneTexSize * limestoneTexSize);
+  for (let y = 0; y < limestoneTexSize; y += 1) {
+    const rowSin = sinFast[y]!;
+    const rowCos = cosY[y]!;
+    const yOff = y * limestoneTexSize;
+    for (let x = 0; x < limestoneTexSize; x += 1) {
+      const micro = ((x * 73856093) ^ (y * 19349663)) & 31;
+      const h =
+        0.5 +
+        sinX[x]! * 0.14 +
+        rowCos * 0.1 +
+        rowSin * 0.08 +
+        (micro - 15.5) * 0.011;
+      heightBuf[yOff + x] = h < 0 ? 0 : h > 1 ? 1 : h;
+    }
+  }
+
   const limestoneBumpTex = makeTex(
     three,
-    1024,
+    limestoneTexSize,
     (data, s) => {
-      const inv = 1 / s;
+      for (let i = 0; i < s * s; i += 1) {
+        const val = (heightBuf[i]! * 255) | 0;
+        const idx = i * 4;
+        data[idx] = val;
+        data[idx + 1] = val;
+        data[idx + 2] = val;
+        data[idx + 3] = 255;
+      }
+    },
+    18,
+    18,
+    false,
+    aniso
+  );
+
+  const limestoneNormalTex = makeTex(
+    three,
+    limestoneTexSize,
+    (data, s) => {
+      const mask = s - 1;
+      const strength = 2.6;
       for (let y = 0; y < s; y += 1) {
-        const v = y * inv;
-        const strata = Math.sin(v * twoPi * 6.0) * 0.14;
+        const ym = ((y - 1) & mask) * s;
+        const yp = ((y + 1) & mask) * s;
+        const yc = y * s;
         for (let x = 0; x < s; x += 1) {
-          const u = x * inv;
-          const grain =
-            Math.sin((u * 38.0 + v * 29.0) * twoPi) * 0.24 +
-            Math.cos((u * 83.0 - v * 71.0) * twoPi) * 0.16 +
-            (((x * 37 ^ y * 97) & 31) - 15.5) * 0.02 +
-            strata;
-          const val = Math.max(70, Math.min(245, (158 + grain * 52) | 0));
-          const idx = (y * s + x) * 4;
-          data[idx] = val;
-          data[idx + 1] = val;
-          data[idx + 2] = val;
+          const xm = (x - 1) & mask;
+          const xp = (x + 1) & mask;
+          const dx = (heightBuf[yc + xp]! - heightBuf[yc + xm]!) * strength;
+          const dy = (heightBuf[yp + x]! - heightBuf[ym + x]!) * strength;
+          const nz = 1 / Math.hypot(-dx, -dy, 1);
+          const idx = (yc + x) * 4;
+          data[idx] = (((-dx * nz) * 0.5 + 0.5) * 255) | 0;
+          data[idx + 1] = (((-dy * nz) * 0.5 + 0.5) * 255) | 0;
+          data[idx + 2] = (((nz) * 0.5 + 0.5) * 255) | 0;
           data[idx + 3] = 255;
         }
       }
@@ -568,22 +680,34 @@ export function createMansionInteriorMaterials(
 
   const limestoneRoughnessTex = makeTex(
     three,
-    1024,
+    limestoneTexSize,
     (data, s) => {
-      const inv = 1 / s;
-      for (let y = 0; y < s; y += 1) {
-        const v = y * inv;
-        for (let x = 0; x < s; x += 1) {
-          const u = x * inv;
-          const mottle = Math.sin((u * 14.0 + v * 11.0) * twoPi) * 14;
-          const pore = (((x * 19 + y * 53) & 15) - 7.5) * 2.4;
-          const val = Math.max(110, Math.min(215, (152 + mottle + pore) | 0));
-          const idx = (y * s + x) * 4;
-          data[idx] = val;
-          data[idx + 1] = val;
-          data[idx + 2] = val;
-          data[idx + 3] = 255;
-        }
+      for (let i = 0; i < s * s; i += 1) {
+        const val = Math.max(115, Math.min(220, (195 - heightBuf[i]! * 68) | 0));
+        const idx = i * 4;
+        data[idx] = val;
+        data[idx + 1] = val;
+        data[idx + 2] = val;
+        data[idx + 3] = 255;
+      }
+    },
+    18,
+    18,
+    false,
+    aniso
+  );
+
+  const limestoneAoTex = makeTex(
+    three,
+    limestoneTexSize,
+    (data, s) => {
+      for (let i = 0; i < s * s; i += 1) {
+        const val = Math.max(145, Math.min(255, (182 + heightBuf[i]! * 73) | 0));
+        const idx = i * 4;
+        data[idx] = val;
+        data[idx + 1] = val;
+        data[idx + 2] = val;
+        data[idx + 3] = 255;
       }
     },
     18,
@@ -596,21 +720,29 @@ export function createMansionInteriorMaterials(
   const exteriorSandstone = new three.MeshStandardMaterial({
     color: 0xf4ead8,
     map: creamMarbleTex,
-    bumpMap: limestoneBumpTex,
-    bumpScale: 0.024,
+    normalMap: limestoneNormalTex,
+    normalScale: new three.Vector2(0.45, 0.45),
+    aoMap: limestoneAoTex,
+    aoMapIntensity: 0.65,
     roughnessMap: limestoneRoughnessTex,
     roughness: 0.56,
     metalness: 0.04,
     envMapIntensity: 0.78,
   });
 
-  const chandelierCrystal = new three.MeshStandardMaterial({
+  const chandelierCrystal = new three.MeshPhysicalMaterial({
     color: 0xfff8eb,
-    metalness: 0.45,
-    roughness: 0.1,
-    envMapIntensity: 1.8,
+    metalness: 0.24,
+    roughness: 0.04,
+    ior: 1.55,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    reflectivity: 1.0,
+    transparent: true,
+    opacity: 0.9,
+    envMapIntensity: 2.35,
     emissive: 0xffe2a8,
-    emissiveIntensity: 0.55,
+    emissiveIntensity: 0.48,
   });
 
   const warmBulbEmissive = new three.MeshBasicMaterial({
@@ -680,6 +812,10 @@ export function createMansionInteriorMaterials(
     creamMarbleWall,
     ivoryMolding,
     carraraMarble,
+    brightStairMarble,
+    temperedGlassRailingMat,
+    photoFrameGlassMat,
+    mirrorGoldBrass,
     inlaidFloorMarble,
     hardwoodFloorMat,
     persianCarpet,
@@ -723,7 +859,9 @@ export function createMansionInteriorMaterials(
     doorPanelTex,
     leatherTex,
     limestoneBumpTex,
+    limestoneNormalTex,
     limestoneRoughnessTex,
+    limestoneAoTex,
   ] as const;
 
   function dispose(): void {
@@ -741,6 +879,10 @@ export function createMansionInteriorMaterials(
     creamMarbleWall,
     ivoryMolding,
     carraraMarble,
+    brightStairMarble,
+    temperedGlassRailingMat,
+    photoFrameGlassMat,
+    mirrorGoldBrass,
     inlaidFloorMarble,
     hardwoodFloorMat,
     persianCarpet,
@@ -759,7 +901,9 @@ export function createMansionInteriorMaterials(
     daylightGlass,
     limestoneExterior,
     limestoneBumpTex,
+    limestoneNormalTex,
     limestoneRoughnessTex,
+    limestoneAoTex,
     contactShadowMat,
     textures,
     stencilControlledMaterials,

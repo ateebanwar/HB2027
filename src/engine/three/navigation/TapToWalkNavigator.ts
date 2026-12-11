@@ -5,7 +5,7 @@ import type { MansionHallHandle } from '../scenes/mansion-hall-builder';
 import type { WallTapTargetSpec } from '../scenes/mansion-rooms-builder';
 
 const EYE_HEIGHT = 1.65;
-const WALK_SPEED_MPS = 2.48;
+const WALK_SPEED_MPS = 5.35;
 
 interface NavEdge {
   readonly to: string;
@@ -320,11 +320,11 @@ export function createTapToWalkNavigator(
     const backRightId = `room-br-${suite.actId}`;
     const backCenterId = `room-bc-${suite.actId}`;
 
-    // Clear right-side corridor inside each 9.6m x 10.8m suite (bypasses central sofas/desks)
-    addNode(frontRightId, cx + rightX * 3.1 - fwdX * 3.2, suite.roomFloorY, cz + rightZ * 3.1 - fwdZ * 3.2, rZone);
-    addNode(midRightId, cx + rightX * 3.1, suite.roomFloorY, cz + rightZ * 3.1, rZone);
-    addNode(backRightId, cx + rightX * 3.1 + fwdX * 3.7, suite.roomFloorY, cz + rightZ * 3.1 + fwdZ * 3.7, rZone);
-    addNode(backCenterId, cx + fwdX * 3.7, suite.roomFloorY, cz + fwdZ * 3.7, rZone);
+    // Clear right-side corridor inside each 13.5m x 14.5m chamber (bypasses central sofas/desks)
+    addNode(frontRightId, cx + rightX * 4.4 - fwdX * 4.6, suite.roomFloorY, cz + rightZ * 4.4 - fwdZ * 4.6, rZone);
+    addNode(midRightId, cx + rightX * 4.4, suite.roomFloorY, cz + rightZ * 4.4, rZone);
+    addNode(backRightId, cx + rightX * 4.4 + fwdX * 5.2, suite.roomFloorY, cz + rightZ * 4.4 + fwdZ * 5.2, rZone);
+    addNode(backCenterId, cx + fwdX * 5.2, suite.roomFloorY, cz + fwdZ * 5.2, rZone);
 
     link(doorNodeId, threshId);
     link(threshId, foyerEndId);
@@ -391,12 +391,16 @@ export function createTapToWalkNavigator(
       link('b-w-mid', nodeId);
     } else if (wt.targetId === 'hall-east-2') {
       link('b-e-mid', nodeId);
+    } else if (wt.targetId === 'ground-clock') {
+      link('g-north', nodeId);
+      link('door-act-3', nodeId);
     } else if (wt.targetId === 'hall-rear-left') {
       link('g-north', nodeId);
       link('door-act-3', nodeId);
     } else if (wt.targetId === 'hall-rear-right') {
       link('g-north', nodeId);
-      link('door-act-3', nodeId);
+      link('g-e-south', nodeId);
+      if (nodes.has('wt-ground-clock')) link('wt-ground-clock', nodeId);
     }
   }
 
@@ -444,8 +448,8 @@ export function createTapToWalkNavigator(
         state.z - suite.doorThresholdPos[2]
       );
       if (
-        (distCenter <= 6.2 || distThresh <= 2.4) &&
-        Math.abs(state.groundY - suite.roomFloorY) <= 1.25
+        (distCenter <= 8.5 || distThresh <= 3.2) &&
+        Math.abs(state.groundY - suite.roomFloorY) <= 1.45
       ) {
         return `room:${suite.actId}`;
       }
@@ -731,10 +735,10 @@ export function createTapToWalkNavigator(
     }
 
     let speedScale = 1;
-    if (totalDist > 0.4) {
+    if (totalDist > 0.35) {
       const rem = totalDist - walkedDist;
-      const startEase = clamp(walkedDist / 0.45, 0.32, 1);
-      const endEase = clamp(rem / 0.72, 0.25, 1);
+      const startEase = clamp(walkedDist / 0.55, 0.38, 1);
+      const endEase = clamp(rem / 0.85, 0.25, 1);
       speedScale = Math.min(startEase, endEase);
     }
 
@@ -769,7 +773,7 @@ export function createTapToWalkNavigator(
 
     const yawDelta = normalizeAngleDelta(curYaw, desiredYaw);
     const pitchDelta = desiredPitch - curPitch;
-    const rotRate = 1 - Math.exp(-dt * 7.8);
+    const rotRate = 1 - Math.exp(-dt * 11.5);
     curYaw += yawDelta * rotRate;
     curPitch += pitchDelta * rotRate;
 

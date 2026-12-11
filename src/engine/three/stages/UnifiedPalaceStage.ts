@@ -27,7 +27,11 @@ import {
   createMansionTourCameraRig,
   type MansionTourCameraRig,
 } from '../camera/MansionTourCameraRig';
-import { loadThreeCore } from '../loader';
+import {
+  loadThreeCore,
+  loadThreeExtras,
+  type ThreeExtrasBundle,
+} from '../loader';
 import {
   createMansionInteriorMaterials,
   type MansionInteriorMaterialBundle,
@@ -137,6 +141,12 @@ export async function mountUnifiedPalaceStage(
   let raycaster: THREE.Raycaster | null = null;
   let rayPointer: THREE.Vector2 | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
+  let composerTarget: THREE.WebGLRenderTarget | null = null;
+  let composer: InstanceType<ThreeExtrasBundle['EffectComposer']> | null = null;
+  let gtaoPass: InstanceType<ThreeExtrasBundle['GTAOPass']> | null = null;
+  let bloomPass: InstanceType<ThreeExtrasBundle['UnrealBloomPass']> | null = null;
+  let outputPass: InstanceType<ThreeExtrasBundle['OutputPass']> | null = null;
+  let stencilActiveNow = false;
   let resizeObserver: ResizeObserver | null = null;
   let unregisterRaf: (() => void) | null = null;
 
@@ -217,8 +227,12 @@ export async function mountUnifiedPalaceStage(
       hallHandle.interiorLightsGroup.visible = portalActive;
       // Turn off stencil clipping BEFORE reaching doorway (camZ <= portalZ + 1.8m) so vestibule & hall never disappear!
       const useStencilMask = portalActive && camZ > portalZ + 1.8;
+      stencilActiveNow = useStencilMask;
       hallHandle.setStencilMasked(useStencilMask);
       exteriorHandle.setPortalStencilActive(useStencilMask);
+      if (gtaoPass) {
+        gtaoPass.enabled = qualityTier !== 'performance' && !useStencilMask;
+      }
       if (scene?.fog) {
         (scene.fog as THREE.FogExp2).color.setHex(0xc2d5e3);
         (scene.fog as THREE.FogExp2).density = 0.0022;
@@ -237,12 +251,16 @@ export async function mountUnifiedPalaceStage(
       }
       activeZone = 'gate';
     } else {
+      stencilActiveNow = false;
       exteriorHandle.setExteriorVisible(false);
       exteriorHandle.setPortalStencilActive(false);
       hallHandle.group.visible = true;
       hallHandle.setInteriorExitDoorVisible(true);
       hallHandle.interiorLightsGroup.visible = true;
       hallHandle.setStencilMasked(false);
+      if (gtaoPass) {
+        gtaoPass.enabled = qualityTier !== 'performance';
+      }
       if (scene?.fog) {
         (scene.fog as THREE.FogExp2).color.setHex(0x28211a);
         (scene.fog as THREE.FogExp2).density = 0.0018;
@@ -284,6 +302,18 @@ export async function mountUnifiedPalaceStage(
 
     lease.renderer.setPixelRatio(Math.min(appliedDpr, 2));
     lease.renderer.setSize(w, h, false);
+    if (composer) {
+      composer.setPixelRatio(Math.min(appliedDpr, 2));
+      composer.setSize(w, h);
+    }
+    if (gtaoPass) {
+      gtaoPass.enabled = qualityTier !== 'performance' && !stencilActiveNow;
+      gtaoPass.setSize(w, h);
+    }
+    if (bloomPass) {
+      bloomPass.enabled = qualityTier !== 'performance';
+      bloomPass.setSize(w, h);
+    }
   }
 
   function dispose(): VramSnapshot {
@@ -329,6 +359,27 @@ export async function mountUnifiedPalaceStage(
       contextLost: false,
     };
 
+    if (gtaoPass) {
+      gtaoPass.dispose();
+      gtaoPass = null;
+    }
+    if (bloomPass) {
+      bloomPass.dispose();
+      bloomPass = null;
+    }
+    if (outputPass) {
+      outputPass.dispose();
+      outputPass = null;
+    }
+    if (composer) {
+      composer.dispose();
+      composer = null;
+    }
+    if (composerTarget) {
+      composerTarget.dispose();
+      composerTarget = null;
+    }
+
     if (scene && lease) {
       vramSnapshot = disposeThreeScene(scene, lease.renderer, {
         preserveContext: true,
@@ -367,7 +418,10 @@ export async function mountUnifiedPalaceStage(
     };
     traceStep('loading-three');
     const loadStart = performance.now();
-    const three = await loadThreeCore({ signal: abortController.signal });
+    const [three, extras] = await Promise.all([
+      loadThreeCore({ signal: abortController.signal }),
+      loadThreeExtras({ signal: abortController.signal }),
+    ]);
     traceStep('three-loaded');
 
     if (disposed || abortController.signal.aborted) {
@@ -400,6 +454,44 @@ export async function mountUnifiedPalaceStage(
     scene = new three.Scene();
     scene.background = new three.Color(0x0b161f);
     scene.fog = new three.FogExp2(0x16242f, 0.0045);
+
+    const renderTargetW = Math.max(1, Math.floor(viewportW * appliedDpr));
+    const renderTargetH = Math.max(1, Math.floor(viewportH * appliedDpr));
+    composerTarget = new three.WebGLRenderTarget(renderTargetW, renderTargetH, {
+      type: three.HalfFloatType,
+      stencilBuffer: true,
+    });
+    composer = new extras.EffectComposer(lease.renderer, composerTarget);
+    composer.setPixelRatio(appliedDpr);
+    composer.setSize(viewportW, viewportH);
+
+    const baseRenderPass = new extras.RenderPass(scene, camera);
+
+    gtaoPass = new extras.GTAOPass(scene, camera, viewportW, viewportH);
+    gtaoPass.output = extras.GTAOPass.OUTPUT.Default;
+    gtaoPass.blendIntensity = 0.44;
+    gtaoPass.updateGtaoMaterial({
+      radius: 0.36,
+      distanceExponent: 1.4,
+      thickness: 1.0,
+      scale: 1.05,
+      samples: 12,
+    });
+    gtaoPass.enabled = qualityTier !== 'performance';
+
+    bloomPass = new extras.UnrealBloomPass(
+      new three.Vector2(viewportW, viewportH),
+      0.22,
+      0.34,
+      0.92
+    );
+    bloomPass.enabled = qualityTier !== 'performance';
+    outputPass = new extras.OutputPass();
+
+    composer.addPass(baseRenderPass);
+    composer.addPass(gtaoPass);
+    composer.addPass(bloomPass);
+    composer.addPass(outputPass);
 
     traceStep('pmrem-env');
     // Lightweight procedural PMREM environment map for crisp marble, brass & leather reflections
@@ -525,7 +617,11 @@ export async function mountUnifiedPalaceStage(
     });
 
     traceStep('rendering-first-frame');
-    lease.renderer.render(scene, camera);
+    if (composer && !stencilActiveNow && qualityTier !== 'performance') {
+      composer.render();
+    } else {
+      lease.renderer.render(scene, camera);
+    }
     traceStep('ready');
     const readyTelemetry = captureTelemetry();
     options.onTelemetry?.(readyTelemetry);
@@ -563,7 +659,11 @@ export async function mountUnifiedPalaceStage(
         cachedVisibleDoors = 0;
       }
 
-      lease.renderer.render(scene, camera);
+      if (composer && !stencilActiveNow && qualityTier !== 'performance') {
+        composer.render();
+      } else {
+        lease.renderer.render(scene, camera);
+      }
 
       if (rs.insideMansion && options.onSealScreenOffset) {
         options.onSealScreenOffset({ offsetX: 0, offsetY: 0, scale: 1 });

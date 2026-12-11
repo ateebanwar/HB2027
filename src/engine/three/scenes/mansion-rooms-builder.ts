@@ -56,21 +56,21 @@ export interface MansionRoomsAndDecorHandle {
 }
 
 const EYE_HEIGHT = 1.65;
-const SUITE_WIDTH = 9.6;
-const SUITE_DEPTH = 10.8;
-const SUITE_HEIGHT = 4.4;
+const SUITE_WIDTH = 13.5;
+const SUITE_DEPTH = 14.5;
+const SUITE_HEIGHT = 5.0;
 
-// Asymmetric lateral offsets (in room local X) preventing ANY overlap between adjacent 9.6m suites
+// Asymmetric lateral offsets (in room local X) preventing ANY overlap between adjacent 13.5m chambers
 const SUITE_LATERAL_OFFSETS: Readonly<Record<string, number>> = {
-  'act-1': -3.4,
-  'act-4': 3.4,
-  'act-2': 3.5,
-  'act-5': -3.5,
+  'act-1': -5.6,
+  'act-4': 5.6,
+  'act-2': 5.4,
+  'act-5': -5.4,
   'act-3': 0,
-  'upper-1': -3.4,
-  'upper-2': 3.4,
-  'upper-3': 3.4,
-  'upper-4': -3.4,
+  'upper-1': -5.6,
+  'upper-2': 5.6,
+  'upper-3': 5.6,
+  'upper-4': -5.6,
 };
 
 function composeMat(
@@ -208,34 +208,20 @@ export function buildRoomsClockAndFrames(
   const obstacleParts: MergeGeometryPart[] = [];
 
   // ---------------------------------------------------------------------------
-  // 1. REAL-TIME 3D ANALOG WALL CLOCK (`Deewar Ghadi`) on Rear Hall Feature Wall
+  // 1. REAL-TIME 3D ANALOG WALL CLOCKS (Upper Feature Wall + Prominent Ground-Level Clock)
   // ---------------------------------------------------------------------------
   const clockX = 0;
   const clockY = 6.55;
   const clockZ = -23.62;
-  const clockGroup = new three.Group();
-  clockGroup.name = 'antique-analog-wall-clock';
-  clockGroup.position.set(clockX, clockY, clockZ);
-  group.add(clockGroup);
+  const groundClockX = 3.0;
+  const groundClockY = 2.25;
+  const groundClockZ = -23.62;
 
   const bezelGeo = new three.TorusGeometry(0.86, 0.075, 10, 32);
   const innerRimGeo = new three.TorusGeometry(0.76, 0.028, 8, 28);
   const clockBackGeo = new three.CylinderGeometry(0.88, 0.88, 0.14, 28);
   clockBackGeo.rotateX(Math.PI * 0.5);
   const finialGeo = new three.OctahedronGeometry(0.16, 0);
-
-  const bezelMesh = new three.Mesh(bezelGeo, materials.brushedBrass);
-  bezelMesh.position.z = 0.05;
-  const innerRimMesh = new three.Mesh(innerRimGeo, materials.brushedBrass);
-  innerRimMesh.position.z = 0.07;
-  const clockBackMesh = new three.Mesh(clockBackGeo, materials.carvedWalnut);
-  clockBackMesh.position.z = -0.02;
-  const topFinial = new three.Mesh(finialGeo, materials.brushedBrass);
-  topFinial.position.set(0, 1.03, 0.04);
-  topFinial.scale.set(0.75, 1.25, 0.55);
-  const botFinial = new three.Mesh(finialGeo, materials.brushedBrass);
-  botFinial.position.set(0, -1.03, 0.04);
-  botFinial.scale.set(0.65, 1.15, 0.55);
 
   const dialCanvas = createClockDialCanvas();
   const dialTex: THREE.Texture = dialCanvas
@@ -249,14 +235,13 @@ export function buildRoomsClockAndFrames(
   dialTex.needsUpdate = true;
 
   const dialGeo = new three.CircleGeometry(0.78, 32);
+  const clockGlassGeo = new three.CircleGeometry(0.79, 32);
   const dialMat = new three.MeshStandardMaterial({
     map: dialTex,
-    roughness: 0.38,
+    roughness: 0.36,
     metalness: 0.04,
     envMapIntensity: 0.55,
   });
-  const dialMesh = new three.Mesh(dialGeo, dialMat);
-  dialMesh.position.z = 0.056;
 
   const hourHandGeo = new three.BoxGeometry(0.056, 0.42, 0.02);
   hourHandGeo.translate(0, 0.17, 0);
@@ -278,39 +263,81 @@ export function buildRoomsClockAndFrames(
     roughness: 0.22,
   });
 
-  const hourHandPivot = new three.Group();
-  hourHandPivot.name = 'clock-hour-hand';
-  hourHandPivot.position.z = 0.076;
-  hourHandPivot.add(new three.Mesh(hourHandGeo, handDarkMat));
+  const hourPivots: THREE.Group[] = [];
+  const minPivots: THREE.Group[] = [];
+  const secPivots: THREE.Group[] = [];
 
-  const minuteHandPivot = new three.Group();
-  minuteHandPivot.name = 'clock-minute-hand';
-  minuteHandPivot.position.z = 0.092;
-  minuteHandPivot.add(new three.Mesh(minHandGeo, handDarkMat));
+  function mountAnalogClock(
+    name: string,
+    cx: number,
+    cy: number,
+    cz: number,
+    scaleVal = 1.0
+  ): THREE.Group {
+    const cg = new three.Group();
+    cg.name = name;
+    cg.position.set(cx, cy, cz);
+    cg.scale.setScalar(scaleVal);
 
-  const secondHandPivot = new three.Group();
-  secondHandPivot.name = 'clock-second-hand';
-  secondHandPivot.position.z = 0.106;
-  secondHandPivot.add(new three.Mesh(secHandGeo, secGoldMat));
+    const bezelMesh = new three.Mesh(bezelGeo, materials.mirrorGoldBrass);
+    bezelMesh.position.z = 0.05;
+    const innerRimMesh = new three.Mesh(innerRimGeo, materials.brushedBrass);
+    innerRimMesh.position.z = 0.07;
+    const clockBackMesh = new three.Mesh(clockBackGeo, materials.carvedWalnut);
+    clockBackMesh.position.z = -0.02;
+    const topFinial = new three.Mesh(finialGeo, materials.mirrorGoldBrass);
+    topFinial.position.set(0, 1.03, 0.04);
+    topFinial.scale.set(0.75, 1.25, 0.55);
+    const botFinial = new three.Mesh(finialGeo, materials.mirrorGoldBrass);
+    botFinial.position.set(0, -1.03, 0.04);
+    botFinial.scale.set(0.65, 1.15, 0.55);
 
-  const centerBoss = new three.Mesh(bossGeo, materials.brushedBrass);
-  centerBoss.position.z = 0.114;
+    const dialMesh = new three.Mesh(dialGeo, dialMat);
+    dialMesh.position.z = 0.056;
+    const glassCoverMesh = new three.Mesh(clockGlassGeo, materials.photoFrameGlassMat);
+    glassCoverMesh.position.z = 0.128;
 
-  clockGroup.add(
-    clockBackMesh,
-    bezelMesh,
-    innerRimMesh,
-    topFinial,
-    botFinial,
-    dialMesh,
-    hourHandPivot,
-    minuteHandPivot,
-    secondHandPivot,
-    centerBoss
-  );
-  clockGroup.traverse((o) => {
-    o.frustumCulled = false;
-  });
+    const hPiv = new three.Group();
+    hPiv.position.z = 0.076;
+    hPiv.add(new three.Mesh(hourHandGeo, handDarkMat));
+
+    const mPiv = new three.Group();
+    mPiv.position.z = 0.092;
+    mPiv.add(new three.Mesh(minHandGeo, handDarkMat));
+
+    const sPiv = new three.Group();
+    sPiv.position.z = 0.106;
+    sPiv.add(new three.Mesh(secHandGeo, secGoldMat));
+
+    const centerBoss = new three.Mesh(bossGeo, materials.mirrorGoldBrass);
+    centerBoss.position.z = 0.114;
+
+    hourPivots.push(hPiv);
+    minPivots.push(mPiv);
+    secPivots.push(sPiv);
+
+    cg.add(
+      clockBackMesh,
+      bezelMesh,
+      innerRimMesh,
+      topFinial,
+      botFinial,
+      dialMesh,
+      hPiv,
+      mPiv,
+      sPiv,
+      centerBoss,
+      glassCoverMesh
+    );
+    cg.traverse((o) => {
+      o.frustumCulled = false;
+    });
+    group.add(cg);
+    return cg;
+  }
+
+  mountAnalogClock('antique-analog-wall-clock', clockX, clockY, clockZ, 1.0);
+  mountAnalogClock('ground-analog-wall-clock', groundClockX, groundClockY, groundClockZ, 0.94);
 
   // ---------------------------------------------------------------------------
   // 2. PHOTO FRAME MOUNT COORDINATES (Inner Entrance Wall, Hall & All 9 Suites)
@@ -323,7 +350,7 @@ export function buildRoomsClockAndFrames(
     { slotId: 'hall-east-1', pos: [11.73, 1.85, -17.3], rotY: -Math.PI * 0.5, width: 1.55, height: 1.25, floorY: 0 },
     { slotId: 'hall-east-2', pos: [11.73, 5.55, -16.0], rotY: -Math.PI * 0.5, width: 1.65, height: 1.3, floorY: 3.85 },
     { slotId: 'hall-rear-left', pos: [-4.4, 1.85, -23.76], rotY: 0, width: 1.75, height: 1.35, floorY: 0 },
-    { slotId: 'hall-rear-right', pos: [4.4, 1.85, -23.76], rotY: 0, width: 1.75, height: 1.35, floorY: 0 },
+    { slotId: 'hall-rear-right', pos: [6.2, 1.85, -23.76], rotY: 0, width: 1.75, height: 1.35, floorY: 0 },
   ];
 
   // ---------------------------------------------------------------------------
@@ -387,15 +414,18 @@ export function buildRoomsClockAndFrames(
   const STUDY_ROOMS = new Set(['act-2', 'act-5', 'upper-3']);
   const vTmp = new three.Vector3();
 
+  const crystalParts: MergeGeometryPart[] = [];
+
   for (const door of doorPlacements) {
     const isUpper = door.yBase > 1.0;
-    const suiteH = isUpper ? SUITE_HEIGHT : 3.60;
+    const isSideDoor = Math.abs(door.x) > 10;
+    const suiteH = SUITE_HEIGHT;
     const sinD = Math.sin(door.rotY);
     const cosD = Math.cos(door.rotY);
 
-    // Upper rooms use a 2.2m marble step foyer climbing from 3.85m -> 4.65m so 4.4m suites clear ground suites cleanly
-    const foyerDepth = isUpper ? 2.2 : 0.0;
-    const suiteFloorRelY = isUpper ? 0.8 : 0.0;
+    // Side chambers sit behind a 3.0m foyer so 5.0m tall ground & upper chambers clear 100% without intersection
+    const foyerDepth = isSideDoor ? 3.0 : 0.0;
+    const suiteFloorRelY = isUpper ? 1.4 : 0.0;
     const worldRoomFloorY = door.yBase + suiteFloorRelY;
 
     const lateralX = SUITE_LATERAL_OFFSETS[door.actId] ?? 0;
@@ -417,23 +447,22 @@ export function buildRoomsClockAndFrames(
     blockerMesh.updateMatrixWorld(true);
     doorBlockerMap.set(door.actId, blockerMesh);
 
-    // Optional upper foyer threshold steps (3.85m -> 4.65m over 2.2m depth)
-    if (isUpper) {
+    if (isSideDoor && isUpper) {
       floorParts.push({
-        geometry: new three.BoxGeometry(2.3, 0.16, 2.4),
-        matrix: doorFrameMat.clone().multiply(composeMat(three, 0, -0.08, -1.1)),
+        geometry: new three.BoxGeometry(2.3, 0.16, 3.2),
+        matrix: doorFrameMat.clone().multiply(composeMat(three, 0, -0.08, -1.5)),
       });
       wallParts.push(
-        { geometry: new three.BoxGeometry(2.4, 3.8, 0.2), matrix: doorFrameMat.clone().multiply(composeMat(three, -1.18, 1.9, -1.1, Math.PI * 0.5)) },
-        { geometry: new three.BoxGeometry(2.4, 3.8, 0.2), matrix: doorFrameMat.clone().multiply(composeMat(three, 1.18, 1.9, -1.1, Math.PI * 0.5)) },
-        { geometry: new three.BoxGeometry(2.5, 0.2, 2.4), matrix: doorFrameMat.clone().multiply(composeMat(three, 0, 3.9, -1.1)) }
+        { geometry: new three.BoxGeometry(3.2, 4.4, 0.2), matrix: doorFrameMat.clone().multiply(composeMat(three, -1.18, 2.2, -1.5, Math.PI * 0.5)) },
+        { geometry: new three.BoxGeometry(3.2, 4.4, 0.2), matrix: doorFrameMat.clone().multiply(composeMat(three, 1.18, 2.2, -1.5, Math.PI * 0.5)) },
+        { geometry: new three.BoxGeometry(2.5, 0.2, 3.2), matrix: doorFrameMat.clone().multiply(composeMat(three, 0, 4.5, -1.5)) }
       );
       obstacleParts.push(
-        { geometry: new three.BoxGeometry(0.28, 3.8, 2.4), matrix: doorFrameMat.clone().multiply(composeMat(three, -1.18, 1.9, -1.1)) },
-        { geometry: new three.BoxGeometry(0.28, 3.8, 2.4), matrix: doorFrameMat.clone().multiply(composeMat(three, 1.18, 1.9, -1.1)) }
+        { geometry: new three.BoxGeometry(0.28, 4.4, 3.2), matrix: doorFrameMat.clone().multiply(composeMat(three, -1.18, 2.2, -1.5)) },
+        { geometry: new three.BoxGeometry(0.28, 4.4, 3.2), matrix: doorFrameMat.clone().multiply(composeMat(three, 1.18, 2.2, -1.5)) }
       );
-      // 5 wide honed Carrara marble steps rising smoothly from 0 -> +0.80m
-      const foyerSteps = 5;
+      // 7 glowing bright white-ivory Carrara marble steps rising smoothly from 3.85m -> 5.25m
+      const foyerSteps = 7;
       for (let fsIdx = 0; fsIdx < foyerSteps; fsIdx += 1) {
         const sy = ((fsIdx + 1) / foyerSteps) * suiteFloorRelY;
         const sz = -0.35 - fsIdx * 0.36;
@@ -454,26 +483,44 @@ export function buildRoomsClockAndFrames(
         geometry: new three.BoxGeometry(2.3, 0.14, 1.1),
         matrix: doorFrameMat.clone().multiply(composeMat(three, 0, -0.06, 0.1)),
       });
+    } else if (isSideDoor) {
+      // Ground side portal entry gallery (0..3.55m height so upper 3.85m deck & foyers clear 100%)
+      floorParts.push({
+        geometry: new three.BoxGeometry(2.3, 0.16, 3.2),
+        matrix: doorFrameMat.clone().multiply(composeMat(three, 0, -0.08, -1.5)),
+      });
+      wallParts.push(
+        { geometry: new three.BoxGeometry(3.2, 3.55, 0.2), matrix: doorFrameMat.clone().multiply(composeMat(three, -1.18, 1.775, -1.5, Math.PI * 0.5)) },
+        { geometry: new three.BoxGeometry(3.2, 3.55, 0.2), matrix: doorFrameMat.clone().multiply(composeMat(three, 1.18, 1.775, -1.5, Math.PI * 0.5)) },
+        { geometry: new three.BoxGeometry(2.5, 0.16, 3.2), matrix: doorFrameMat.clone().multiply(composeMat(three, 0, 3.63, -1.5)) }
+      );
+      obstacleParts.push(
+        { geometry: new three.BoxGeometry(0.28, 3.55, 3.2), matrix: doorFrameMat.clone().multiply(composeMat(three, -1.18, 1.775, -1.5)) },
+        { geometry: new three.BoxGeometry(0.28, 3.55, 3.2), matrix: doorFrameMat.clone().multiply(composeMat(three, 1.18, 1.775, -1.5)) }
+      );
+      walkableParts.push({
+        geometry: new three.BoxGeometry(2.3, 0.16, 3.8),
+        matrix: doorFrameMat.clone().multiply(composeMat(three, 0, -0.07, -1.3)),
+      });
     } else {
-      // Smooth ground sill bridge into suite
+      // Smooth ground sill bridge into rear sanctuary chamber
       walkableParts.push({
         geometry: new three.BoxGeometry(2.2, 0.14, 1.2),
         matrix: doorFrameMat.clone().multiply(composeMat(three, 0, -0.06, 0.15)),
       });
     }
 
-    // Expanded Suite (9.6m wide x 10.8m deep x 4.4m ceiling height)
+    // Grand Palatial Chamber (13.5m wide x 14.5m deep x 5.0m ceiling height)
     const halfW = SUITE_WIDTH * 0.5;
     const midZ = -SUITE_DEPTH * 0.5;
     const doorLocalXInSuite = -lateralX;
 
-    // Suite world center for lighting + NavGraph
     vTmp.set(0, 0, midZ).applyMatrix4(suiteOriginMat);
     const roomCenterWorld: readonly [number, number, number] = [vTmp.x, worldRoomFloorY, vTmp.z];
     roomLightTargets.push({
       actId: door.actId,
       centerX: vTmp.x,
-      centerY: worldRoomFloorY + 3.45,
+      centerY: worldRoomFloorY + 3.85,
       centerZ: vTmp.z,
     });
 
@@ -540,38 +587,48 @@ export function buildRoomsClockAndFrames(
       { geometry: new three.BoxGeometry(rightCheekW, suiteH, 0.36), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - rightCheekW * 0.5, suiteH * 0.5, -0.08)) }
     );
 
-    // Central Grand Suite Crystal Chandelier + Glowing Sconces on Flanking Walls
+    // Grand Tiered Royal Suite Crystal Chandelier + Flanking Wall Sconces
     brassParts.push(
-      { geometry: new three.CylinderGeometry(0.032, 0.032, 0.62, 8), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.31, midZ)) },
-      { geometry: new three.TorusGeometry(0.68, 0.036, 6, 14), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.72, midZ, 0, Math.PI * 0.5)) },
-      { geometry: new three.TorusGeometry(0.36, 0.028, 6, 12), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.98, midZ, 0, Math.PI * 0.5)) }
+      { geometry: new three.CylinderGeometry(0.036, 0.036, 0.72, 8), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.36, midZ)) },
+      { geometry: new three.TorusGeometry(0.92, 0.042, 8, 18), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.88, midZ, 0, Math.PI * 0.5)) },
+      { geometry: new three.TorusGeometry(0.54, 0.032, 6, 14), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 1.24, midZ, 0, Math.PI * 0.5)) }
     );
-    for (let k = 0; k < 6; k += 1) {
-      const a = (k / 6) * Math.PI * 2;
+    for (let k = 0; k < 8; k += 1) {
+      const a = (k / 8) * Math.PI * 2;
       coveParts.push({
-        geometry: new three.OctahedronGeometry(0.08, 0),
-        matrix: suiteOriginMat.clone().multiply(composeMat(three, Math.cos(a) * 0.68, suiteH - 0.66, midZ + Math.sin(a) * 0.68)),
+        geometry: new three.OctahedronGeometry(0.075, 0),
+        matrix: suiteOriginMat.clone().multiply(composeMat(three, Math.cos(a) * 0.92, suiteH - 0.78, midZ + Math.sin(a) * 0.92)),
+      });
+      crystalParts.push({
+        geometry: new three.OctahedronGeometry(0.095, 0),
+        matrix: suiteOriginMat.clone().multiply(composeMat(three, Math.cos(a) * 0.92, suiteH - 1.05, midZ + Math.sin(a) * 0.92, 0, 0, 0, 0.7, 1.85, 0.7)),
       });
     }
+    crystalParts.push({
+      geometry: new three.OctahedronGeometry(0.14, 0),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 1.54, midZ, 0, 0, 0, 0.85, 1.9, 0.85)),
+    });
     for (const sSide of [-1, 1] as const) {
-      brassParts.push({
-        geometry: new three.BoxGeometry(0.08, 0.34, 0.16),
-        matrix: suiteOriginMat.clone().multiply(composeMat(three, sSide * (halfW - 0.05), 2.35, midZ)),
-      });
-      coveParts.push({
-        geometry: new three.OctahedronGeometry(0.08, 0),
-        matrix: suiteOriginMat.clone().multiply(composeMat(three, sSide * (halfW - 0.14), 2.46, midZ)),
-      });
+      for (const szOff of [-3.0, 3.0]) {
+        brassParts.push({
+          geometry: new three.BoxGeometry(0.08, 0.36, 0.16),
+          matrix: suiteOriginMat.clone().multiply(composeMat(three, sSide * (halfW - 0.05), 2.45, midZ + szOff)),
+        });
+        coveParts.push({
+          geometry: new three.OctahedronGeometry(0.085, 0),
+          matrix: suiteOriginMat.clone().multiply(composeMat(three, sSide * (halfW - 0.14), 2.58, midZ + szOff)),
+        });
+      }
     }
 
-    // Grand Inlaid Persian Area Carpet inside suite (6.0m x 7.2m)
+    // Grand Inlaid Persian Area Carpet inside 13.5m x 14.5m chamber (8.6m x 10.2m)
     rugParts.push({
-      geometry: new three.BoxGeometry(6.0, 0.018, 7.2),
+      geometry: new three.BoxGeometry(8.6, 0.018, 10.2),
       matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.009, midZ)),
     });
 
-    // Helper mounting wall photo frames inside each 9.6m x 10.8m suite
-    const mapFrame = (slotId: string, lx: number, ly: number, lz: number, lRotY: number, w = 1.65, h = 1.28) => {
+    // Helper mounting wall photo frames inside each 13.5m x 14.5m chamber
+    const mapFrame = (slotId: string, lx: number, ly: number, lz: number, lRotY: number, w = 1.85, h = 1.42) => {
       vTmp.set(lx, ly, lz).applyMatrix4(suiteOriginMat);
       frameSpecs.push({
         slotId,
@@ -584,11 +641,9 @@ export function buildRoomsClockAndFrames(
       });
     };
 
-    // 2 prominent golden wall photo frames inside every expanded suite!
-    mapFrame(`room-${door.actId}-frame-1`, 0, 1.92, -SUITE_DEPTH + 0.05, 0, 1.85, 1.38);
-    if (!isUpper) {
-      mapFrame(`room-${door.actId}-frame-2`, halfW - 0.05, 1.92, midZ, -Math.PI * 0.5, 1.65, 1.28);
-    }
+    // 2 prominent ornate golden wall photo frames inside every expanded 13.5m x 14.5m chamber!
+    mapFrame(`room-${door.actId}-frame-1`, 0, 2.05, -SUITE_DEPTH + 0.05, 0, 2.15, 1.56);
+    mapFrame(`room-${door.actId}-frame-2`, halfW - 0.05, 2.05, midZ, -Math.PI * 0.5, 1.88, 1.42);
 
     // Proportional Furnishings Across Spacious 9.6m x 10.8m Suites
     if (LOUNGE_ROOMS.has(door.actId)) {
@@ -686,7 +741,7 @@ export function buildRoomsClockAndFrames(
   // Merge room structural & furniture geometries cleanly
   const roomsWallMesh = new three.Mesh(mergeStaticGeometries(three, wallParts), materials.creamMarbleWall);
   const roomsMoldingMesh = new three.Mesh(mergeStaticGeometries(three, moldingParts), materials.ivoryMolding);
-  const roomsCarraraMesh = new three.Mesh(mergeStaticGeometries(three, carraraParts), materials.carraraMarble);
+  const roomsCarraraMesh = new three.Mesh(mergeStaticGeometries(three, carraraParts), materials.brightStairMarble);
   const roomsFloorMesh = new three.Mesh(mergeStaticGeometries(three, floorParts), materials.hardwoodFloorMat);
   const roomsRugMesh = new three.Mesh(mergeStaticGeometries(three, rugParts), materials.persianCarpet);
   const roomsWalnutMesh = new three.Mesh(mergeStaticGeometries(three, walnutParts), materials.carvedWalnut);
@@ -695,6 +750,7 @@ export function buildRoomsClockAndFrames(
   const roomsEmeraldMesh = new three.Mesh(mergeStaticGeometries(three, velvetEmeraldParts), materials.velvetEmerald);
   const roomsBrassMesh = new three.Mesh(mergeStaticGeometries(three, brassParts), materials.brushedBrass);
   const roomsCoveMesh = new three.Mesh(mergeStaticGeometries(three, coveParts), materials.coveLightEmissive);
+  const roomsCrystalMesh = new three.Mesh(mergeStaticGeometries(three, crystalParts), materials.chandelierCrystal);
   const roomsPalmMesh = new three.Mesh(mergeStaticGeometries(three, palmParts), materials.palmFoliageMat);
 
   for (const m of [
@@ -709,6 +765,7 @@ export function buildRoomsClockAndFrames(
     roomsEmeraldMesh,
     roomsBrassMesh,
     roomsCoveMesh,
+    roomsCrystalMesh,
     roomsPalmMesh,
   ]) {
     m.frustumCulled = false;
@@ -744,6 +801,7 @@ export function buildRoomsClockAndFrames(
   const frameGoldParts: MergeGeometryPart[] = [];
   const frameMatParts: MergeGeometryPart[] = [];
   const frameLightParts: MergeGeometryPart[] = [];
+  const frameGlassParts: MergeGeometryPart[] = [];
   const artQuadGeo = new three.PlaneGeometry(1, 1);
 
   const wallTapHitMat = new three.MeshBasicMaterial();
@@ -768,6 +826,25 @@ export function buildRoomsClockAndFrames(
     targetPos: [clockX, clockY, clockZ],
     lookYawRad: 0,
     lookPitchRad: Math.atan2(clockY - (3.85 + EYE_HEIGHT), Math.abs(clockZ - -20.2)),
+  });
+
+  // Prominent Ground-Floor Analog Clock hit box & eye-level viewing standpoint
+  const groundClockHitMesh = new three.Mesh(tapBoxGeo, wallTapHitMat);
+  groundClockHitMesh.position.set(groundClockX, groundClockY, groundClockZ + 0.1);
+  groundClockHitMesh.scale.set(2.05, 2.05, 0.6);
+  groundClockHitMesh.userData.tapTargetId = 'ground-clock';
+  groundClockHitMesh.userData.tapKind = 'clock';
+  groundClockHitMesh.updateMatrixWorld(true);
+  wallTapHitMeshes.push(groundClockHitMesh);
+  wallTapTargets.push({
+    targetId: 'ground-clock',
+    kind: 'clock',
+    titleUrdu: 'زمینی گھڑی — اصل وقت',
+    floorY: 0,
+    standPos: [groundClockX, 0, -21.2],
+    targetPos: [groundClockX, groundClockY, groundClockZ],
+    lookYawRad: 0,
+    lookPitchRad: Math.atan2(groundClockY - EYE_HEIGHT, Math.abs(groundClockZ - -21.2)),
   });
 
   // Inner Main Entrance Gate hit box (so tapping the closed interior doors inside the hall walks smoothly back to it)
@@ -804,8 +881,15 @@ export function buildRoomsClockAndFrames(
       { geometry: new three.BoxGeometry(outerW, barT, depth), matrix: matM.clone().multiply(composeMat(three, 0, -outerH * 0.5 + barT * 0.5, 0.03)) },
       { geometry: new three.BoxGeometry(barT, outerH, depth), matrix: matM.clone().multiply(composeMat(three, -outerW * 0.5 + barT * 0.5, 0, 0.03)) },
       { geometry: new three.BoxGeometry(barT, outerH, depth), matrix: matM.clone().multiply(composeMat(three, outerW * 0.5 - barT * 0.5, 0, 0.03)) },
-      { geometry: new three.BoxGeometry(outerW * 0.42, 0.03, 0.14), matrix: matM.clone().multiply(composeMat(three, 0, outerH * 0.5 + 0.06, 0.08)) }
+      // Inner gilded fillet trim + top brass crest
+      { geometry: new three.BoxGeometry(outerW - barT * 1.4, 0.028, depth + 0.015), matrix: matM.clone().multiply(composeMat(three, 0, outerH * 0.5 - barT * 1.02, 0.035)) },
+      { geometry: new three.BoxGeometry(outerW - barT * 1.4, 0.028, depth + 0.015), matrix: matM.clone().multiply(composeMat(three, 0, -outerH * 0.5 + barT * 1.02, 0.035)) },
+      { geometry: new three.BoxGeometry(outerW * 0.44, 0.035, 0.16), matrix: matM.clone().multiply(composeMat(three, 0, outerH * 0.5 + 0.06, 0.09)) }
     );
+    frameGlassParts.push({
+      geometry: new three.PlaneGeometry(outerW - barT * 2.1, outerH - barT * 2.1),
+      matrix: matM.clone().multiply(composeMat(three, 0, 0, 0.048)),
+    });
     frameLightParts.push({
       geometry: new three.BoxGeometry(outerW * 0.36, 0.018, 0.04),
       matrix: matM.clone().multiply(composeMat(three, 0, outerH * 0.5 + 0.04, 0.12)),
@@ -865,22 +949,26 @@ export function buildRoomsClockAndFrames(
     });
   }
 
-  const allFramesGoldMesh = new three.Mesh(mergeStaticGeometries(three, frameGoldParts), materials.brushedBrass);
+  const allFramesGoldMesh = new three.Mesh(mergeStaticGeometries(three, frameGoldParts), materials.mirrorGoldBrass);
   const allFramesMatMesh = new three.Mesh(mergeStaticGeometries(three, frameMatParts), materials.ivoryMolding);
   const allFramesGlowMesh = new three.Mesh(mergeStaticGeometries(three, frameLightParts), materials.coveLightEmissive);
+  const allFramesGlassMesh = new three.Mesh(mergeStaticGeometries(three, frameGlassParts), materials.photoFrameGlassMat);
   allFramesGoldMesh.frustumCulled = false;
   allFramesMatMesh.frustumCulled = false;
   allFramesGlowMesh.frustumCulled = false;
-  group.add(allFramesGoldMesh, allFramesMatMesh, allFramesGlowMesh);
+  allFramesGlassMesh.frustumCulled = false;
+  group.add(allFramesGoldMesh, allFramesMatMesh, allFramesGlowMesh, allFramesGlassMesh);
 
   const clockLight = new three.PointLight(0xffcf7d, 16, 12, 1.5);
   clockLight.position.set(clockX, clockY + 0.6, clockZ + 1.8);
-  clockLightsGroup.add(clockLight);
+  const groundClockLight = new three.PointLight(0xffcf7d, 15, 11, 1.5);
+  groundClockLight.position.set(groundClockX, groundClockY + 0.5, groundClockZ + 1.8);
+  clockLightsGroup.add(clockLight, groundClockLight);
 
-  const primaryRoomLight = new three.PointLight(0xffcf7d, 36, 18, 1.4);
-  primaryRoomLight.position.set(roomLightTargets[0]?.centerX ?? -16.8, roomLightTargets[0]?.centerY ?? 3.4, roomLightTargets[0]?.centerZ ?? -8.4);
-  const secondaryRoomLight = new three.PointLight(0xffcf7d, 26, 16, 1.4);
-  secondaryRoomLight.position.set(roomLightTargets[1]?.centerX ?? 16.8, roomLightTargets[1]?.centerY ?? 3.4, roomLightTargets[1]?.centerZ ?? -11.1);
+  const primaryRoomLight = new three.PointLight(0xffcf7d, 44, 24, 1.35);
+  primaryRoomLight.position.set(roomLightTargets[0]?.centerX ?? -16.8, roomLightTargets[0]?.centerY ?? 3.85, roomLightTargets[0]?.centerZ ?? -8.4);
+  const secondaryRoomLight = new three.PointLight(0xffcf7d, 32, 22, 1.35);
+  secondaryRoomLight.position.set(roomLightTargets[1]?.centerX ?? 16.8, roomLightTargets[1]?.centerY ?? 3.85, roomLightTargets[1]?.centerZ ?? -11.1);
   clockLightsGroup.add(primaryRoomLight, secondaryRoomLight);
 
   function setStencilMasked(enabled: boolean): void {
@@ -905,9 +993,12 @@ export function buildRoomsClockAndFrames(
     const sec = now.getSeconds() + now.getMilliseconds() * 0.001;
     const min = now.getMinutes() + sec / 60;
     const hr = (now.getHours() % 12) + min / 60;
-    hourHandPivot.rotation.z = -(hr / 12) * Math.PI * 2;
-    minuteHandPivot.rotation.z = -(min / 60) * Math.PI * 2;
-    secondHandPivot.rotation.z = -(sec / 60) * Math.PI * 2;
+    const hAng = -(hr / 12) * Math.PI * 2;
+    const mAng = -(min / 60) * Math.PI * 2;
+    const sAng = -(sec / 60) * Math.PI * 2;
+    for (const hp of hourPivots) hp.rotation.z = hAng;
+    for (const mp of minPivots) mp.rotation.z = mAng;
+    for (const sp of secPivots) sp.rotation.z = sAng;
 
     if (camera && roomLightTargets.length >= 2) {
       const cx = camera.position.x;
@@ -943,6 +1034,7 @@ export function buildRoomsClockAndFrames(
     clockBackGeo.dispose();
     finialGeo.dispose();
     dialGeo.dispose();
+    clockGlassGeo.dispose();
     dialTex.dispose();
     dialMat.dispose();
     hourHandGeo.dispose();
@@ -962,6 +1054,7 @@ export function buildRoomsClockAndFrames(
     roomsEmeraldMesh.geometry.dispose();
     roomsBrassMesh.geometry.dispose();
     roomsCoveMesh.geometry.dispose();
+    roomsCrystalMesh.geometry.dispose();
     roomsPalmMesh.geometry.dispose();
     roomsWalkableMesh.geometry.dispose();
     roomsObstacleMesh.geometry.dispose();
@@ -976,6 +1069,7 @@ export function buildRoomsClockAndFrames(
     allFramesGoldMesh.geometry.dispose();
     allFramesMatMesh.geometry.dispose();
     allFramesGlowMesh.geometry.dispose();
+    allFramesGlassMesh.geometry.dispose();
     for (const m of artworkMaterials) {
       m.dispose();
     }

@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js build output & caches
+.next/
+out/
+build/
+dist/
+.turbo/
+.vercel/
+.cache/
+.eslintcache
+
+# TypeScript & Next.js generated files
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Testing & logs
+coverage/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-debug.log*
+
+# OS generated files
+.DS_Store
+Thumbs.db
