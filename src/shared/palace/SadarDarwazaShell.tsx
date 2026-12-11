@@ -137,8 +137,8 @@ export function SadarDarwazaShell({
 
   const handleTapOpenGate = () => {
     onUnlockStart();
-    const opened = sealBridgeRef.current?.tapExteriorGate() ?? false;
-    if (opened) {
+    const toggled = sealBridgeRef.current?.toggleExteriorGate() ?? false;
+    if (toggled) {
       triggerHaptic('door-unlock', { reducedMotion });
       onUnlockSequenceStart?.();
     }
@@ -251,7 +251,7 @@ export function SadarDarwazaShell({
             className="pointer-events-none fixed inset-x-0 flex flex-col items-center gap-2 px-4"
             style={{ bottom: 'max(0.85rem, calc(var(--safe-bottom) + 0.65rem))' }}
           >
-            {approachProgress >= 0.88 && !gateOpenedByTap && (
+            {approachProgress >= 0.88 && (
               <button
                 type="button"
                 data-gate-door-trigger="true"
@@ -264,7 +264,7 @@ export function SadarDarwazaShell({
                 className="pointer-events-auto qasr-neumorph flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-[#f5d684]/60 bg-[#081a22]/86 px-5 py-1.5 text-[#f5d684] shadow-[0_0_20px_rgba(212,175,55,0.28)] transition-transform active:scale-95"
               >
                 <NastaleeqText as="span" goldGlow className="text-sm font-bold">
-                  دروازہ کھولنے کے لیے ٹیپ کریں
+                  {gateOpenedByTap ? 'دروازہ بند کریں' : 'دروازہ کھولنے کے لیے ٹیپ کریں'}
                 </NastaleeqText>
               </button>
             )}

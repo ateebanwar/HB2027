@@ -154,6 +154,16 @@ export interface PalaceStageTelemetry {
   readonly doorEntryProgress: number;
   readonly cameraBankRad: number;
   readonly ibEnvironmentReady: boolean;
+  readonly autoWalking?: boolean;
+  readonly autoWalkTargetId?: string | null;
+  readonly avatarAnchors?: PalaceAvatarAnchorSnapshot;
+}
+
+export interface PalaceAvatarAnchorSnapshot {
+  readonly entranceGreetingPosition: readonly [number, number, number];
+  readonly companionGuidePosition: readonly [number, number, number];
+  readonly companionGuideYawRad: number;
+  readonly ceilingBlastEmitterPosition: readonly [number, number, number];
 }
 
 export interface CourtyardInteractionCallbacks {
@@ -184,6 +194,7 @@ export interface SadarDarwaza3DHandle {
   applyDroneHorizontalDelta(deltaNormalized: number): void;
   applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void;
   tapExteriorGate(): boolean;
+  toggleExteriorGate(): boolean;
   handleCanvasTap(normalizedX: number, normalizedY: number): string | null;
   focusWingDoor(actId: string | null): void;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;

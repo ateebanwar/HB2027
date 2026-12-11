@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 0.0.0.0",
     "build": "node -e \"const p=require('path'),fs=require('fs'),c=require('child_process');const env={...process.env};const w=p.join(process.cwd(),'node_modules','@next','swc-wasm-nodejs');const args=[require.resolve('next/dist/bin/next'),'build'];if(process.platform==='win32'&&!env.NEXT_TEST_WASM_DIR&&fs.existsSync(w)){try{require('@next/swc-win32-x64-msvc')}catch{env.NEXT_TEST_WASM_DIR=w;args.push('--webpack')}}c.execFileSync(process.execPath,args,{stdio:'inherit',env})\"",
-    "start": "next start",
+    "start": "next start -H 0.0.0.0",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "sync:decoders": "node scripts/sync-three-decoders.mjs",

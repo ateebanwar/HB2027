@@ -3,6 +3,7 @@ import type { PalaceFloorLevel } from '@core/contracts/three-stage';
 import type { WalkableSurfacePhysics } from '../physics/WalkableSurfacePhysics';
 import type { MansionHallDoorSpec, MansionHallHandle } from '../scenes/mansion-hall-builder';
 import type { ThreeNamespace } from '../loader';
+import type { TapToWalkNavigator } from '../navigation/TapToWalkNavigator';
 
 export interface MansionTourRigCallbacks {
   readonly onFocusedDoorChange?: (actId: string | null, titleUrdu: string | null) => void;
@@ -32,6 +33,8 @@ export interface MansionTourRigState {
   readonly cameraX: number;
   readonly cameraY: number;
   readonly cameraZ: number;
+  readonly autoWalking: boolean;
+  readonly autoWalkTargetId: string | null;
 }
 
 export interface MansionTourRigUpdateInput {
@@ -48,11 +51,17 @@ export interface MansionTourCameraRig {
   setPortalZ(z: number): void;
   setDoorAnchors(anchors: readonly MansionHallDoorSpec[]): void;
   setHallHandle(hall: MansionHallHandle | null): void;
+  setNavigator(navigator: TapToWalkNavigator | null): void;
   setCallbacks(callbacks: MansionTourRigCallbacks): void;
   applyScrollDelta(deltaNormalized: number): void;
   applyHorizontalDelta(deltaNormalized: number): void;
   applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void;
   tapExteriorGate(): boolean;
+  toggleExteriorGate(): boolean;
+  walkToWingDoor(actId: string): boolean;
+  walkToWallTarget(targetId: string): boolean;
+  walkToExteriorGate(): boolean;
+  cancelAutoWalk(): void;
   focusDoor(anchor: MansionHallDoorSpec | null): void;
   forceInsideCourtyard(): void;
   resetToExterior(): void;
@@ -68,6 +77,29 @@ const MAX_PITCH_RAD = (82 * Math.PI) / 180;
 const WALK_VELOCITY_GAIN = 26.0;
 const WALK_DAMPING_LAMBDA = 6.8;
 const MAX_WALK_SPEED_MPS = 16.5;
+const MAIN_DOOR_OPEN_DURATION_SEC = 1.75;
+const MAIN_DOOR_CLOSE_DURATION_SEC = 1.65;
+const INTERIOR_DOOR_DURATION_SEC = 1.35;
+
+function computeWeightedMainDoorCurve(linearT: number, opening: boolean): number {
+  const t = clamp01(linearT);
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  if (!opening) {
+    return t * t * (3 - 2 * t);
+  }
+  // 0..180ms latch unseat (0 -> 0.04 rad), then 180..1750ms stately weighted inward swing
+  const latchEndT = 0.18 / MAIN_DOOR_OPEN_DURATION_SEC;
+  const latchNorm = 0.04 / 1.46;
+  if (t <= latchEndT) {
+    const u = t / latchEndT;
+    return latchNorm * (u * u * (3 - 2 * u));
+  }
+  const u = (t - latchEndT) / (1 - latchEndT);
+  const cubic = u * u * (3 - 2 * u);
+  const easeOutQuad = 1 - (1 - u) * (1 - u);
+  return latchNorm + (1 - latchNorm) * (cubic * 0.65 + easeOutQuad * 0.35);
+}
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -95,6 +127,10 @@ export function createMansionTourCameraRig(
 
   let approachProgress = 0;
   let gateOpenedByTap = false;
+  let gateDoorLinearT = 0;
+  let gateDoorFromT = 0;
+  let gateDoorToT = 0;
+  let gateDoorStartMs: number | null = null;
   let gateDoorOpenProgress = 0;
   let entryProgress = 0;
   let insideMansion = false;
@@ -125,10 +161,14 @@ export function createMansionTourCameraRig(
   let onStaircase = false;
   let stairProgress = 0;
 
-  // Flush interior doors
+  // Flush interior doors (target 0|1 and animated linear progress 0..1)
   let hallHandle: MansionHallHandle | null = null;
+  let navigator: TapToWalkNavigator | null = null;
   let doorAnchors: readonly MansionHallDoorSpec[] = [];
   let focusedDoor: MansionHallDoorSpec | null = null;
+  const doorTargetMap = new Map<string, number>();
+  const doorAnimTMap = new Map<string, number>();
+  const doorAnimStartMap = new Map<string, { readonly fromT: number; readonly toT: number; readonly startMs: number }>();
   const openDoorMap = new Map<string, number>();
 
   let callbacks: MansionTourRigCallbacks = {};
@@ -193,8 +233,13 @@ export function createMansionTourCameraRig(
 
   function setDoorAnchors(anchors: readonly MansionHallDoorSpec[]): void {
     doorAnchors = anchors;
+    doorTargetMap.clear();
+    doorAnimTMap.clear();
+    doorAnimStartMap.clear();
     openDoorMap.clear();
     for (const a of anchors) {
+      doorTargetMap.set(a.actId, 0);
+      doorAnimTMap.set(a.actId, 0);
       openDoorMap.set(a.actId, 0);
     }
   }
@@ -203,14 +248,81 @@ export function createMansionTourCameraRig(
     hallHandle = hall;
   }
 
+  function setNavigator(nextNavigator: TapToWalkNavigator | null): void {
+    navigator = nextNavigator;
+  }
+
   function setCallbacks(nextCallbacks: MansionTourRigCallbacks): void {
     callbacks = nextCallbacks;
+  }
+
+  function cancelAutoWalk(): void {
+    navigator?.cancel();
+  }
+
+  function openDoorIfClosed(actId: string, focusIt = true): void {
+    const currentTarget = doorTargetMap.get(actId) ?? 0;
+    if (currentTarget < 0.5) {
+      const curT = doorAnimTMap.get(actId) ?? 0;
+      doorTargetMap.set(actId, 1);
+      doorAnimStartMap.set(actId, {
+        fromT: curT,
+        toT: 1,
+        startMs: typeof performance !== 'undefined' ? performance.now() : Date.now(),
+      });
+    }
+    if (focusIt) {
+      const anchor = doorAnchors.find((a) => a.actId === actId) ?? null;
+      if (anchor) {
+        focusedDoor = anchor;
+        hallHandle?.setFocusedDoor(actId);
+        callbacks.onFocusedDoorChange?.(anchor.actId, anchor.titleUrdu);
+      }
+    }
+  }
+
+  function currentWalkStartState() {
+    return {
+      x: targetPosX,
+      groundY: targetGroundY,
+      z: targetPosZ,
+      yaw: smoothYaw,
+      pitch: smoothPitch,
+      insideMansion,
+      gateOpenedByTap,
+    };
+  }
+
+  function walkToWingDoor(actId: string): boolean {
+    if (!navigator) return false;
+    hasUserWalked = true;
+    walkVelocity = 0;
+    return navigator.startWalkToDoor(actId, currentWalkStartState());
+  }
+
+  function walkToWallTarget(targetId: string): boolean {
+    if (!navigator) return false;
+    hasUserWalked = true;
+    walkVelocity = 0;
+    const spec = navigator.startWalkToWallTarget(targetId, currentWalkStartState());
+    if (!spec) return false;
+    focusedDoor = null;
+    callbacks.onFocusedDoorChange?.(null, spec.titleUrdu);
+    return true;
+  }
+
+  function walkToExteriorGate(): boolean {
+    if (!navigator || insideMansion) return false;
+    hasUserWalked = true;
+    walkVelocity = 0;
+    return navigator.startWalkToExteriorGate(currentWalkStartState());
   }
 
   function applyScrollDelta(deltaNormalized: number): void {
     if (!Number.isFinite(deltaNormalized) || Math.abs(deltaNormalized) < 1e-5) {
       return;
     }
+    cancelAutoWalk();
     hasUserWalked = true;
     walkVelocity = clamp(
       walkVelocity + deltaNormalized * WALK_VELOCITY_GAIN,
@@ -223,21 +335,40 @@ export function createMansionTourCameraRig(
     if (!Number.isFinite(deltaNormalized) || Math.abs(deltaNormalized) < 1e-5) {
       return;
     }
+    cancelAutoWalk();
     targetYaw -= deltaNormalized * 1.25;
   }
 
   function applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void {
     if (!Number.isFinite(deltaYawRad) || !Number.isFinite(deltaPitchRad)) return;
+    if (Math.abs(deltaYawRad) > 0.014 || Math.abs(deltaPitchRad) > 0.014) {
+      cancelAutoWalk();
+    }
     targetYaw += deltaYawRad;
     targetPitch = clamp(targetPitch + deltaPitchRad, MIN_PITCH_RAD, MAX_PITCH_RAD);
   }
 
+  function startMainDoorTransition(open: boolean): void {
+    gateOpenedByTap = open;
+    gateDoorFromT = gateDoorLinearT;
+    gateDoorToT = open ? 1 : 0;
+    gateDoorStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    emitExteriorPhase();
+  }
+
   function tapExteriorGate(): boolean {
     if (insideMansion) return false;
+    cancelAutoWalk();
     if (!gateOpenedByTap) {
-      gateOpenedByTap = true;
-      emitExteriorPhase();
+      startMainDoorTransition(true);
     }
+    return true;
+  }
+
+  function toggleExteriorGate(): boolean {
+    if (insideMansion) return false;
+    cancelAutoWalk();
+    startMainDoorTransition(!gateOpenedByTap);
     return true;
   }
 
@@ -249,18 +380,28 @@ export function createMansionTourCameraRig(
       }
       return;
     }
-    const currentOpen = openDoorMap.get(anchor.actId) ?? 0;
-    const nextOpen = currentOpen > 0.5 ? 0 : 1;
-    openDoorMap.set(anchor.actId, nextOpen);
-    hallHandle?.setDoorOpenProgress(anchor.actId, nextOpen);
+    const currentTarget = doorTargetMap.get(anchor.actId) ?? 0;
+    const nextTarget = currentTarget > 0.5 ? 0 : 1;
+    const curT = doorAnimTMap.get(anchor.actId) ?? 0;
+    doorTargetMap.set(anchor.actId, nextTarget);
+    doorAnimStartMap.set(anchor.actId, {
+      fromT: curT,
+      toT: nextTarget,
+      startMs: typeof performance !== 'undefined' ? performance.now() : Date.now(),
+    });
     focusedDoor = anchor;
     callbacks.onFocusedDoorChange?.(anchor.actId, anchor.titleUrdu);
   }
 
   function forceInsideCourtyard(): void {
+    cancelAutoWalk();
     walkVelocity = 0;
     approachProgress = 1;
     gateOpenedByTap = true;
+    gateDoorLinearT = 1;
+    gateDoorFromT = 1;
+    gateDoorToT = 1;
+    gateDoorStartMs = null;
     gateDoorOpenProgress = 1;
     entryProgress = 1;
     insideMansion = true;
@@ -285,10 +426,15 @@ export function createMansionTourCameraRig(
   }
 
   function resetToExterior(): void {
+    cancelAutoWalk();
     walkVelocity = 0;
     hasUserWalked = false;
     approachProgress = 0;
     gateOpenedByTap = false;
+    gateDoorLinearT = 0;
+    gateDoorFromT = 0;
+    gateDoorToT = 0;
+    gateDoorStartMs = null;
     gateDoorOpenProgress = 0;
     entryProgress = 0;
     insideMansion = false;
@@ -297,6 +443,9 @@ export function createMansionTourCameraRig(
     stairProgress = 0;
     focusedDoor = null;
     for (const a of doorAnchors) {
+      doorTargetMap.set(a.actId, 0);
+      doorAnimTMap.set(a.actId, 0);
+      doorAnimStartMap.delete(a.actId);
       openDoorMap.set(a.actId, 0);
       hallHandle?.setDoorOpenProgress(a.actId, 0);
     }
@@ -335,6 +484,8 @@ export function createMansionTourCameraRig(
       cameraX: Number(smoothPosX.toFixed(3)),
       cameraY: Number(smoothPosY.toFixed(3)),
       cameraZ: Number(smoothPosZ.toFixed(3)),
+      autoWalking: navigator?.isActive() ?? false,
+      autoWalkTargetId: navigator?.getTargetId() ?? null,
     };
   }
 
@@ -345,7 +496,7 @@ export function createMansionTourCameraRig(
     const dt = clamp(input.dtSec, 0.001, 0.05);
 
     const nextResponsiveSpawnZ = computeResponsiveSpawnZ(input.baseFov, input.aspect);
-    if (!insideMansion && !hasUserWalked && Math.abs(targetPosX) < 0.25 && Math.abs(walkVelocity) < 0.05) {
+    if (!insideMansion && !hasUserWalked && !(navigator?.isActive()) && Math.abs(targetPosX) < 0.25 && Math.abs(walkVelocity) < 0.05) {
       spawnZ = nextResponsiveSpawnZ;
       targetPosZ = spawnZ;
       smoothPosZ = spawnZ;
@@ -353,58 +504,128 @@ export function createMansionTourCameraRig(
       spawnZ = nextResponsiveSpawnZ;
     }
 
-    // Smooth camera orientation BEFORE computing gaze walking vector so steering feels immediate
-    const rotLerp = input.reducedMotion ? 1 : 1 - Math.exp(-dt * 14.0);
-    smoothYaw += (targetYaw - smoothYaw) * rotLerp;
-    smoothPitch += (targetPitch - smoothPitch) * rotLerp;
+    const walkStep = navigator?.isActive()
+      ? navigator.step(dt, {
+          onRequireDoorOpen: (actId) => openDoorIfClosed(actId, false),
+          companionGuideSlot: hallHandle?.propAnchors.companionGuideSlot,
+        })
+      : null;
 
-    // Gaze-aligned free-roam movement along horizontal camera direction (-sin(yaw), 0, -cos(yaw))
-    if (Math.abs(walkVelocity) > 0.01) {
-      const stepDist = walkVelocity * dt;
-      const forwardX = -Math.sin(smoothYaw);
-      const forwardZ = -Math.cos(smoothYaw);
+    if (walkStep) {
+      walkVelocity = 0;
+      hasUserWalked = true;
+      targetPosX = walkStep.x;
+      targetGroundY = walkStep.groundY;
+      targetPosY = walkStep.eyeY;
+      targetPosZ = walkStep.z;
+      smoothPosX = walkStep.x;
+      smoothPosY = walkStep.eyeY;
+      smoothPosZ = walkStep.z;
+      targetYaw = walkStep.yaw;
+      smoothYaw = walkStep.yaw;
+      targetPitch = walkStep.pitch;
+      smoothPitch = walkStep.pitch;
+      insideMansion = walkStep.insideMansion;
 
-      const resolved = physics.resolveMove(
-        targetPosX,
-        targetGroundY,
-        targetPosZ,
-        forwardX * stepDist,
-        forwardZ * stepDist,
-        0.78,
-        1.4
-      );
-
-      // Keep outdoor explorer inside estate garden boundaries while preserving smooth freedom
-      const nextX = insideMansion ? resolved.x : clamp(resolved.x, -46.0, 46.0);
-      const nextZ = insideMansion ? resolved.z : clamp(resolved.z, -23.5, 74.0);
-      const stepMoved = Math.hypot(nextX - targetPosX, nextZ - targetPosZ);
-      if (stepMoved > 0.0005) {
-        cumulativeWalkDist += stepMoved;
-        gaitBobAmp = Math.min(1, gaitBobAmp + (stepMoved / dt) * 0.08);
-      }
-
-      targetPosX = nextX;
-      targetPosZ = nextZ;
-      targetGroundY = resolved.groundY;
-      targetPosY = targetGroundY + EYE_HEIGHT;
-
-      walkVelocity *= Math.exp(-dt * WALK_DAMPING_LAMBDA);
-      if (Math.abs(walkVelocity) < 0.02) {
-        walkVelocity = 0;
+      if (walkStep.arrived) {
+        if (walkStep.targetKind === 'door' && walkStep.targetActId) {
+          openDoorIfClosed(walkStep.targetActId, true);
+        } else {
+          focusedDoor = null;
+          hallHandle?.setFocusedDoor(null);
+          callbacks.onFocusedDoorChange?.(null, null);
+          if (walkStep.targetKind === 'gate') {
+            if (!insideMansion && !gateOpenedByTap) {
+              startMainDoorTransition(true);
+            } else if (insideMansion) {
+              targetYaw = Math.PI;
+              smoothYaw = Math.PI;
+            }
+          }
+        }
       }
     } else {
-      walkVelocity = 0;
+      // Smooth camera orientation BEFORE computing gaze walking vector so steering feels immediate
+      const rotLerp = input.reducedMotion ? 1 : 1 - Math.exp(-dt * 14.0);
+      smoothYaw += (targetYaw - smoothYaw) * rotLerp;
+      smoothPitch += (targetPitch - smoothPitch) * rotLerp;
+
+      // Gaze-aligned free-roam movement along horizontal camera direction (-sin(yaw), 0, -cos(yaw))
+      if (Math.abs(walkVelocity) > 0.01) {
+        const stepDist = walkVelocity * dt;
+        const forwardX = -Math.sin(smoothYaw);
+        const forwardZ = -Math.cos(smoothYaw);
+
+        const resolved = physics.resolveMove(
+          targetPosX,
+          targetGroundY,
+          targetPosZ,
+          forwardX * stepDist,
+          forwardZ * stepDist,
+          0.78,
+          1.4
+        );
+
+        // Keep outdoor explorer inside estate garden boundaries while preserving smooth freedom
+        const nextX = insideMansion ? resolved.x : clamp(resolved.x, -46.0, 46.0);
+        const nextZ = insideMansion ? resolved.z : clamp(resolved.z, -23.5, 74.0);
+        const stepMoved = Math.hypot(nextX - targetPosX, nextZ - targetPosZ);
+        if (stepMoved > 0.0005) {
+          cumulativeWalkDist += stepMoved;
+          gaitBobAmp = Math.min(1, gaitBobAmp + (stepMoved / dt) * 0.08);
+        }
+
+        targetPosX = nextX;
+        targetPosZ = nextZ;
+        targetGroundY = resolved.groundY;
+        targetPosY = targetGroundY + EYE_HEIGHT;
+
+        walkVelocity *= Math.exp(-dt * WALK_DAMPING_LAMBDA);
+        if (Math.abs(walkVelocity) < 0.02) {
+          walkVelocity = 0;
+        }
+      } else {
+        walkVelocity = 0;
+      }
+    }
+
+    // Weighted monumental main doors (1.75s open / 1.65s close; 0.65s gentle glide in reduced-motion)
+    const nowWallMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (gateDoorStartMs !== null) {
+      const span = Math.abs(gateDoorToT - gateDoorFromT);
+      const baseDurMs = (input.reducedMotion ? 650 : gateOpenedByTap ? MAIN_DOOR_OPEN_DURATION_SEC * 1000 : MAIN_DOOR_CLOSE_DURATION_SEC * 1000) * Math.max(0.05, span);
+      const frac = clamp01((nowWallMs - gateDoorStartMs) / baseDurMs);
+      gateDoorLinearT = gateDoorFromT + (gateDoorToT - gateDoorFromT) * frac;
+      if (frac >= 1) {
+        gateDoorLinearT = gateDoorToT;
+        gateDoorStartMs = null;
+      }
+    }
+    gateDoorOpenProgress = computeWeightedMainDoorCurve(gateDoorLinearT, gateOpenedByTap);
+
+    const interiorBaseDurMs = input.reducedMotion ? 500 : INTERIOR_DOOR_DURATION_SEC * 1000;
+    for (const anchor of doorAnchors) {
+      const anim = doorAnimStartMap.get(anchor.actId);
+      if (!anim) continue;
+      const span = Math.abs(anim.toT - anim.fromT);
+      const durMs = interiorBaseDurMs * Math.max(0.05, span);
+      const frac = clamp01((nowWallMs - anim.startMs) / durMs);
+      const nextT = anim.fromT + (anim.toT - anim.fromT) * frac;
+      doorAnimTMap.set(anchor.actId, nextT);
+      const eased = nextT * nextT * (3 - 2 * nextT);
+      openDoorMap.set(anchor.actId, eased);
+      hallHandle?.setDoorOpenProgress(anchor.actId, eased);
+      if (frac >= 1) {
+        doorAnimStartMap.delete(anchor.actId);
+      }
     }
 
     if (!insideMansion) {
-      const doorTarget = gateOpenedByTap ? 1 : 0;
-      const doorRate = input.reducedMotion ? 1 : 1 - Math.exp(-dt * 4.8);
-      gateDoorOpenProgress += (doorTarget - gateDoorOpenProgress) * doorRate;
-
       syncExteriorGateProximity();
+      // Enter enclosed vestibule seamlessly right inside threshold (camZ <= portalZ - 0.20m)
       if (
         gateOpenedByTap &&
-        targetPosZ <= portalZ - 1.35 &&
+        targetPosZ <= portalZ - 0.2 &&
         Math.abs(targetPosX) <= 2.35 &&
         targetGroundY >= -0.45
       ) {
@@ -418,7 +639,7 @@ export function createMansionTourCameraRig(
       onStaircase = targetGroundY > 0.14 && targetGroundY < BALCONY_DECK_Y - 0.18;
       floorLevel = targetGroundY >= BALCONY_THRESHOLD_Y ? 'balcony' : 'ground';
 
-      if (targetPosZ > portalZ + 0.85 && targetGroundY < 0.45) {
+      if (targetPosZ > portalZ + 0.35 && targetGroundY < 0.45) {
         insideMansion = false;
         floorLevel = 'exterior';
         syncExteriorGateProximity();
@@ -426,13 +647,13 @@ export function createMansionTourCameraRig(
       }
     }
 
-    const posLerp = input.reducedMotion ? 1 : 1 - Math.exp(-dt * 12.5);
+    const posLerp = walkStep || input.reducedMotion ? 1 : 1 - Math.exp(-dt * 12.5);
     smoothPosX += (targetPosX - smoothPosX) * posLerp;
     smoothPosY += (targetPosY - smoothPosY) * posLerp;
     smoothPosZ += (targetPosZ - smoothPosZ) * posLerp;
 
     gaitBobAmp *= Math.exp(-dt * 6.5);
-    const stepBobY = input.reducedMotion
+    const stepBobY = walkStep || input.reducedMotion
       ? 0
       : Math.sin(cumulativeWalkDist * 3.8) * 0.016 * gaitBobAmp;
 
@@ -465,11 +686,17 @@ export function createMansionTourCameraRig(
     setPortalZ,
     setDoorAnchors,
     setHallHandle,
+    setNavigator,
     setCallbacks,
     applyScrollDelta,
     applyHorizontalDelta,
     applyFppLookDelta,
     tapExteriorGate,
+    toggleExteriorGate,
+    walkToWingDoor,
+    walkToWallTarget,
+    walkToExteriorGate,
+    cancelAutoWalk,
     focusDoor,
     forceInsideCourtyard,
     resetToExterior,

@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { loadThreeLoaders, type ThreeNamespace } from '../loader';
 import type { MansionInteriorMaterialBundle } from '../materials/mansion-interior-materials';
+import { mergeStaticGeometries, type MergeGeometryPart } from '../utils/geometry-merge';
 
 export interface ExteriorPalaceHandle {
   readonly group: THREE.Group;
@@ -33,7 +34,8 @@ function makeProceduralTexture(
   repeatX: number,
   repeatY: number,
   srgb: boolean,
-  painter: (data: Uint8Array, s: number) => void
+  painter: (data: Uint8Array, s: number) => void,
+  anisotropy = 4
 ): THREE.DataTexture {
   const data = new Uint8Array(size * size * 4);
   painter(data, size);
@@ -44,6 +46,7 @@ function makeProceduralTexture(
   tex.colorSpace = srgb ? three.SRGBColorSpace : three.NoColorSpace;
   tex.magFilter = three.LinearFilter;
   tex.minFilter = three.LinearMipmapLinearFilter;
+  tex.anisotropy = Math.max(1, anisotropy);
   tex.generateMipmaps = true;
   tex.needsUpdate = true;
   return tex;
@@ -129,6 +132,7 @@ function carveExteriorMainArchway(
     if (index) {
       const src = index.array;
       const kept: number[] = [];
+      let localRemoved = 0;
       for (let i = 0; i < src.length; i += 3) {
         const i0 = src[i]!;
         const i1 = src[i + 1]!;
@@ -141,26 +145,49 @@ function carveExteriorMainArchway(
         const cy = (v0.y + v1.y + v2.y) / 3;
         const cz = (v0.z + v1.z + v2.z) / 3;
 
+        const springY = 4.55;
+        const apexY = 6.84;
+        const halfBaseW = 1.98;
         const archMaxHalfW =
-          cy <= 3.5
-            ? 1.84
-            : 1.84 * Math.sqrt(Math.max(0, 1 - Math.pow((cy - 3.5) / 1.85, 2))) + 0.08;
+          cy <= springY
+            ? halfBaseW
+            : halfBaseW *
+                Math.sqrt(Math.max(0, 1 - Math.pow((cy - springY) / (apexY - springY), 2))) +
+              0.08;
 
         const insideDoorCutout =
           cz >= 2.15 &&
-          cz <= 3.65 &&
-          cy >= 0.08 &&
-          cy <= 5.32 &&
-          Math.abs(cx) <= archMaxHalfW;
+          cy >= 0.06 &&
+          cy <= apexY &&
+          ((cz <= 3.26 && Math.abs(cx) <= halfBaseW + 0.14) ||
+            (cz <= 3.65 && Math.abs(cx) <= archMaxHalfW));
 
-        if (insideDoorCutout) {
+        // Also remove hollow interior-intruding GLB backfaces inside the enclosed hall footprint
+        // (completely invisible from exterior lawn, preventing backface bleed during stencil handoff).
+        const insideHallCavity =
+          cz >= -16.0 &&
+          cz <= 2.35 &&
+          cy >= -0.2 &&
+          cy <= 9.2 &&
+          Math.abs(cx) <= 11.4;
+
+        // Strip blurry AI-generated front entrance staircase inside exterior.glb so razor-sharp
+        // procedural limestone & Carrara marble stairs replace it flush against the portico terrace.
+        const insideFrontStairCutout =
+          cz >= 6.85 &&
+          cz <= 14.6 &&
+          Math.abs(cx) <= 4.35 &&
+          cy <= 1.28;
+
+        if (insideDoorCutout || insideHallCavity || insideFrontStairCutout) {
+          localRemoved += 1;
           removedTriangles += 1;
         } else {
           kept.push(i0, i1, i2);
         }
       }
 
-      if (removedTriangles > 0) {
+      if (localRemoved > 0) {
         geo.setIndex(kept);
         geo.computeBoundingSphere();
       }
@@ -231,7 +258,8 @@ export async function buildExteriorPalace(
 
   const carvedTriangleCount = carveExteriorMainArchway(three, gltfScene);
 
-  const maxAniso = Math.min(4, options?.maxAnisotropy ?? 2);
+  const maxAniso = Math.max(1, options?.maxAnisotropy ?? 4);
+  const tunedExteriorMats = new Set<THREE.Material>();
   gltfScene.traverse((obj) => {
     obj.renderOrder = 0;
     const mesh = obj as THREE.Mesh;
@@ -244,12 +272,40 @@ export async function buildExteriorPalace(
         const std = m as THREE.MeshStandardMaterial;
         if (std.map) {
           std.map.colorSpace = three.SRGBColorSpace;
+          std.map.minFilter = three.LinearMipmapLinearFilter;
+          std.map.magFilter = three.LinearFilter;
           std.map.anisotropy = maxAniso;
           std.map.needsUpdate = true;
         }
-        if ('envMapIntensity' in std) {
-          std.envMapIntensity = 0.72;
+        if (std.normalMap) {
+          std.normalMap.anisotropy = maxAniso;
+          std.normalMap.needsUpdate = true;
         }
+        if (std.color) {
+          std.color.setHex(0xfff7ea);
+        }
+        std.bumpMap = materials.limestoneBumpTex;
+        std.bumpScale = 0.018;
+        std.roughnessMap = materials.limestoneRoughnessTex;
+        std.roughness = 0.58;
+        std.metalness = 0.04;
+        if ('envMapIntensity' in std) {
+          std.envMapIntensity = 0.45;
+        }
+        if (!tunedExteriorMats.has(std)) {
+          tunedExteriorMats.add(std);
+          std.customProgramCacheKey = () => 'qasr-exterior-royal-cream-v1';
+          std.onBeforeCompile = (shader) => {
+            shader.fragmentShader = shader.fragmentShader.replace(
+              '#include <map_fragment>',
+              `#include <map_fragment>
+              float extLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+              vec3 extCream = mix(vec3(0.68, 0.61, 0.50), vec3(0.97, 0.93, 0.85), smoothstep(0.06, 0.52, extLum));
+              diffuseColor.rgb = mix(diffuseColor.rgb, extCream, 0.78);`
+            );
+          };
+        }
+        std.needsUpdate = true;
       }
     }
   });
@@ -308,7 +364,7 @@ export async function buildExteriorPalace(
         data[idx + 3] = 255;
       }
     }
-  });
+  }, maxAniso);
   const grassBumpTex = makeProceduralTexture(three, 128, 26, 26, false, (data, s) => {
     for (let y = 0; y < s; y += 1) {
       for (let x = 0; x < s; x += 1) {
@@ -320,7 +376,7 @@ export async function buildExteriorPalace(
         data[idx + 3] = 255;
       }
     }
-  });
+  }, maxAniso);
 
   const cobbleAlbedoTex = makeProceduralTexture(three, 256, 3, 22, true, (data, s) => {
     const inv = 1 / s;
@@ -346,7 +402,7 @@ export async function buildExteriorPalace(
         data[idx + 3] = 255;
       }
     }
-  });
+  }, maxAniso);
   const cobbleBumpTex = makeProceduralTexture(three, 256, 3, 22, false, (data, s) => {
     const inv = 1 / s;
     for (let y = 0; y < s; y += 1) {
@@ -366,7 +422,7 @@ export async function buildExteriorPalace(
         data[idx + 3] = 255;
       }
     }
-  });
+  }, maxAniso);
 
   const lawnMat = new three.MeshStandardMaterial({
     color: 0xffffff,
@@ -549,21 +605,160 @@ export async function buildExteriorPalace(
   treeCrowns.instanceMatrix.needsUpdate = true;
   group.add(treeTrunks, treeCrowns);
 
-  // Exterior Golden-Hour Sun & Sky-to-Grass Hemisphere Fill
-  const extSun = new three.DirectionalLight(0xfff1d6, 1.25);
+  // Exterior Sunlit Golden Daylight + Crisp 2048x2048 PCFSoftShadowMap & Clear Sky Hemisphere Fill
+  const extSun = new three.DirectionalLight(0xfff4de, 2.7);
   extSun.position.set(22, 34, 40);
   extSun.castShadow = true;
-  extSun.shadow.mapSize.set(1024, 1024);
+  extSun.shadow.mapSize.set(2048, 2048);
   extSun.shadow.camera.near = 10;
-  extSun.shadow.camera.far = 95;
-  extSun.shadow.camera.left = -30;
-  extSun.shadow.camera.right = 30;
-  extSun.shadow.camera.top = 24;
-  extSun.shadow.camera.bottom = -14;
-  extSun.shadow.bias = -0.0008;
+  extSun.shadow.camera.far = 98;
+  extSun.shadow.camera.left = -32;
+  extSun.shadow.camera.right = 32;
+  extSun.shadow.camera.top = 26;
+  extSun.shadow.camera.bottom = -16;
+  extSun.shadow.bias = -0.0005;
+  extSun.shadow.normalBias = 0.028;
 
-  const extHemi = new three.HemisphereLight(0xdceeff, 0x3b582c, 0.78);
-  group.add(extSun, extHemi);
+  const extHemi = new three.HemisphereLight(0xdceeff, 0x4a6b3c, 1.15);
+  const extFill = new three.DirectionalLight(0xfff6e8, 0.9);
+  extFill.position.set(-18, 16, 44);
+  group.add(extSun, extFill, extHemi);
+
+  // 1B. REBUILT RAZOR-SHARP ARCHITECTURAL EXTERIOR GRAND STAIRCASE (ExteriorGrandStaircase)
+  // Replaces blurry AI-melted front steps (z = 13.02m -> 6.90m, y = -2.84m -> 0.00m) + crisp portico terrace
+  const extStairGroup = new three.Group();
+  extStairGroup.name = 'exterior-grand-staircase';
+  const stLimestoneParts: MergeGeometryPart[] = [];
+  const stMarbleParts: MergeGeometryPart[] = [];
+  const stBrassParts: MergeGeometryPart[] = [];
+  const stWalkableParts: MergeGeometryPart[] = [];
+  const stMatTmp = new three.Matrix4();
+  const stQuatTmp = new three.Quaternion();
+  const stEulerTmp = new three.Euler();
+  const stPosTmp = new three.Vector3();
+  const stScaleTmp = new three.Vector3();
+  const makeStairMat = (
+    x: number,
+    y: number,
+    z: number,
+    rx = 0,
+    ry = 0,
+    rz = 0
+  ): THREE.Matrix4 => {
+    stEulerTmp.set(rx, ry, rz, 'YXZ');
+    stQuatTmp.setFromEuler(stEulerTmp);
+    stPosTmp.set(x, y, z);
+    stScaleTmp.set(1, 1, 1);
+    return stMatTmp.compose(stPosTmp, stQuatTmp, stScaleTmp).clone();
+  };
+
+  const extStepCount = 18;
+  const extStepDepth = 0.34;
+  const extStepRise = Math.abs(groundForecourtY) / extStepCount;
+  const extStartZ = 13.02;
+  const extStairWidth = 7.4;
+  const balusterSideMatrices: THREE.Matrix4[] = [];
+
+  for (let sIdx = 0; sIdx < extStepCount; sIdx += 1) {
+    const stepTopY = groundForecourtY + (sIdx + 1) * extStepRise;
+    const stepZ = extStartZ - sIdx * extStepDepth - extStepDepth * 0.5;
+    const riserH = (sIdx + 1) * extStepRise;
+
+    // Solid chiseled limestone carriage/riser under every step
+    stLimestoneParts.push({
+      geometry: new three.BoxGeometry(extStairWidth, riserH - 0.03, extStepDepth + 0.04),
+      matrix: makeStairMat(0, groundForecourtY + (riserH - 0.03) * 0.5, stepZ),
+    });
+    // Crisp honed cream-marble bullnose tread slab
+    stMarbleParts.push({
+      geometry: new three.BoxGeometry(extStairWidth + 0.06, 0.048, extStepDepth + 0.045),
+      matrix: makeStairMat(0, stepTopY - 0.024, stepZ + 0.012),
+    });
+    // Brushed gold-brass stair nosing strip along front lip
+    stBrassParts.push({
+      geometry: new three.BoxGeometry(extStairWidth + 0.07, 0.022, 0.036),
+      matrix: makeStairMat(0, stepTopY - 0.008, stepZ + extStepDepth * 0.5 + 0.02),
+    });
+    // Overlapping flat walkable raycast collider box per step
+    stWalkableParts.push({
+      geometry: new three.BoxGeometry(extStairWidth + 0.1, 0.08, extStepDepth + 0.22),
+      matrix: makeStairMat(0, stepTopY - 0.04, stepZ),
+    });
+
+    // Flanking turned classical balustrade posts along left & right stringers
+    for (const side of [-1, 1] as const) {
+      balusterSideMatrices.push(makeStairMat(side * 3.88, stepTopY + 0.44, stepZ));
+    }
+  }
+
+  // Flanking Sloped Limestone Stringer Walls, Sloped Handrails, Newel Pedestals & Brass Lanterns
+  const slopeAngle = Math.atan2(Math.abs(groundForecourtY), extStepCount * extStepDepth);
+  const runLen = extStepCount * extStepDepth;
+  const slopeLen = Math.hypot(runLen, Math.abs(groundForecourtY));
+  const midSlopeY = groundForecourtY * 0.5;
+  const midSlopeZ = extStartZ - runLen * 0.5;
+
+  for (const side of [-1, 1] as const) {
+    const sx = side * 3.88;
+    // Solid chiseled limestone sloped carriage cheek wall supporting balusters
+    stLimestoneParts.push({
+      geometry: new three.BoxGeometry(0.46, 3.0, runLen + 0.4),
+      matrix: makeStairMat(sx, groundForecourtY + 1.5, midSlopeZ),
+    });
+    // Sloped limestone top handrail beam matching exact stair inclination
+    stLimestoneParts.push({
+      geometry: new three.BoxGeometry(0.36, 0.14, slopeLen + 0.35),
+      matrix: makeStairMat(sx, midSlopeY + 0.92, midSlopeZ, slopeAngle),
+    });
+    // Bottom & top carved newel pedestals at foot & landing
+    stLimestoneParts.push(
+      { geometry: new three.BoxGeometry(0.68, 1.32, 0.68), matrix: makeStairMat(sx, groundForecourtY + 0.66, extStartZ + 0.22) },
+      { geometry: new three.BoxGeometry(0.76, 0.14, 0.76), matrix: makeStairMat(sx, groundForecourtY + 1.36, extStartZ + 0.22) },
+      { geometry: new three.BoxGeometry(0.68, 1.32, 0.68), matrix: makeStairMat(sx, 0.66, 6.75) },
+      { geometry: new three.BoxGeometry(0.76, 0.14, 0.76), matrix: makeStairMat(sx, 1.36, 6.75) }
+    );
+    // Brass finial orbs crowning stair foot pedestals
+    stBrassParts.push(
+      { geometry: new three.SphereGeometry(0.16, 12, 10), matrix: makeStairMat(sx, groundForecourtY + 1.54, extStartZ + 0.22) },
+      { geometry: new three.SphereGeometry(0.16, 12, 10), matrix: makeStairMat(sx, 1.54, 6.75) }
+    );
+  }
+
+  // Crisp Honed Marble & Limestone Portico Landing Terrace (z = 6.90 -> 2.88m, y = 0.004m)
+  stMarbleParts.push({
+    geometry: new three.BoxGeometry(8.2, 0.16, 4.18),
+    matrix: makeStairMat(0, -0.072, 4.86),
+  });
+  stWalkableParts.push({
+    geometry: new three.BoxGeometry(8.2, 0.14, 4.4),
+    matrix: makeStairMat(0, -0.066, 4.86),
+  });
+
+  // Instanced classical turned balusters (1 draw call for all 36 balusters!)
+  const balGeo = new three.CylinderGeometry(0.055, 0.078, 0.78, 10, 1);
+  const extBalInstanced = new three.InstancedMesh(balGeo, materials.exteriorSandstone, balusterSideMatrices.length);
+  balusterSideMatrices.forEach((m, idx) => extBalInstanced.setMatrixAt(idx, m));
+  extBalInstanced.instanceMatrix.needsUpdate = true;
+  extBalInstanced.castShadow = true;
+  extBalInstanced.receiveShadow = true;
+
+  const stLimestoneMesh = new three.Mesh(mergeStaticGeometries(three, stLimestoneParts), materials.exteriorSandstone);
+  stLimestoneMesh.castShadow = true;
+  stLimestoneMesh.receiveShadow = true;
+  const stMarbleMesh = new three.Mesh(mergeStaticGeometries(three, stMarbleParts), materials.carraraMarble);
+  stMarbleMesh.castShadow = true;
+  stMarbleMesh.receiveShadow = true;
+  const stBrassMesh = new three.Mesh(mergeStaticGeometries(three, stBrassParts), mainDoorBrassMat);
+  stBrassMesh.castShadow = true;
+  const exteriorStairsWalkableMesh = new three.Mesh(
+    mergeStaticGeometries(three, stWalkableParts),
+    lawnMat
+  );
+  exteriorStairsWalkableMesh.visible = false;
+  exteriorStairsWalkableMesh.updateMatrixWorld(true);
+
+  extStairGroup.add(stLimestoneMesh, stMarbleMesh, stBrassMesh, extBalInstanced);
+  group.add(extStairGroup);
 
   // Invisible walkable threshold slab connecting top GLB step sill to interior floor (Y = 0.0m)
   const thresholdBridgeMat = new three.MeshBasicMaterial();
@@ -581,12 +776,19 @@ export async function buildExteriorPalace(
   closedDoorBlockerMesh.visible = false;
   closedDoorBlockerMesh.updateMatrixWorld(true);
 
-  // 2. WebGL Stencil Portal Aperture seated cleanly inside the rectangular clear opening below transom (0..3.52m)
+  // 2. WebGL Stencil Portal Aperture spanning 100% of the full-height arched opening (0..6.76m)
   const portalDoorShape = new three.Shape();
-  portalDoorShape.moveTo(-1.84, 0);
-  portalDoorShape.lineTo(1.84, 0);
-  portalDoorShape.lineTo(1.84, 3.52);
-  portalDoorShape.lineTo(-1.84, 3.52);
+  portalDoorShape.moveTo(-1.94, 0);
+  portalDoorShape.lineTo(1.94, 0);
+  portalDoorShape.lineTo(1.94, 4.60);
+  for (let i = 1; i <= 16; i += 1) {
+    const theta = (i / 16) * Math.PI;
+    portalDoorShape.lineTo(
+      Math.cos(theta) * 1.94,
+      4.60 + Math.sin(theta) * 2.16
+    );
+  }
+  portalDoorShape.lineTo(-1.94, 0);
   portalDoorShape.closePath();
   const stencilPortalGeo = new three.ShapeGeometry(portalDoorShape, 4);
 
@@ -636,92 +838,146 @@ export async function buildExteriorPalace(
 
   group.add(stencilMaskMesh, stencilDepthClearMesh);
 
-  // 3. Full-Scale Carved Mahogany & Brass Double Doors seated directly inside exterior.glb's archway
-  // Upper arched dark mahogany transom seated flush at door plane (portalZ + 0.04) covering entire crown
-  const lunetteShape = new three.Shape();
-  lunetteShape.moveTo(-2.14, 3.46);
-  lunetteShape.quadraticCurveTo(-2.14, 5.48, 0, 5.6);
-  lunetteShape.quadraticCurveTo(2.14, 5.48, 2.14, 3.46);
-  lunetteShape.closePath();
-  const transomGeo = new three.ExtrudeGeometry(lunetteShape, {
-    depth: 0.24,
-    bevelEnabled: false,
-    curveSegments: 18,
-  });
-  const transomMesh = new three.Mesh(transomGeo, mainDoorWoodMat);
-  transomMesh.position.set(0, 0, portalZ - 0.02);
-  transomMesh.castShadow = true;
-  transomMesh.receiveShadow = true;
+  // 3. Monumental Full-Height Arched Mahogany & Gilded-Iron Double Doors (0..6.76m, zero arch gap!)
+  const archDoorHalfW = 1.96;
+  const archSpringY = 4.60;
+  const archRiseY = 2.16;
 
-  const doorLeafGeo = new three.BoxGeometry(1.88, 3.56, 0.16);
-  const verticalStileGeo = new three.BoxGeometry(0.09, 3.16, 0.185);
-  const horizontalRailGeo = new three.BoxGeometry(1.48, 0.09, 0.185);
-  const doorHandleGeo = new three.OctahedronGeometry(0.12, 0);
+  // Seamless sandstone outer portal casing sealing exterior.glb masonry to the 1.94m arched door jambs (zero sky slivers!)
+  const archCasingShape = new three.Shape();
+  archCasingShape.moveTo(-2.55, 0);
+  archCasingShape.lineTo(2.55, 0);
+  archCasingShape.lineTo(2.55, 7.25);
+  archCasingShape.lineTo(-2.55, 7.25);
+  archCasingShape.closePath();
+  const casingHole = new three.Path();
+  casingHole.moveTo(-1.94, 0);
+  casingHole.lineTo(1.94, 0);
+  casingHole.lineTo(1.94, 4.60);
+  for (let i = 1; i < 16; i += 1) {
+    const theta = (i / 16) * Math.PI;
+    casingHole.lineTo(Math.cos(theta) * 1.94, 4.60 + Math.sin(theta) * 2.16);
+  }
+  casingHole.lineTo(-1.94, 4.60);
+  casingHole.closePath();
+  archCasingShape.holes.push(casingHole);
+  const archCasingGeo = new three.ExtrudeGeometry(archCasingShape, {
+    depth: 0.44,
+    bevelEnabled: false,
+    curveSegments: 14,
+  });
+  const archCasingMesh = new three.Mesh(archCasingGeo, materials.exteriorSandstone);
+  archCasingMesh.position.set(0, 0, portalZ - 0.16);
+  group.add(archCasingMesh);
+
+  function buildArchedDoorLeafGeo(isLeft: boolean): THREE.BufferGeometry {
+    const s = new three.Shape();
+    const dir = isLeft ? 1 : -1;
+    s.moveTo(0, 0);
+    s.lineTo(dir * archDoorHalfW, 0);
+    s.lineTo(dir * archDoorHalfW, archSpringY + archRiseY);
+    const segs = 14;
+    for (let i = segs - 1; i >= 0; i -= 1) {
+      const theta = (i / segs) * (Math.PI * 0.5);
+      const px = dir * archDoorHalfW * (1 - Math.cos(theta));
+      const py = archSpringY + archRiseY * Math.sin(theta);
+      s.lineTo(px, py);
+    }
+    s.lineTo(0, 0);
+    s.closePath();
+    return new three.ExtrudeGeometry(s, {
+      depth: 0.16,
+      bevelEnabled: true,
+      bevelThickness: 0.018,
+      bevelSize: 0.018,
+      bevelSegments: 1,
+      curveSegments: 14,
+    });
+  }
+
+  const leftLeafGeo = buildArchedDoorLeafGeo(true);
+  const rightLeafGeo = buildArchedDoorLeafGeo(false);
+  const verticalStileGeo = new three.BoxGeometry(0.11, 4.26, 0.21);
+  const horizontalRailGeo = new three.BoxGeometry(1.74, 0.11, 0.21);
+  const transomBarGeo = new three.BoxGeometry(1.94, 0.14, 0.22);
+  const archRibSegGeo = new three.BoxGeometry(0.32, 0.09, 0.22);
+  const fanlightSpokeGeo = new three.BoxGeometry(0.065, 1.98, 0.205);
+  const doorHandleGeo = new three.TorusGeometry(0.13, 0.028, 8, 16);
+
+  function populateDoorLeafTrim(
+    doorGroup: THREE.Group,
+    isLeft: boolean
+  ): void {
+    const dir = isLeft ? 1 : -1;
+    const midX = dir * (archDoorHalfW * 0.5);
+
+    // Horizontal brass transom & panel rails
+    for (const ry of [0.24, 2.25, 4.56]) {
+      const rail = new three.Mesh(ry > 4.4 ? transomBarGeo : horizontalRailGeo, mainDoorBrassMat);
+      rail.position.set(midX, ry, 0.08);
+      doorGroup.add(rail);
+    }
+    // Vertical gilded stiles
+    for (const sx of [dir * 0.16, dir * (archDoorHalfW - 0.14)]) {
+      const stile = new three.Mesh(verticalStileGeo, mainDoorBrassMat);
+      stile.position.set(sx, 2.38, 0.08);
+      doorGroup.add(stile);
+    }
+    // Curved gilded perimeter segments tracing 100% of the top arch curve
+    const archSegs = 10;
+    for (let i = 0; i < archSegs; i += 1) {
+      const t0 = (i / archSegs) * (Math.PI * 0.5);
+      const t1 = ((i + 1) / archSegs) * (Math.PI * 0.5);
+      const tm = (t0 + t1) * 0.5;
+      const x0 = dir * archDoorHalfW * (1 - Math.cos(t0));
+      const y0 = archSpringY + archRiseY * Math.sin(t0);
+      const x1 = dir * archDoorHalfW * (1 - Math.cos(t1));
+      const y1 = archSpringY + archRiseY * Math.sin(t1);
+      const seg = new three.Mesh(archRibSegGeo, mainDoorBrassMat);
+      seg.position.set(
+        dir * archDoorHalfW * (1 - Math.cos(tm)) - dir * 0.05,
+        archSpringY + archRiseY * Math.sin(tm) - 0.05,
+        0.08
+      );
+      seg.rotation.z = Math.atan2(y1 - y0, x1 - x0);
+      doorGroup.add(seg);
+    }
+    // Radial fanlight gilded-iron spokes inside the curved top crown
+    for (const angDeg of [20, 44, 68]) {
+      const rad = (angDeg * Math.PI) / 180;
+      const spoke = new three.Mesh(fanlightSpokeGeo, mainDoorBrassMat);
+      const spokeCenterX = dir * archDoorHalfW - dir * Math.cos(rad) * 0.96;
+      const spokeCenterY = archSpringY + Math.sin(rad) * 0.96;
+      spoke.position.set(spokeCenterX, spokeCenterY, 0.08);
+      spoke.rotation.z = dir * (Math.PI * 0.5 - rad);
+      doorGroup.add(spoke);
+    }
+    // Ring handle near center meeting stile
+    const handle = new three.Mesh(doorHandleGeo, mainDoorBrassMat);
+    handle.position.set(dir * (archDoorHalfW - 0.26), 1.55, 0.19);
+    doorGroup.add(handle);
+  }
 
   const leftMainDoor = new three.Group();
   leftMainDoor.name = 'leftMainDoor';
-  leftMainDoor.position.set(-1.88, 0, portalZ + 0.05);
-  const leftLeaf = new three.Mesh(doorLeafGeo, mainDoorWoodMat);
-  leftLeaf.position.set(0.94, 1.78, 0);
-  leftLeaf.castShadow = true;
-  leftLeaf.receiveShadow = true;
-  const leftRailTop = new three.Mesh(horizontalRailGeo, mainDoorBrassMat);
-  leftRailTop.position.set(0.94, 3.34, 0);
-  const leftRailMid = new three.Mesh(horizontalRailGeo, mainDoorBrassMat);
-  leftRailMid.position.set(0.94, 1.78, 0);
-  const leftRailBot = new three.Mesh(horizontalRailGeo, mainDoorBrassMat);
-  leftRailBot.position.set(0.94, 0.22, 0);
-  const leftStileOuter = new three.Mesh(verticalStileGeo, mainDoorBrassMat);
-  leftStileOuter.position.set(0.18, 1.78, 0);
-  const leftStileInner = new three.Mesh(verticalStileGeo, mainDoorBrassMat);
-  leftStileInner.position.set(1.70, 1.78, 0);
-  const leftHandle = new three.Mesh(doorHandleGeo, mainDoorBrassMat);
-  leftHandle.position.set(1.58, 1.50, 0.13);
-  leftMainDoor.add(
-    leftLeaf,
-    leftRailTop,
-    leftRailMid,
-    leftRailBot,
-    leftStileOuter,
-    leftStileInner,
-    leftHandle
-  );
+  leftMainDoor.position.set(-archDoorHalfW, 0, portalZ - 0.02);
+  const leftLeaf = new three.Mesh(leftLeafGeo, mainDoorWoodMat);
+  leftMainDoor.add(leftLeaf);
+  populateDoorLeafTrim(leftMainDoor, true);
 
   const rightMainDoor = new three.Group();
   rightMainDoor.name = 'rightMainDoor';
-  rightMainDoor.position.set(1.88, 0, portalZ + 0.05);
-  const rightLeaf = new three.Mesh(doorLeafGeo, mainDoorWoodMat);
-  rightLeaf.position.set(-0.94, 1.78, 0);
-  rightLeaf.castShadow = true;
-  rightLeaf.receiveShadow = true;
-  const rightRailTop = new three.Mesh(horizontalRailGeo, mainDoorBrassMat);
-  rightRailTop.position.set(-0.94, 3.34, 0);
-  const rightRailMid = new three.Mesh(horizontalRailGeo, mainDoorBrassMat);
-  rightRailMid.position.set(-0.94, 1.78, 0);
-  const rightRailBot = new three.Mesh(horizontalRailGeo, mainDoorBrassMat);
-  rightRailBot.position.set(-0.94, 0.22, 0);
-  const rightStileOuter = new three.Mesh(verticalStileGeo, mainDoorBrassMat);
-  rightStileOuter.position.set(-0.18, 1.78, 0);
-  const rightStileInner = new three.Mesh(verticalStileGeo, mainDoorBrassMat);
-  rightStileInner.position.set(-1.70, 1.78, 0);
-  const rightHandle = new three.Mesh(doorHandleGeo, mainDoorBrassMat);
-  rightHandle.position.set(-1.58, 1.50, 0.13);
-  rightMainDoor.add(
-    rightLeaf,
-    rightRailTop,
-    rightRailMid,
-    rightRailBot,
-    rightStileOuter,
-    rightStileInner,
-    rightHandle
-  );
+  rightMainDoor.position.set(archDoorHalfW, 0, portalZ - 0.02);
+  const rightLeaf = new three.Mesh(rightLeafGeo, mainDoorWoodMat);
+  rightMainDoor.add(rightLeaf);
+  populateDoorLeafTrim(rightMainDoor, false);
 
-  group.add(transomMesh, leftMainDoor, rightMainDoor);
+  group.add(leftMainDoor, rightMainDoor);
 
-  // Off-graph raycast hit volume across main doorway
-  const gateHitGeo = new three.BoxGeometry(4.2, 5.1, 1.4);
+  // Off-graph raycast hit volume across full-height arched main doorway
+  const gateHitGeo = new three.BoxGeometry(4.4, 6.8, 1.4);
   const gateHitMesh = new three.Mesh(gateHitGeo, thresholdBridgeMat);
-  gateHitMesh.position.set(0, 2.4, portalZ + 0.2);
+  gateHitMesh.position.set(0, 3.4, portalZ + 0.2);
   gateHitMesh.userData.gateTrigger = true;
   gateHitMesh.updateMatrixWorld(true);
 
@@ -729,7 +985,7 @@ export async function buildExteriorPalace(
 
   function setDoorOpenProgress(progress: number): void {
     currentDoorOpen = Math.max(0, Math.min(1, progress));
-    const swingAngle = currentDoorOpen * 1.48;
+    const swingAngle = currentDoorOpen * 1.46;
     leftMainDoor.rotation.y = swingAngle;
     rightMainDoor.rotation.y = -swingAngle;
     const doorOrder = currentDoorOpen > 0.01 ? 4 : 0;
@@ -783,12 +1039,21 @@ export async function buildExteriorPalace(
     stencilPortalGeo.dispose();
     stencilMaskMat.dispose();
     stencilDepthClearMat.dispose();
-    transomGeo.dispose();
-    doorLeafGeo.dispose();
+    archCasingGeo.dispose();
+    leftLeafGeo.dispose();
+    rightLeafGeo.dispose();
     verticalStileGeo.dispose();
     horizontalRailGeo.dispose();
+    transomBarGeo.dispose();
+    archRibSegGeo.dispose();
+    fanlightSpokeGeo.dispose();
     doorHandleGeo.dispose();
     gateHitGeo.dispose();
+    balGeo.dispose();
+    stLimestoneMesh.geometry.dispose();
+    stMarbleMesh.geometry.dispose();
+    stBrassMesh.geometry.dispose();
+    exteriorStairsWalkableMesh.geometry.dispose();
   }
 
   const finalSize: readonly [number, number, number] = [
@@ -805,7 +1070,7 @@ export async function buildExteriorPalace(
     portalZ,
     groundForecourtY,
     carvedTriangleCount,
-    getWalkableObjects: () => [groundMesh, gltfScene, porchBridgeMesh],
+    getWalkableObjects: () => [groundMesh, exteriorStairsWalkableMesh, gltfScene, porchBridgeMesh],
     getClosedDoorBlocker: () => closedDoorBlockerMesh,
     getGateHitMeshes: () => [gateHitMesh],
     setDoorOpenProgress,

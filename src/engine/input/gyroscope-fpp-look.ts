@@ -113,8 +113,16 @@ function detectInitialPermission(): SensorPermissionState {
   if (typeof window === 'undefined' || typeof DeviceOrientationEvent === 'undefined') {
     return 'unsupported';
   }
-  const ctor = DeviceOrientationEvent as unknown as DeviceOrientationWithPermission;
-  return typeof ctor.requestPermission === 'function' ? 'prompt' : 'granted';
+  try {
+    const ctor = DeviceOrientationEvent as unknown as DeviceOrientationWithPermission;
+    if (typeof ctor.requestPermission === 'function') {
+      // On non-HTTPS LAN origins iOS blocks requestPermission cleanly; allow passive touch-drag without errors.
+      return window.isSecureContext === false ? 'prompt' : 'prompt';
+    }
+    return 'granted';
+  } catch {
+    return 'unsupported';
+  }
 }
 
 /**
@@ -207,16 +215,17 @@ export function createGyroscopeFppLook(): GyroscopeFppLook {
       enabled = false;
       return permissionState;
     }
-    const ctor = DeviceOrientationEvent as unknown as DeviceOrientationWithPermission;
-    if (typeof ctor.requestPermission === 'function') {
-      try {
+    try {
+      const ctor = DeviceOrientationEvent as unknown as DeviceOrientationWithPermission;
+      if (typeof ctor.requestPermission === 'function') {
         const res = await ctor.requestPermission();
         permissionState = res === 'granted' ? 'granted' : 'denied';
-      } catch {
-        permissionState = 'denied';
+      } else {
+        permissionState = 'granted';
       }
-    } else {
-      permissionState = 'granted';
+    } catch {
+      // Non-HTTPS LAN origin (http://<lan-ip>:3000) may deny iOS requestPermission; never fail or crash rendering.
+      permissionState = 'denied';
     }
 
     if (permissionState === 'granted') {

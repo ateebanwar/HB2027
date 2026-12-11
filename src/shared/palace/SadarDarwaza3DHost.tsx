@@ -30,6 +30,7 @@ export interface SealChargeBridge {
   applyDroneHorizontalDelta(deltaNormalized: number): void;
   applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void;
   tapExteriorGate(): boolean;
+  toggleExteriorGate(): boolean;
   handleCanvasTap(normalizedX: number, normalizedY: number): string | null;
   focusWingDoor(actId: string | null): void;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;
@@ -291,6 +292,9 @@ export function SadarDarwaza3DHost({
             },
             tapExteriorGate() {
               return stageHandle.tapExteriorGate();
+            },
+            toggleExteriorGate() {
+              return stageHandle.toggleExteriorGate();
             },
             handleCanvasTap(normalizedX: number, normalizedY: number) {
               return stageHandle.handleCanvasTap(normalizedX, normalizedY);

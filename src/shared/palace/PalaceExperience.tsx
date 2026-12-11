@@ -111,6 +111,18 @@ function PalaceStageContent() {
   const prevLevelRef = useRef(state.location.level);
 
   useEffect(() => {
+    // Purge any stale service workers so LAN mobile browsers never serve cached legacy builds.
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => {
+          for (const reg of regs) {
+            void reg.unregister();
+          }
+        })
+        .catch(() => {});
+    }
+
     const monitor = createFrameMonitor({
       initialPerformanceTier: capabilities.isServer ? 'balanced' : capabilities.performanceTier,
       emitBusEvents: false,
