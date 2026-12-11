@@ -1,10 +1,12 @@
 import type * as THREE from 'three';
 import { loadThreeLoaders, type ThreeNamespace } from '../loader';
+import type { ExteriorMaterialSubset } from '../materials/PbrMaterialLibrary';
 import type { MansionInteriorMaterialBundle } from '../materials/mansion-interior-materials';
 import { mergeStaticGeometries, type MergeGeometryPart } from '../utils/geometry-merge';
 
 export interface ExteriorPalaceHandle {
   readonly group: THREE.Group;
+  readonly sunLight: THREE.DirectionalLight;
   readonly glbSizeMeters: readonly [number, number, number];
   readonly glbBoundingRadius: number;
   readonly portalZ: number;
@@ -252,7 +254,7 @@ function carveExteriorMainArchway(
  */
 export async function buildExteriorPalace(
   three: ThreeNamespace,
-  materials: MansionInteriorMaterialBundle,
+  materials: ExteriorMaterialSubset | MansionInteriorMaterialBundle,
   options?: { readonly signal?: AbortSignal; readonly maxAnisotropy?: number }
 ): Promise<ExteriorPalaceHandle> {
   const group = new three.Group();
@@ -604,9 +606,13 @@ export async function buildExteriorPalace(
   groundMesh.receiveShadow = true;
   group.add(groundMesh);
 
+  const doorWoodMap =
+    'doorWoodMap' in materials
+      ? materials.doorWoodMap
+      : (materials.carvedWalnut as THREE.MeshStandardMaterial).map ?? null;
   const mainDoorWoodMat = new three.MeshStandardMaterial({
     color: 0x3b1f10,
-    map: (materials.carvedWalnut as THREE.MeshStandardMaterial).map ?? null,
+    map: doorWoodMap,
     roughness: 0.64,
     metalness: 0.02,
     envMapIntensity: 0.06,
@@ -1200,6 +1206,7 @@ export async function buildExteriorPalace(
 
   return {
     group,
+    sunLight: extSun,
     glbSizeMeters: finalSize,
     glbBoundingRadius: Number(boundingRadius.toFixed(2)),
     portalZ,

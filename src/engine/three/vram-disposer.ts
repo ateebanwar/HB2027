@@ -56,9 +56,7 @@ function disposeOnce(resource: unknown, seen: Set<unknown>): number {
 
 interface RendererWithProperties {
   readonly properties?: {
-    get?(object: unknown): {
-      readonly uniforms?: Record<string, UniformValueLike>;
-    };
+    get?(object: unknown): unknown;
   };
 }
 
@@ -85,7 +83,9 @@ function disposeMaterial(
   }
 
   // Release renderer-allocated PBR LUT textures (e.g. Three r187 DFG_LUT) tracked per material.
-  const rendererMaterialProps = renderer?.properties?.get?.(material);
+  const rendererMaterialProps = renderer?.properties?.get?.(material) as
+    | { readonly uniforms?: Record<string, UniformValueLike> }
+    | undefined;
   const internalUniforms = rendererMaterialProps?.uniforms;
   if (typeof internalUniforms === 'object' && internalUniforms !== null) {
     for (const uniform of Object.values(internalUniforms)) {

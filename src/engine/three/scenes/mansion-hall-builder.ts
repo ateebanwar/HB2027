@@ -1,26 +1,29 @@
 import type * as THREE from 'three';
 import type {
   PalaceAvatarAnchorSnapshot,
-  WingDoorAnchor,
   WingDoorPlaqueCanvasEntry,
 } from '@core/contracts/three-stage';
-import type { ThreeNamespace } from '../loader';
+import type { ReflectorConstructor, ThreeNamespace } from '../loader';
 import type { MansionInteriorMaterialBundle } from '../materials/mansion-interior-materials';
+import type { PbrMaterialLibrary } from '../materials/PbrMaterialLibrary';
 import type { WalkableSurfacePhysics } from '../physics/WalkableSurfacePhysics';
 import { mergeStaticGeometries, type MergeGeometryPart } from '../utils/geometry-merge';
 import {
-  buildRoomsClockAndFrames,
-  type MansionRoomsAndDecorHandle,
+  DOOR_DEPTH_SPREAD_Z,
+  HALL_DOOR_PLACEMENTS,
+  computeHallDoorAnchors,
+  createLeftStairSpline,
+  type HallDoorPlacement,
+  type MansionHallDoorSpec,
+} from './mansion-layout';
+import {
+  buildHallClocksAndFrames,
+  type MansionHallDecorHandle,
   type SuiteNavDescriptor,
   type WallTapTargetSpec,
 } from './mansion-rooms-builder';
 
-export interface MansionHallDoorSpec extends WingDoorAnchor {
-  readonly isUpperFloor: boolean;
-  readonly yBase: number;
-  readonly rotY: number;
-  readonly slotIndex: number;
-}
+export type { MansionHallDoorSpec };
 
 export interface MansionPropAnchors {
   readonly sofaLoungeAnchor: THREE.Group;
@@ -34,6 +37,7 @@ export interface MansionPropAnchors {
 export interface MansionHallHandle {
   readonly group: THREE.Group;
   readonly interiorLightsGroup: THREE.Group;
+  readonly centralChandelierLight: THREE.Light;
   readonly propAnchors: MansionPropAnchors;
   getWingDoorWorldAnchors(): readonly MansionHallDoorSpec[];
   getRaycastHitMeshes(): THREE.Object3D[];
@@ -44,6 +48,7 @@ export interface MansionHallHandle {
   getWalkableObjects(): THREE.Object3D[];
   getObstacleObjects(): THREE.Object3D[];
   syncDoorBlockers(physics: WalkableSurfacePhysics): void;
+  uninstallDoorBlockers(physics: WalkableSurfacePhysics): void;
   getDoorDepthSpreadZ(): number;
   getLeftStairSample(t: number, outPos: THREE.Vector3, outTangent: THREE.Vector3): void;
   getRightStairSample(t: number, outPos: THREE.Vector3, outTangent: THREE.Vector3): void;
@@ -52,39 +57,16 @@ export interface MansionHallHandle {
   countVisibleWingDoors(camera: THREE.Camera): number;
   setWingDoorNamesCanvases(entries: readonly WingDoorPlaqueCanvasEntry[]): void;
   setDoorOpenProgress(actId: string, progress: number): void;
+  setDoorBackingVisible(actId: string, visible: boolean): void;
   setFocusedDoor(actId: string | null): void;
   setInteriorExitDoorVisible(visible: boolean): void;
+  setExitDoorOpenProgress(progress: number): void;
+  setPlanarReflectionActive(active: boolean): void;
+  resizePlanarReflection(width: number, height: number, dpr: number): void;
   setStencilMasked(enabled: boolean): void;
-  update(elapsedSec: number, camera?: THREE.Camera): void;
+  update(elapsedSec: number): void;
   dispose(): void;
 }
-
-interface HallDoorPlacement {
-  readonly actId: string;
-  readonly titleUrdu: string;
-  readonly x: number;
-  readonly yBase: number;
-  readonly z: number;
-  readonly rotY: number;
-  readonly scale: number;
-  readonly isUpperFloor: boolean;
-}
-
-// 5 ground-floor flush arched mahogany portals + 4 upper-balcony flush doors -> 9 enclosed rooms!
-const HALL_DOOR_PLACEMENTS: readonly HallDoorPlacement[] = [
-  { actId: 'act-1', titleUrdu: 'بابِ اول — طلوعِ سحر', x: -11.78, yBase: 0.0, z: -11.8, rotY: Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
-  { actId: 'act-2', titleUrdu: 'بابِ دوم — کہکشاں', x: 11.78, yBase: 0.0, z: -14.6, rotY: -Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
-  { actId: 'act-3', titleUrdu: 'بابِ سوم — آئینہ خانہ', x: 0.0, yBase: 0.12, z: -23.78, rotY: 0.0, scale: 1.05, isUpperFloor: false },
-  { actId: 'act-4', titleUrdu: 'بابِ چہارم — صدائے گمشدہ', x: -11.78, yBase: 0.0, z: -18.2, rotY: Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
-  { actId: 'act-5', titleUrdu: 'بابِ پنجم — عرشِ نور', x: 11.78, yBase: 0.0, z: -20.0, rotY: -Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
-  { actId: 'upper-1', titleUrdu: 'بالاخانہ — خلوتِ سحر', x: -11.78, yBase: 3.85, z: -13.2, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
-  { actId: 'upper-2', titleUrdu: 'بالاخانہ — ایوانِ مہتاب', x: -11.78, yBase: 3.85, z: -18.8, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
-  { actId: 'upper-3', titleUrdu: 'بالاخانہ — دیوانِ خاص', x: 11.78, yBase: 3.85, z: -13.2, rotY: -Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
-  { actId: 'upper-4', titleUrdu: 'بالاخانہ — حجرۂ نور', x: 11.78, yBase: 3.85, z: -18.8, rotY: -Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
-];
-
-const GROUND_DOOR_ZS = HALL_DOOR_PLACEMENTS.filter((d) => !d.isUpperFloor).map((d) => d.z);
-const DOOR_DEPTH_SPREAD_Z = Math.max(...GROUND_DOOR_ZS) - Math.min(...GROUND_DOOR_ZS);
 
 function composeMatrix(
   three: ThreeNamespace,
@@ -368,13 +350,20 @@ function pushWallPanelMolding(
 export function buildMansionHall(
   three: ThreeNamespace,
   materials: MansionInteriorMaterialBundle,
+  pbrLib: PbrMaterialLibrary,
   options?: {
     readonly floorOffsetY?: number;
     readonly maxAnisotropy?: number;
+    readonly Reflector?: ReflectorConstructor;
+    readonly viewportWidth?: number;
+    readonly viewportHeight?: number;
+    readonly appliedDpr?: number;
   }
 ): MansionHallHandle {
   const floorOffsetY = options?.floorOffsetY ?? 0;
   const maxAniso = options?.maxAnisotropy ?? 4;
+  const initW = Math.max(256, options?.viewportWidth ?? 390);
+  const initH = Math.max(256, options?.viewportHeight ?? 844);
   const group = new three.Group();
   group.name = 'photorealistic-mansion-hall';
   group.position.y = floorOffsetY;
@@ -424,38 +413,60 @@ export function buildMansionHall(
   const obstacleColliderParts: MergeGeometryPart[] = [];
   const contactShadows: ContactShadowSpec[] = [];
 
-  // 1. Polished Cream Marble Tile Floor + Open Center Persian Runner + Symmetrical Left & Right Rugs
+  // 1. Polished Cream Marble Tile Floor + 0.5x Planar Reflection + Persian Carpets
   const floorLength = 27.0;
   const floorCenterZ = -10.6;
   const floorGeo = new three.PlaneGeometry(24, floorLength, 1, 1);
+  let reflectorGeo: THREE.PlaneGeometry | null = null;
+  const reflectorMesh = options?.Reflector
+    ? (() => {
+        reflectorGeo = new three.PlaneGeometry(24, floorLength);
+        const refl = new options.Reflector(reflectorGeo, {
+          clipBias: 0.003,
+          textureWidth: Math.max(128, Math.floor(initW * 0.5)),
+          textureHeight: Math.max(128, Math.floor(initH * 0.5)),
+          color: 0x3b352c,
+        });
+        const origOnBeforeRender = refl.onBeforeRender.bind(refl);
+        let reflFrameSeq = 0;
+        refl.onBeforeRender = (rnd, scn, cam, geo, mat, grp) => {
+          // Render 0.5x planar marble reflection on alternating frames (30Hz target refresh -> 60fps main loop)
+          if ((reflFrameSeq & 1) === 0) {
+            origOnBeforeRender(rnd, scn, cam, geo, mat, grp);
+          }
+          reflFrameSeq += 1;
+        };
+        refl.rotation.x = -Math.PI * 0.5;
+        refl.position.set(0, -0.004, floorCenterZ);
+        refl.renderOrder = -1;
+        refl.visible = false;
+        refl.frustumCulled = false;
+        return refl;
+      })()
+    : null;
+  if (reflectorMesh) {
+    group.add(reflectorMesh);
+  }
+
   const floorMesh = new three.Mesh(floorGeo, materials.inlaidFloorMarble);
   floorMesh.rotation.x = -Math.PI * 0.5;
   floorMesh.position.set(0, 0.0, floorCenterZ);
+  floorMesh.receiveShadow = true;
   floorMesh.frustumCulled = false;
   group.add(floorMesh);
 
-  const runnerCarpetMesh = new three.Mesh(
-    new three.BoxGeometry(4.2, 0.016, 19.8),
+  const carpetsMesh = new three.Mesh(
+    mergeStaticGeometries(three, [
+      { geometry: new three.BoxGeometry(4.2, 0.016, 19.8), matrix: composeMatrix(three, 0, 0.008, -11.4) },
+      { geometry: new three.BoxGeometry(4.8, 0.016, 7.2), matrix: composeMatrix(three, 6.0, 0.008, -5.6) },
+      { geometry: new three.BoxGeometry(4.8, 0.016, 7.2), matrix: composeMatrix(three, -6.0, 0.008, -5.6) },
+    ]),
     materials.persianCarpet
   );
-  runnerCarpetMesh.position.set(0, 0.008, -11.4);
-  runnerCarpetMesh.frustumCulled = false;
+  carpetsMesh.receiveShadow = true;
+  carpetsMesh.frustumCulled = false;
 
-  const rightCarpetMesh = new three.Mesh(
-    new three.BoxGeometry(4.8, 0.016, 7.2),
-    materials.persianCarpet
-  );
-  rightCarpetMesh.position.set(6.0, 0.008, -5.6);
-  rightCarpetMesh.frustumCulled = false;
-
-  const leftCarpetMesh = new three.Mesh(
-    new three.BoxGeometry(4.8, 0.016, 7.2),
-    materials.persianCarpet
-  );
-  leftCarpetMesh.position.set(-6.0, 0.008, -5.6);
-  leftCarpetMesh.frustumCulled = false;
-
-  group.add(runnerCarpetMesh, rightCarpetMesh, leftCarpetMesh);
+  group.add(carpetsMesh);
 
   // 2. Full-Arch Entrance Wall (0..6.76m apex) & Tall Enclosed Marble Vestibule (Z = +3.35 -> +1.00m)
   const frontWallShape = new three.Shape();
@@ -805,12 +816,7 @@ export function buildMansionHall(
   group.add(columnInstanced);
 
   // 4. Twin Bright White-Ivory Carrara Marble Staircases + Shining Tempered Glass Railings & Gold Handrails
-  const leftStairCurve = new three.CatmullRomCurve3([
-    new three.Vector3(-4.6, 0.0, 0.35),
-    new three.Vector3(-8.2, 1.16, -1.75),
-    new three.Vector3(-10.25, 2.58, -5.6),
-    new three.Vector3(-10.35, 3.85, -9.7),
-  ]);
+  const leftStairCurve = createLeftStairSpline(three);
   const stairSamplePos = new three.Vector3();
   const stairSampleTan = new three.Vector3();
   const stairStepCount = 18;
@@ -1269,10 +1275,11 @@ export function buildMansionHall(
   doorSurroundInstanced.instanceMatrix.needsUpdate = true;
   group.add(doorSurroundInstanced);
 
-  // 9. Build Real-Time Analog Wall Clock + Golden Photo Frames + 9 Furnished Walkable Rooms!
-  const roomsHandle: MansionRoomsAndDecorHandle = buildRoomsClockAndFrames(
+  // 9. Build Real-Time Analog Wall Clocks + 8 Hall Golden Photo Frames + 9 Closed Door Backings (Rooms Lazy!)
+  const roomsHandle: MansionHallDecorHandle = buildHallClocksAndFrames(
     three,
     materials,
+    pbrLib,
     HALL_DOOR_PLACEMENTS,
     maxAniso
   );
@@ -1315,6 +1322,7 @@ export function buildMansionHall(
     glassRailMesh,
   ]) {
     m.frustumCulled = false;
+    m.receiveShadow = true;
     group.add(m);
   }
 
@@ -1323,13 +1331,21 @@ export function buildMansionHall(
   contactShadowMesh.frustumCulled = false;
   contactShadowMesh.renderOrder = 1;
 
-  // Tall full-arch raised-panel mahogany exit door closing vestibule outer face (z = +3.32m) once inside
-  const exitBackdropGeo = new three.BoxGeometry(4.2, 7.1, 0.16);
-  const exitBackdropMesh = new three.Mesh(exitBackdropGeo, materials.mahoganyDoorMat);
-  exitBackdropMesh.position.set(0, 3.55, 3.32);
-  exitBackdropMesh.frustumCulled = false;
-  exitBackdropMesh.visible = false;
-  group.add(contactShadowMesh, exitBackdropMesh);
+  // Articulated hinged raised-panel mahogany exit double door closing vestibule outer face (z = +3.28m) once inside
+  const exitLeafLeftGeo = new three.BoxGeometry(1.98, 6.85, 0.14);
+  exitLeafLeftGeo.translate(0.99, 3.425, 0);
+  const exitLeafRightGeo = new three.BoxGeometry(1.98, 6.85, 0.14);
+  exitLeafRightGeo.translate(-0.99, 3.425, 0);
+  const exitLeftDoor = new three.Mesh(exitLeafLeftGeo, materials.mahoganyDoorMat);
+  const exitRightDoor = new three.Mesh(exitLeafRightGeo, materials.mahoganyDoorMat);
+  exitLeftDoor.position.set(-1.98, 0, 3.28);
+  exitRightDoor.position.set(1.98, 0, 3.28);
+  exitLeftDoor.frustumCulled = false;
+  exitRightDoor.frustumCulled = false;
+  const exitBackdropGroup = new three.Group();
+  exitBackdropGroup.add(exitLeftDoor, exitRightDoor);
+  exitBackdropGroup.visible = false;
+  group.add(contactShadowMesh, exitBackdropGroup);
 
   // Off-graph merged colliders
   const physicsDummyMat = new three.MeshBasicMaterial();
@@ -1341,25 +1357,30 @@ export function buildMansionHall(
   obstacleColliderMesh.position.y = floorOffsetY;
   obstacleColliderMesh.updateMatrixWorld(true);
 
-  // 10. Moody Contrast Chandelier & Hearth Lighting (ambient/hemi <= 0.28 so warm gold pools pop!)
-  const hallHemi = new three.HemisphereLight(0xffdfb0, 0x382c20, 0.24);
-  const frontChandelierLight = new three.PointLight(0xffcf7d, 76, 40, 1.38);
-  frontChandelierLight.position.set(0, 7.2, -7.2);
-  const backHallLight = new three.PointLight(0xffcf7d, 58, 36, 1.38);
-  backHallLight.position.set(0, 7.2, -17.5);
-  const fireplacePointLight = new three.PointLight(0xff9c3c, 24, 16, 1.5);
+  // 10. Moody Contrast Chandelier & Hearth Lighting (strictly <= 1 shadow caster, tight 5-light shader!)
+  const hallHemi = new three.HemisphereLight(0xffdfb0, 0x382c20, 0.26);
+  const frontChandelierLight = new three.PointLight(0xffcf7d, 74, 42, 1.34);
+  frontChandelierLight.position.set(0, 7.2, -6.4);
+  frontChandelierLight.castShadow = false;
+  const centralChandelierSpot = new three.SpotLight(0xffdca0, 32, 28, Math.PI * 0.44, 0.72, 1.25);
+  centralChandelierSpot.position.set(0, 7.9, -7.2);
+  centralChandelierSpot.target.position.set(0, 0, -7.2);
+  centralChandelierSpot.castShadow = false;
+  centralChandelierSpot.shadow.mapSize.set(1024, 1024);
+  centralChandelierSpot.shadow.bias = -0.0006;
+  const backHallLight = new three.PointLight(0xffcf7d, 72, 38, 1.32);
+  backHallLight.position.set(0, 7.2, -18.2);
+  backHallLight.castShadow = false;
+  const fireplacePointLight = new three.PointLight(0xff9c3c, 26, 16, 1.48);
   fireplacePointLight.position.set(fpX - 0.85, 1.1, fpZ);
-  const leftLoungeLampLight = new three.PointLight(0xffc970, 20, 15, 1.5);
-  leftLoungeLampLight.position.set(-5.0, 1.4, -5.5);
-  const entranceLight = new three.PointLight(0xffcf7d, 22, 16, 1.45);
-  entranceLight.position.set(0, 4.8, 0.4);
+  fireplacePointLight.castShadow = false;
   interiorLightsGroup.add(
     hallHemi,
     frontChandelierLight,
+    centralChandelierSpot,
+    centralChandelierSpot.target,
     backHallLight,
     fireplacePointLight,
-    leftLoungeLampLight,
-    entranceLight,
     roomsHandle.clockLightsGroup
   );
 
@@ -1554,26 +1575,7 @@ export function buildMansionHall(
     return m;
   });
 
-  const anchors: MansionHallDoorSpec[] = HALL_DOOR_PLACEMENTS.map((p, slotIndex) => {
-    const sinR = Math.sin(p.rotY);
-    const cosR = Math.cos(p.rotY);
-    const standOff = p.isUpperFloor ? 3.2 : 4.2 * p.scale;
-    const eyeY = floorOffsetY + (p.isUpperFloor ? 5.45 : 1.65);
-    return {
-      actId: p.actId,
-      titleUrdu: p.titleUrdu,
-      isUpperFloor: p.isUpperFloor,
-      yBase: p.yBase,
-      rotY: p.rotY,
-      slotIndex,
-      worldPosition: [p.x, floorOffsetY + p.yBase + 1.75 * p.scale, p.z] as const,
-      focusTarget: [
-        Number((p.x + sinR * standOff).toFixed(2)),
-        eyeY,
-        Number((p.z + cosR * standOff).toFixed(2)),
-      ] as const,
-    };
-  });
+  const anchors: MansionHallDoorSpec[] = computeHallDoorAnchors(floorOffsetY);
 
   const projTmp = new three.Vector3();
 
@@ -1590,6 +1592,16 @@ export function buildMansionHall(
       } else if (!shouldBlock && currentlyInstalled) {
         physics.removeObstacle(blocker);
         activeDoorBlockers.set(actId, false);
+      }
+    }
+  }
+
+  function uninstallDoorBlockers(physics: WalkableSurfacePhysics): void {
+    for (const p of HALL_DOOR_PLACEMENTS) {
+      const blocker = roomsHandle.getDoorBlockerMesh(p.actId);
+      if (blocker && (activeDoorBlockers.get(p.actId) ?? false)) {
+        physics.removeObstacle(blocker);
+        activeDoorBlockers.set(p.actId, false);
       }
     }
   }
@@ -1632,6 +1644,10 @@ export function buildMansionHall(
       const p = HALL_DOOR_PLACEMENTS[i]!;
       focusWeights[i] = activeFocusedActId === null ? 1.0 : p.actId === activeFocusedActId ? 1.25 : 0.65;
     }
+  }
+
+  function setDoorBackingVisible(actId: string, visible: boolean): void {
+    roomsHandle.setDoorBackingVisible(actId, visible);
   }
 
   function setFocusedDoor(actId: string | null): void {
@@ -1680,7 +1696,7 @@ export function buildMansionHall(
     return count;
   }
 
-  function update(elapsedSec: number, camera?: THREE.Camera): void {
+  function update(elapsedSec: number): void {
     fireUniforms.uTime.value = elapsedSec;
     plaqueUniforms.uTime.value = elapsedSec;
 
@@ -1690,19 +1706,54 @@ export function buildMansionHall(
       Math.sin(elapsedSec * 3.1) * 2.1;
     fireplacePointLight.intensity = 24 + flicker;
 
-    roomsHandle.update(elapsedSec, camera);
+    roomsHandle.update(elapsedSec);
   }
 
   function setInteriorExitDoorVisible(visible: boolean): void {
-    exitBackdropMesh.visible = visible;
+    exitBackdropGroup.visible = visible;
+  }
+
+  function setExitDoorOpenProgress(progress: number): void {
+    const clamped = Math.max(0, Math.min(1, progress));
+    const swing = clamped * 1.44;
+    exitLeftDoor.rotation.y = swing;
+    exitRightDoor.rotation.y = -swing;
+  }
+
+  function setPlanarReflectionActive(active: boolean): void {
+    const useRefl = Boolean(active && reflectorMesh);
+    if (reflectorMesh) {
+      reflectorMesh.visible = useRefl;
+    }
+    const floorMat = materials.inlaidFloorMarble as THREE.MeshStandardMaterial;
+    const targetOpacity = useRefl ? 0.84 : 1.0;
+    const targetTrans = useRefl;
+    if (floorMat.opacity !== targetOpacity || floorMat.transparent !== targetTrans) {
+      floorMat.transparent = targetTrans;
+      floorMat.opacity = targetOpacity;
+      floorMat.needsUpdate = true;
+    }
+  }
+
+  function resizePlanarReflection(width: number, height: number, _dpr: number): void {
+    void _dpr;
+    if (!reflectorMesh) return;
+    const rw = Math.max(128, Math.floor(width * 0.5));
+    const rh = Math.max(128, Math.floor(height * 0.5));
+    reflectorMesh.getRenderTarget().setSize(rw, rh);
   }
 
   function dispose(): void {
+    setPlanarReflectionActive(false);
+    if (reflectorMesh) {
+      reflectorMesh.dispose();
+    }
+    if (reflectorGeo) {
+      reflectorGeo.dispose();
+    }
     roomsHandle.dispose();
     floorGeo.dispose();
-    runnerCarpetMesh.geometry.dispose();
-    rightCarpetMesh.geometry.dispose();
-    leftCarpetMesh.geometry.dispose();
+    carpetsMesh.geometry.dispose();
     columnGeo.dispose();
     glassPostGeo.dispose();
     chBrassGeo.dispose();
@@ -1726,7 +1777,8 @@ export function buildMansionHall(
     fireGeo.dispose();
     fireMat.dispose();
     contactShadowGeo.dispose();
-    exitBackdropGeo.dispose();
+    exitLeafLeftGeo.dispose();
+    exitLeafRightGeo.dispose();
     plaqueTexture.dispose();
     plaqueGeo.dispose();
     plaqueMat.dispose();
@@ -1743,6 +1795,7 @@ export function buildMansionHall(
   return {
     group,
     interiorLightsGroup,
+    centralChandelierLight: centralChandelierSpot,
     propAnchors: {
       sofaLoungeAnchor,
       fireplaceAnchor,
@@ -1763,6 +1816,7 @@ export function buildMansionHall(
           Number((entranceGreetingAnchor.position.y + floorOffsetY).toFixed(3)),
           Number(entranceGreetingAnchor.position.z.toFixed(3)),
         ],
+        entranceCelebrationPosition: [0, floorOffsetY, -2.0],
         companionGuidePosition: [
           Number(companionGuideSlot.position.x.toFixed(3)),
           Number((companionGuideSlot.position.y + floorOffsetY).toFixed(3)),
@@ -1776,9 +1830,10 @@ export function buildMansionHall(
         ],
       };
     },
-    getWalkableObjects: () => [floorMesh, walkableColliderMesh, ...roomsHandle.getWalkableObjects()],
-    getObstacleObjects: () => [obstacleColliderMesh, ...roomsHandle.getObstacleObjects()],
+    getWalkableObjects: () => [floorMesh, walkableColliderMesh],
+    getObstacleObjects: () => [obstacleColliderMesh],
     syncDoorBlockers,
+    uninstallDoorBlockers,
     getDoorDepthSpreadZ: () => Number(DOOR_DEPTH_SPREAD_Z.toFixed(2)),
     getLeftStairSample(t: number, outPos: THREE.Vector3, outTangent: THREE.Vector3) {
       const ct = Math.max(0, Math.min(1, t));
@@ -1799,8 +1854,12 @@ export function buildMansionHall(
     countVisibleWingDoors,
     setWingDoorNamesCanvases,
     setDoorOpenProgress,
+    setDoorBackingVisible,
     setFocusedDoor,
     setInteriorExitDoorVisible,
+    setExitDoorOpenProgress,
+    setPlanarReflectionActive,
+    resizePlanarReflection,
     setStencilMasked,
     update,
     dispose,

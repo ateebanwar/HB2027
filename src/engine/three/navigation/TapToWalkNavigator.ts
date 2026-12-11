@@ -1,8 +1,12 @@
-import type * as THREE from 'three';
 import type { ThreeNamespace } from '../loader';
 import type { WalkableSurfacePhysics } from '../physics/WalkableSurfacePhysics';
-import type { MansionHallHandle } from '../scenes/mansion-hall-builder';
-import type { WallTapTargetSpec } from '../scenes/mansion-rooms-builder';
+import {
+  computeAllSuiteNavDescriptors,
+  computeHallDoorAnchors,
+  computeStaticWallTapTargets,
+  createLeftStairSpline,
+  type WallTapTargetSpec,
+} from '../scenes/mansion-layout';
 
 const EYE_HEIGHT = 1.65;
 const WALK_SPEED_MPS = 5.35;
@@ -50,16 +54,22 @@ export interface AutoWalkStepResult {
 
 export interface TapToWalkNavigator {
   startWalkToDoor(actId: string, start: AutoWalkStartState): boolean;
+  startWalkIntoRoom(actId: string, start: AutoWalkStartState): boolean;
+  startWalkOutOfRoom(actId: string, start: AutoWalkStartState): boolean;
   startWalkToWallTarget(targetId: string, start: AutoWalkStartState): WallTapTargetSpec | null;
   startWalkToExteriorGate(start: AutoWalkStartState): boolean;
   cancel(): void;
   isActive(): boolean;
   getTargetId(): string | null;
+  getLastEscortPlan(): {
+    readonly waypoints: readonly (readonly [number, number, number])[];
+    readonly finalStandPos: readonly [number, number, number];
+    readonly userStandPos: readonly [number, number, number];
+  } | null;
   step(
     dtSec: number,
     options: {
       readonly onRequireDoorOpen: (actId: string) => void;
-      readonly companionGuideSlot?: THREE.Group;
     }
   ): AutoWalkStepResult | null;
 }
@@ -75,15 +85,20 @@ function clamp(v: number, min: number, max: number): number {
 export function createTapToWalkNavigator(
   three: ThreeNamespace,
   physics: WalkableSurfacePhysics,
-  hallHandle: MansionHallHandle,
   portalZ: number,
-  groundForecourtY: number
+  groundForecourtY: number,
+  onEscortPlan?: (
+    waypoints: readonly (readonly [number, number, number])[],
+    finalStandPos: readonly [number, number, number],
+    userStandPos: readonly [number, number, number]
+  ) => void
 ): TapToWalkNavigator {
   const nodes = new Map<string, NavNode>();
   const wallTargetMap = new Map<string, WallTapTargetSpec>();
   const doorTargetYawMap = new Map<string, { yaw: number; pitch: number; nodeId: string }>();
-  const suiteDescriptors = hallHandle.getSuiteNavDescriptors();
-  const doorAnchors = hallHandle.getWingDoorWorldAnchors();
+  const suiteDescriptors = computeAllSuiteNavDescriptors();
+  const doorAnchors = computeHallDoorAnchors(0);
+  const leftStairCurve = createLeftStairSpline(three);
 
   function addNode(
     id: string,
@@ -183,22 +198,20 @@ export function createTapToWalkNavigator(
   link('g-vestibule', 'g-stair-lead-r');
 
   const tmpPos = new three.Vector3();
-  const tmpTan = new three.Vector3();
   const stairSampleCount = 10;
 
   let prevLeft = 'g-stair-lead-l';
   let prevRight = 'g-stair-lead-r';
   for (let i = 0; i <= stairSampleCount; i += 1) {
     const t = i / stairSampleCount;
-    hallHandle.getLeftStairSample(t, tmpPos, tmpTan);
+    leftStairCurve.getPointAt(t, tmpPos);
     const lId = `stair-l-${i}`;
     addNode(lId, tmpPos.x, tmpPos.y, tmpPos.z, i === 0 ? 'ground' : i === stairSampleCount ? 'balcony' : 'left-stair');
     link(prevLeft, lId);
     prevLeft = lId;
 
-    hallHandle.getRightStairSample(t, tmpPos, tmpTan);
     const rId = `stair-r-${i}`;
-    addNode(rId, tmpPos.x, tmpPos.y, tmpPos.z, i === 0 ? 'ground' : i === stairSampleCount ? 'balcony' : 'right-stair');
+    addNode(rId, -tmpPos.x, tmpPos.y, tmpPos.z, i === 0 ? 'ground' : i === stairSampleCount ? 'balcony' : 'right-stair');
     link(prevRight, rId);
     prevRight = rId;
   }
@@ -346,7 +359,7 @@ export function createTapToWalkNavigator(
   // -------------------------------------------------------------------------
   // 6. All Wall Tap Targets (Frames, Real-Time Clock, Inner Main Gate)
   // -------------------------------------------------------------------------
-  const wallTargets = hallHandle.getWallTapTargets();
+  const wallTargets = computeStaticWallTapTargets(0);
   for (const wt of wallTargets) {
     wallTargetMap.set(wt.targetId, wt);
 
@@ -433,6 +446,11 @@ export function createTapToWalkNavigator(
   let inMansion = false;
   let gateOpen = false;
   const openedDoorsSent = new Set<string>();
+  let lastEscortPlan: {
+    readonly waypoints: readonly (readonly [number, number, number])[];
+    readonly finalStandPos: readonly [number, number, number];
+    readonly userStandPos: readonly [number, number, number];
+  } | null = null;
 
   function inferZoneAtPosition(state: AutoWalkStartState): string {
     if (!state.insideMansion) return 'exterior';
@@ -447,9 +465,14 @@ export function createTapToWalkNavigator(
         state.x - suite.doorThresholdPos[0],
         state.z - suite.doorThresholdPos[2]
       );
+      const distFoyer = Math.hypot(
+        state.x - suite.foyerEndPos[0],
+        state.z - suite.foyerEndPos[2]
+      );
       if (
-        (distCenter <= 8.5 || distThresh <= 3.2) &&
-        Math.abs(state.groundY - suite.roomFloorY) <= 1.45
+        (distCenter <= 8.5 || distThresh <= 3.6 || distFoyer <= 2.4) &&
+        (Math.abs(state.groundY - suite.roomFloorY) <= 1.85 ||
+          Math.abs(state.groundY - suite.hallFloorY) <= 1.85)
       ) {
         return `room:${suite.actId}`;
       }
@@ -600,6 +623,22 @@ export function createTapToWalkNavigator(
     activeTargetActId = targetActId;
     openedDoorsSent.clear();
     active = true;
+    if (start.insideMansion && built.length > 0) {
+      const lastWp = built[built.length - 1]!;
+      const wpTuples: Array<readonly [number, number, number]> = built.map((w) => [w.x, w.y, w.z]);
+      const userStand: readonly [number, number, number] = [lastWp.x, lastWp.y, lastWp.z];
+      const escortTarget: readonly [number, number, number] = [
+        lastWp.x - Math.sin(goalYaw) * 0.45,
+        lastWp.y,
+        lastWp.z - Math.cos(goalYaw) * 0.45,
+      ];
+      lastEscortPlan = {
+        waypoints: wpTuples,
+        finalStandPos: escortTarget,
+        userStandPos: userStand,
+      };
+      onEscortPlan?.(wpTuples, escortTarget, userStand);
+    }
     return true;
   }
 
@@ -611,6 +650,31 @@ export function createTapToWalkNavigator(
     const nodePath = solveShortestPath(startNode.id, info.nodeId, start.gateOpenedByTap);
     if (!nodePath) return false;
     return activatePath(nodePath, start, info.yaw, info.pitch, actId, 'door', actId);
+  }
+
+  function startWalkIntoRoom(actId: string, start: AutoWalkStartState): boolean {
+    const suite = suiteDescriptors.find((s) => s.actId === actId);
+    const anchor = doorAnchorMap.get(actId);
+    if (!suite || !anchor) return false;
+    const startNode = findBestStartNode(start);
+    if (!startNode) return false;
+    const entryNodeId = `room-entry-${actId}`;
+    const nodePath = solveShortestPath(startNode.id, entryNodeId, start.gateOpenedByTap);
+    if (!nodePath) return false;
+    const yawInward = Math.atan2(Math.sin(anchor.rotY), Math.cos(anchor.rotY));
+    return activatePath(nodePath, start, yawInward, 0.02, `enter:${actId}`, 'door', actId);
+  }
+
+  function startWalkOutOfRoom(actId: string, start: AutoWalkStartState): boolean {
+    const info = doorTargetYawMap.get(actId);
+    const anchor = doorAnchorMap.get(actId);
+    if (!info || !anchor) return false;
+    const startNode = findBestStartNode(start);
+    if (!startNode) return false;
+    const nodePath = solveShortestPath(startNode.id, info.nodeId, start.gateOpenedByTap);
+    if (!nodePath) return false;
+    const outwardYaw = Math.atan2(-Math.sin(anchor.rotY), -Math.cos(anchor.rotY));
+    return activatePath(nodePath, start, outwardYaw, 0.04, `exit:${actId}`, 'gate', actId);
   }
 
   function startWalkToWallTarget(targetId: string, start: AutoWalkStartState): WallTapTargetSpec | null {
@@ -711,7 +775,6 @@ export function createTapToWalkNavigator(
     dtSec: number,
     options: {
       readonly onRequireDoorOpen: (actId: string) => void;
-      readonly companionGuideSlot?: THREE.Group;
     }
   ): AutoWalkStepResult | null {
     if (!active) return null;
@@ -777,18 +840,6 @@ export function createTapToWalkNavigator(
     curYaw += yawDelta * rotRate;
     curPitch += pitchDelta * rotRate;
 
-    if (options.companionGuideSlot && inMansion) {
-      const ahead = samplePolyline(Math.min(totalDist, walkedDist + 1.45));
-      const rightOffX = -sampled.dirZ * 0.75;
-      const rightOffZ = sampled.dirX * 0.75;
-      options.companionGuideSlot.position.set(
-        ahead.x + rightOffX,
-        curGroundY,
-        ahead.z + rightOffZ
-      );
-      options.companionGuideSlot.rotation.y = Math.atan2(-sampled.dirX, -sampled.dirZ);
-    }
-
     const headBob = movingPos ? Math.sin(walkedDist * 3.8) * 0.015 * speedScale : 0;
     const yawAligned = Math.abs(normalizeAngleDelta(curYaw, finalYawRad)) < 0.045;
     const pitchAligned = Math.abs(curPitch - finalPitchRad) < 0.045;
@@ -820,11 +871,14 @@ export function createTapToWalkNavigator(
 
   return {
     startWalkToDoor,
+    startWalkIntoRoom,
+    startWalkOutOfRoom,
     startWalkToWallTarget,
     startWalkToExteriorGate,
     cancel,
     isActive: () => active,
     getTargetId: () => activeTargetId,
+    getLastEscortPlan: () => lastEscortPlan,
     step,
   };
 }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { DeviceCapabilities, QualityBudget } from '@core/contracts/chamber';
 import type { CameraPose } from '@core/contracts/spatial';
 import type {
+  AvatarCompanionState,
   CourtyardInteractionCallbacks,
   FlyBackToGateOptions,
   Gate3DTelemetry,
@@ -34,6 +35,13 @@ export interface SealChargeBridge {
   handleCanvasTap(normalizedX: number, normalizedY: number): string | null;
   focusWingDoor(actId: string | null): void;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;
+  setAvatarState(state: AvatarCompanionState): void;
+  getAvatarState(): AvatarCompanionState;
+  escortAlongWaypoints(
+    waypoints: readonly (readonly [number, number, number])[],
+    finalStandPos: readonly [number, number, number],
+    userStandPos: readonly [number, number, number]
+  ): void;
   getFlyThroughTelemetry(): GateFlyThroughTelemetry | null;
   getPalaceStageTelemetry(): PalaceStageTelemetry | null;
   setCameraPose(pose: CameraPose): void;
@@ -304,6 +312,19 @@ export function SadarDarwaza3DHost({
             },
             setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks) {
               stageHandle.setCourtyardCallbacks(callbacks);
+            },
+            setAvatarState(nextState: AvatarCompanionState) {
+              stageHandle.setAvatarState(nextState);
+            },
+            getAvatarState() {
+              return stageHandle.getAvatarState();
+            },
+            escortAlongWaypoints(
+              waypoints: readonly (readonly [number, number, number])[],
+              finalStandPos: readonly [number, number, number],
+              userStandPos: readonly [number, number, number]
+            ) {
+              stageHandle.escortAlongWaypoints(waypoints, finalStandPos, userStandPos);
             },
             getFlyThroughTelemetry() {
               return stageHandle.getGateFlyThroughTelemetry();

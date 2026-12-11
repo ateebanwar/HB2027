@@ -6,6 +6,7 @@ import type {
 import type { CameraPose } from '@core/contracts/spatial';
 import {
   THREE_QUALITY_SPECS,
+  type AvatarCompanionState,
   type CourtyardInteractionCallbacks,
   type FlyBackToGateOptions,
   type Gate3DTelemetry,
@@ -24,6 +25,10 @@ import {
 import { coreEventBus } from '@core/events/bus';
 import { createChamberSandbox } from '@engine/sandbox/resource-ledger';
 import {
+  createAvatarCompanionRig,
+  type AvatarCompanionRig,
+} from '../avatar/AvatarCompanionRig';
+import {
   createMansionTourCameraRig,
   type MansionTourCameraRig,
 } from '../camera/MansionTourCameraRig';
@@ -33,9 +38,9 @@ import {
   type ThreeExtrasBundle,
 } from '../loader';
 import {
-  createMansionInteriorMaterials,
-  type MansionInteriorMaterialBundle,
-} from '../materials/mansion-interior-materials';
+  createPbrMaterialLibrary,
+  type PbrMaterialLibrary,
+} from '../materials/PbrMaterialLibrary';
 import {
   createPalaceEnvironmentMap,
   type PalaceEnvironmentHandle,
@@ -51,14 +56,11 @@ import {
   releaseSharedRenderer,
   type SharedRendererLease,
 } from '../renderer-pool';
+import { computeHallDoorAnchors } from '../scenes/mansion-layout';
 import {
-  buildExteriorPalace,
-  type ExteriorPalaceHandle,
-} from '../scenes/exterior-palace-loader';
-import {
-  buildMansionHall,
-  type MansionHallHandle,
-} from '../scenes/mansion-hall-builder';
+  createZoneStreamManager,
+  type ZoneStreamManager,
+} from '../zones/ZoneStreamManager';
 import { captureVramSnapshot, disposeThreeScene } from '../vram-disposer';
 
 export interface MountUnifiedPalaceStageOptions {
@@ -93,11 +95,20 @@ function capMobilePixelRatio(deviceDpr: number): number {
   return Math.min(safeDpr, 2);
 }
 
+function computeAdaptivePostScale(viewportW: number, tier: ThreeQualityTier): number {
+  if (viewportW <= 768) {
+    return 0.5;
+  }
+  return tier === 'ultra' ? 0.75 : 0.75;
+}
+
 /**
- * Photorealistic Mansion Tour 3D Stage combining `public/models/exterior.glb`,
- * rebuilt crisp exterior stairs, WebGL Stencil portal threshold into the double-height
- * ivory & mahogany interior hall, procedural PMREM IBL, MultiplyBlending contact shadows,
- * 9 expanded 9.6m x 10.8m suites, and Dijkstra shortest-path Tap-to-Walk navigation.
+ * Zone-Streamed Photorealistic Mansion Tour 3D Stage:
+ * - Zone 0 (`EXTERIOR_ESTATE`): loads ONLY exterior.glb + stairs + botanical grass.
+ * - Zone 1 (`GRAND_HALL`): pre-warmed asynchronously <= 5m or door tap; unloads exterior past threshold.
+ * - Zone 2 (`ROOM_1..9`): single active suite isolation, hibernating hall & freeing room VRAM on exit.
+ * - Persistent `AvatarCompanionRoot` mounted at scene root across all zone transitions.
+ * - Adaptive 0.5x mobile post-processing & 0.5x planar marble floor reflection + <= 1 shadow caster.
  */
 export async function mountUnifiedPalaceStage(
   container: HTMLElement,
@@ -133,9 +144,9 @@ export async function mountUnifiedPalaceStage(
   let lease: SharedRendererLease | null = null;
   let scene: THREE.Scene | null = null;
   let envHandle: PalaceEnvironmentHandle | null = null;
-  let materials: MansionInteriorMaterialBundle | null = null;
-  let exteriorHandle: ExteriorPalaceHandle | null = null;
-  let hallHandle: MansionHallHandle | null = null;
+  let pbrLib: PbrMaterialLibrary | null = null;
+  let zoneManager: ZoneStreamManager | null = null;
+  let avatarRig: AvatarCompanionRig | null = null;
   let physics: WalkableSurfacePhysics | null = null;
   let rig: MansionTourCameraRig | null = null;
   let raycaster: THREE.Raycaster | null = null;
@@ -146,15 +157,13 @@ export async function mountUnifiedPalaceStage(
   let gtaoPass: InstanceType<ThreeExtrasBundle['GTAOPass']> | null = null;
   let bloomPass: InstanceType<ThreeExtrasBundle['UnrealBloomPass']> | null = null;
   let outputPass: InstanceType<ThreeExtrasBundle['OutputPass']> | null = null;
-  let stencilActiveNow = false;
   let resizeObserver: ResizeObserver | null = null;
   let unregisterRaf: (() => void) | null = null;
 
   let sealTexReady = false;
   let cachedVisibleDoors = 0;
-  let doorBlockerInstalled = false;
-  let shadowNeedsInitialBake = true;
-  let lastShadowDoorProgress = -1;
+  let lastSceneDrawCalls = 0;
+  let lastSceneTriangles = 0;
 
   function stepSpring(dtSec: number, targetX: number, targetY: number): void {
     if (reducedMotion) {
@@ -179,6 +188,24 @@ export async function mountUnifiedPalaceStage(
     }
   }
 
+  function renderActivePipeline(): void {
+    if (!lease || !scene || !camera) return;
+    const stencilNow = zoneManager?.isStencilActive() ?? false;
+    if (gtaoPass) {
+      gtaoPass.enabled = qualityTier !== 'performance' && !stencilNow;
+    }
+    if (bloomPass) {
+      bloomPass.enabled = qualityTier !== 'performance';
+    }
+    if (composer && !stencilNow && qualityTier !== 'performance') {
+      composer.render();
+    } else {
+      lease.renderer.render(scene, camera);
+      lastSceneDrawCalls = lease.renderer.info.render.calls;
+      lastSceneTriangles = lease.renderer.info.render.triangles;
+    }
+  }
+
   function captureTelemetry(): Gate3DTelemetry {
     const poolStats = getRendererPoolStats();
     const vram = lease ? captureVramSnapshot(lease.renderer) : null;
@@ -190,8 +217,8 @@ export async function mountUnifiedPalaceStage(
       loadDurationMs,
       appliedDpr,
       qualityTier,
-      drawCalls: vram?.calls ?? 0,
-      triangles: vram?.triangles ?? 0,
+      drawCalls: lastSceneDrawCalls > 0 ? lastSceneDrawCalls : vram?.calls ?? 0,
+      triangles: lastSceneTriangles > 0 ? lastSceneTriangles : vram?.triangles ?? 0,
       geometries: vram?.geometries ?? 0,
       textures: vram?.textures ?? 0,
       contextLostCount: lease?.getContextLostCount() ?? poolStats.contextLostCount,
@@ -199,78 +226,6 @@ export async function mountUnifiedPalaceStage(
       sealChargeProgress: rs?.gateOpenedByTap ? 1 : 0,
       sealTextureReady: sealTexReady,
     };
-  }
-
-  function syncSceneVisibilityForRig(): void {
-    if (!rig || !exteriorHandle || !hallHandle) return;
-    const rs = rig.getState();
-    const portalZ = exteriorHandle.portalZ;
-    const camZ = camera ? camera.position.z : rs.cameraZ;
-    if (physics) {
-      hallHandle.syncDoorBlockers(physics);
-      const blocker = exteriorHandle.getClosedDoorBlocker();
-      if (rs.gateOpenedByTap && doorBlockerInstalled) {
-        physics.removeObstacle(blocker);
-        doorBlockerInstalled = false;
-      } else if (!rs.gateOpenedByTap && !doorBlockerInstalled) {
-        physics.addObstacle(blocker);
-        doorBlockerInstalled = true;
-      }
-    }
-
-    if (!rs.insideMansion) {
-      exteriorHandle.setExteriorVisible(true);
-      exteriorHandle.setDoorOpenProgress(rs.doorOpenProgress);
-      const portalActive = rs.doorOpenProgress > 0.005;
-      hallHandle.group.visible = portalActive;
-      hallHandle.setInteriorExitDoorVisible(false);
-      hallHandle.interiorLightsGroup.visible = portalActive;
-      // Turn off stencil clipping BEFORE reaching doorway (camZ <= portalZ + 1.8m) so vestibule & hall never disappear!
-      const useStencilMask = portalActive && camZ > portalZ + 1.8;
-      stencilActiveNow = useStencilMask;
-      hallHandle.setStencilMasked(useStencilMask);
-      exteriorHandle.setPortalStencilActive(useStencilMask);
-      if (gtaoPass) {
-        gtaoPass.enabled = qualityTier !== 'performance' && !useStencilMask;
-      }
-      if (scene?.fog) {
-        (scene.fog as THREE.FogExp2).color.setHex(0xc2d5e3);
-        (scene.fog as THREE.FogExp2).density = 0.0022;
-      }
-      if (lease) {
-        lease.renderer.shadowMap.enabled = true;
-        lease.renderer.shadowMap.autoUpdate = false;
-        if (
-          shadowNeedsInitialBake ||
-          Math.abs(rs.doorOpenProgress - lastShadowDoorProgress) > 0.004
-        ) {
-          lease.renderer.shadowMap.needsUpdate = true;
-          shadowNeedsInitialBake = false;
-          lastShadowDoorProgress = rs.doorOpenProgress;
-        }
-      }
-      activeZone = 'gate';
-    } else {
-      stencilActiveNow = false;
-      exteriorHandle.setExteriorVisible(false);
-      exteriorHandle.setPortalStencilActive(false);
-      hallHandle.group.visible = true;
-      hallHandle.setInteriorExitDoorVisible(true);
-      hallHandle.interiorLightsGroup.visible = true;
-      hallHandle.setStencilMasked(false);
-      if (gtaoPass) {
-        gtaoPass.enabled = qualityTier !== 'performance';
-      }
-      if (scene?.fog) {
-        (scene.fog as THREE.FogExp2).color.setHex(0x28211a);
-        (scene.fog as THREE.FogExp2).density = 0.0018;
-      }
-      if (lease) {
-        lease.renderer.shadowMap.autoUpdate = false;
-        lease.renderer.shadowMap.enabled = false;
-      }
-      activeZone = 'courtyard';
-    }
   }
 
   function syncState(input: ThreeStageSyncInput): void {
@@ -306,14 +261,28 @@ export async function mountUnifiedPalaceStage(
       composer.setPixelRatio(Math.min(appliedDpr, 2));
       composer.setSize(w, h);
     }
+
+    const postScale = computeAdaptivePostScale(w, qualityTier);
+    const postW = Math.max(1, Math.floor(w * postScale));
+    const postH = Math.max(1, Math.floor(h * postScale));
+    const stencilNow = zoneManager?.isStencilActive() ?? false;
+
     if (gtaoPass) {
-      gtaoPass.enabled = qualityTier !== 'performance' && !stencilActiveNow;
-      gtaoPass.setSize(w, h);
+      gtaoPass.enabled = qualityTier !== 'performance' && !stencilNow;
+      gtaoPass.setSize(postW, postH);
+      gtaoPass.updateGtaoMaterial({
+        radius: 0.36,
+        distanceExponent: 1.4,
+        thickness: 1.0,
+        scale: 1.05,
+        samples: w <= 768 ? 6 : 8,
+      });
     }
     if (bloomPass) {
       bloomPass.enabled = qualityTier !== 'performance';
-      bloomPass.setSize(w, h);
+      bloomPass.setSize(postW, postH);
     }
+    zoneManager?.resize(w, h, appliedDpr);
   }
 
   function dispose(): VramSnapshot {
@@ -380,13 +349,20 @@ export async function mountUnifiedPalaceStage(
       composerTarget = null;
     }
 
+    if (avatarRig) {
+      avatarRig.dispose();
+      avatarRig = null;
+    }
+    if (zoneManager) {
+      zoneManager.dispose();
+      zoneManager = null;
+    }
+
     if (scene && lease) {
       vramSnapshot = disposeThreeScene(scene, lease.renderer, {
         preserveContext: true,
         extraDisposables: [
-          materials,
-          exteriorHandle,
-          hallHandle,
+          pbrLib,
           physics,
           envHandle,
         ],
@@ -395,9 +371,7 @@ export async function mountUnifiedPalaceStage(
     }
 
     envHandle = null;
-    materials = null;
-    exteriorHandle = null;
-    hallHandle = null;
+    pbrLib = null;
     physics = null;
     rig = null;
     raycaster = null;
@@ -440,7 +414,7 @@ export async function mountUnifiedPalaceStage(
     lease.renderer.toneMapping = three.ACESFilmicToneMapping;
     lease.renderer.toneMappingExposure = 1.1;
     lease.renderer.outputColorSpace = three.SRGBColorSpace;
-    lease.renderer.shadowMap.enabled = true;
+    lease.renderer.shadowMap.enabled = qualityTier !== 'performance';
     lease.renderer.shadowMap.type = three.PCFSoftShadowMap;
     lease.renderer.shadowMap.autoUpdate = false;
     lease.renderer.shadowMap.needsUpdate = true;
@@ -466,8 +440,19 @@ export async function mountUnifiedPalaceStage(
     composer.setSize(viewportW, viewportH);
 
     const baseRenderPass = new extras.RenderPass(scene, camera);
+    const activeRenderer = lease.renderer;
+    const origBaseRender = baseRenderPass.render.bind(baseRenderPass);
+    baseRenderPass.render = (rnd, writeBuf, readBuf, dtVal, maskActive) => {
+      origBaseRender(rnd, writeBuf, readBuf, dtVal, maskActive);
+      lastSceneDrawCalls = activeRenderer.info.render.calls;
+      lastSceneTriangles = activeRenderer.info.render.triangles;
+    };
 
-    gtaoPass = new extras.GTAOPass(scene, camera, viewportW, viewportH);
+    const initPostScale = computeAdaptivePostScale(viewportW, qualityTier);
+    const postW = Math.max(1, Math.floor(viewportW * initPostScale));
+    const postH = Math.max(1, Math.floor(viewportH * initPostScale));
+
+    gtaoPass = new extras.GTAOPass(scene, camera, postW, postH);
     gtaoPass.output = extras.GTAOPass.OUTPUT.Default;
     gtaoPass.blendIntensity = 0.44;
     gtaoPass.updateGtaoMaterial({
@@ -475,12 +460,12 @@ export async function mountUnifiedPalaceStage(
       distanceExponent: 1.4,
       thickness: 1.0,
       scale: 1.05,
-      samples: 12,
+      samples: viewportW <= 768 ? 6 : 8,
     });
     gtaoPass.enabled = qualityTier !== 'performance';
 
     bloomPass = new extras.UnrealBloomPass(
-      new three.Vector2(viewportW, viewportH),
+      new three.Vector2(postW, postH),
       0.22,
       0.34,
       0.92
@@ -494,66 +479,74 @@ export async function mountUnifiedPalaceStage(
     composer.addPass(outputPass);
 
     traceStep('pmrem-env');
-    // Lightweight procedural PMREM environment map for crisp marble, brass & leather reflections
     envHandle = createPalaceEnvironmentMap(three, lease.renderer, 'warm-palace');
     scene.environment = envHandle.texture;
 
-    traceStep('loading-exterior-glb');
     const maxAniso = lease.renderer.capabilities.getMaxAnisotropy();
-    materials = createMansionInteriorMaterials(three, qualityTier, maxAniso);
-    exteriorHandle = await buildExteriorPalace(three, materials, {
-      signal: abortController.signal,
+    pbrLib = createPbrMaterialLibrary(three, qualityTier, maxAniso);
+    physics = createWalkableSurfacePhysics(three);
+
+    // Mount Persistent Cross-Zone AvatarCompanionRoot directly at top-level THREE.Scene root!
+    avatarRig = createAvatarCompanionRig(three, physics);
+    scene.add(avatarRig.root);
+
+    zoneManager = createZoneStreamManager({
+      three,
+      scene,
+      camera,
+      renderer: lease.renderer,
+      physics,
+      pbrLib,
+      Reflector: extras.Reflector,
+      qualityTier,
       maxAnisotropy: maxAniso,
+      initialViewport: { width: viewportW, height: viewportH, dpr: appliedDpr },
+      abortSignal: abortController.signal,
     });
-    traceStep('exterior-glb-loaded');
+
+    traceStep('loading-active-zone');
+    await zoneManager.initForZone(activeZone === 'courtyard' ? 'courtyard' : 'gate');
     if (disposed || abortController.signal.aborted) {
-      throw new Error('UnifiedPalaceStage aborted after loading exterior GLB.');
+      throw new Error('UnifiedPalaceStage aborted during zone initialization.');
     }
     loadDurationMs = Number((performance.now() - loadStart).toFixed(2));
+    const compileStart = performance.now();
+    compileMode = 'compileAsync';
 
-    traceStep('building-hall');
-    hallHandle = buildMansionHall(three, materials, {
-      floorOffsetY: 0,
-      maxAnisotropy: maxAniso,
-    });
-    scene.add(exteriorHandle.group, hallHandle.group);
-
-    physics = createWalkableSurfacePhysics(three);
-    for (const w of exteriorHandle.getWalkableObjects()) {
-      physics.addWalkable(w);
-    }
-    for (const w of hallHandle.getWalkableObjects()) {
-      physics.addWalkable(w);
-    }
-    for (const obs of hallHandle.getObstacleObjects()) {
-      physics.addObstacle(obs);
-    }
-    physics.addObstacle(exteriorHandle.getClosedDoorBlocker());
-    doorBlockerInstalled = true;
-
+    const initSnap = zoneManager.getSnapshot();
     rig = createMansionTourCameraRig(
       three,
-      exteriorHandle.portalZ,
+      initSnap.portalZ,
       physics,
-      exteriorHandle.groundForecourtY
+      initSnap.groundForecourtY
     );
-    rig.setHallHandle(hallHandle);
-    rig.setDoorAnchors(hallHandle.getWingDoorWorldAnchors());
+    rig.setHallHandle(zoneManager.getHallHandle());
+    rig.setDoorAnchors(computeHallDoorAnchors(0));
+
     const navigator = createTapToWalkNavigator(
       three,
       physics,
-      hallHandle,
-      exteriorHandle.portalZ,
-      exteriorHandle.groundForecourtY
+      initSnap.portalZ,
+      initSnap.groundForecourtY,
+      (waypoints, finalStandPos, userStandPos) => {
+        avatarRig?.escortAlongWaypoints(waypoints, finalStandPos, userStandPos);
+      }
     );
     rig.setNavigator(navigator);
-    if (options.courtyardCallbacks) {
-      rig.setCallbacks({
-        onFocusedDoorChange: options.courtyardCallbacks.onFocusedDoorChange,
-        onWingDoorEnterCommit: options.courtyardCallbacks.onWingDoorEnterCommit,
-        onExteriorPhaseChange: options.courtyardCallbacks.onExteriorPhaseChange,
-      });
-    }
+
+    rig.setCallbacks({
+      onFocusedDoorChange: options.courtyardCallbacks?.onFocusedDoorChange,
+      onWingDoorEnterCommit: options.courtyardCallbacks?.onWingDoorEnterCommit,
+      onExteriorPhaseChange: options.courtyardCallbacks?.onExteriorPhaseChange,
+      onDoorOpenRequest: (actId, opening) => {
+        if (opening) {
+          void zoneManager?.prewarmRoom(actId);
+        }
+      },
+      onExitGateOpenRequest: () => {
+        zoneManager?.notifyExitToExteriorRequested();
+      },
+    });
 
     if (activeZone === 'courtyard') {
       rig.forceInsideCourtyard();
@@ -561,7 +554,6 @@ export async function mountUnifiedPalaceStage(
       rig.resetToExterior();
     }
 
-    // Update camera & portal stencil visibility once cleanly before compileAsync
     rig.update(camera, {
       dtSec: 0.016,
       elapsedSec: 0,
@@ -571,57 +563,12 @@ export async function mountUnifiedPalaceStage(
       aspect: viewportW / viewportH,
       reducedMotion,
     });
-    syncSceneVisibilityForRig();
+    zoneManager.syncForFrame(rig, 0, camera);
+    avatarRig.syncForZone(zoneManager.getSnapshot().activeStreamZone);
 
-    // Warm shaders with both groups temporarily visible so no compile hitch happens when opening doors
-    const prevHallVisible = hallHandle.group.visible;
-    const prevExtVisible = exteriorHandle.group.visible;
-    hallHandle.group.visible = true;
-    exteriorHandle.group.visible = true;
-
-    traceStep('compiling-shaders');
-    const glCtx = lease.renderer.getContext();
-    const supportsParallelCompile = Boolean(
-      glCtx && typeof glCtx.getExtension === 'function' && glCtx.getExtension('KHR_parallel_shader_compile')
-    );
-    const compileStart = performance.now();
-    const maybeCompileAsync = lease.renderer as THREE.WebGLRenderer & {
-      compileAsync?: (
-        targetScene: THREE.Object3D,
-        targetCamera: THREE.Camera
-      ) => Promise<void>;
-    };
-    if (supportsParallelCompile && typeof maybeCompileAsync.compileAsync === 'function') {
-      await maybeCompileAsync.compileAsync(scene, camera);
-      compileMode = 'compileAsync';
-    } else {
-      lease.renderer.compile(scene, camera);
-      compileMode = 'compileSync';
-    }
     compileDurationMs = Number((performance.now() - compileStart).toFixed(2));
-    traceStep('shaders-compiled');
-
-    hallHandle.group.visible = prevHallVisible;
-    exteriorHandle.group.visible = prevExtVisible;
-
-    if (disposed || abortController.signal.aborted) {
-      throw new Error('UnifiedPalaceStage aborted after shader warmup.');
-    }
-
-    syncState({
-      qualityTier,
-      deviceDpr,
-      viewportWidth: viewportW,
-      viewportHeight: viewportH,
-      cameraPose: activePose,
-    });
-
     traceStep('rendering-first-frame');
-    if (composer && !stencilActiveNow && qualityTier !== 'performance') {
-      composer.render();
-    } else {
-      lease.renderer.render(scene, camera);
-    }
+    renderActivePipeline();
     traceStep('ready');
     const readyTelemetry = captureTelemetry();
     options.onTelemetry?.(readyTelemetry);
@@ -629,7 +576,7 @@ export async function mountUnifiedPalaceStage(
 
     let lastTelemetryPushMs = 0;
     unregisterRaf = sandbox.registerRaf((dtMs, elapsedMs) => {
-      if (disposed || !lease || !scene || !camera || !rig || !exteriorHandle || !hallHandle || lease.isReleased()) {
+      if (disposed || !lease || !scene || !camera || !rig || !zoneManager || lease.isReleased()) {
         return;
       }
       if (lease.getContextLostCount() > lease.getContextRestoredCount()) {
@@ -640,6 +587,7 @@ export async function mountUnifiedPalaceStage(
       const dtSec = dtMs * 0.001;
       stepSpring(dtSec, activePose.x, activePose.y);
 
+      rig.setHallHandle(zoneManager.getHallHandle());
       const rs = rig.update(camera, {
         dtSec,
         elapsedSec,
@@ -650,20 +598,20 @@ export async function mountUnifiedPalaceStage(
         reducedMotion,
       });
 
-      syncSceneVisibilityForRig();
-      exteriorHandle.update(elapsedSec);
-      if (hallHandle.group.visible) {
-        hallHandle.update(elapsedSec, camera);
-        cachedVisibleDoors = hallHandle.countVisibleWingDoors(camera);
+      zoneManager.syncForFrame(rig, elapsedSec, camera);
+      const snap = zoneManager.getSnapshot();
+      avatarRig?.syncForZone(snap.activeStreamZone);
+      avatarRig?.update(dtSec);
+
+      activeZone = rs.insideMansion ? 'courtyard' : 'gate';
+      const hall = zoneManager.getHallHandle();
+      if (hall && snap.grandHallVisible) {
+        cachedVisibleDoors = hall.countVisibleWingDoors(camera);
       } else {
         cachedVisibleDoors = 0;
       }
 
-      if (composer && !stencilActiveNow && qualityTier !== 'performance') {
-        composer.render();
-      } else {
-        lease.renderer.render(scene, camera);
-      }
+      renderActivePipeline();
 
       if (rs.insideMansion && options.onSealScreenOffset) {
         options.onSealScreenOffset({ offsetX: 0, offsetY: 0, scale: 1 });
@@ -673,7 +621,7 @@ export async function mountUnifiedPalaceStage(
         lastTelemetryPushMs = elapsedMs;
         options.onTelemetry?.(captureTelemetry());
       }
-    }, 'photorealistic-mansion-loop');
+    }, 'zone-streamed-mansion-loop');
 
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver((entries) => {
@@ -696,6 +644,7 @@ export async function mountUnifiedPalaceStage(
     return {
       setDoorOpenProgress(progress: number): void {
         if (progress > 0.5) {
+          void zoneManager?.prewarmGrandHall();
           rig?.tapExteriorGate();
         }
       },
@@ -707,19 +656,26 @@ export async function mountUnifiedPalaceStage(
       setSealEngaged(): void {},
       triggerSealMilestonePulse(): void {},
       triggerSealUnlockSurge(): void {
+        void zoneManager?.prewarmGrandHall();
         rig?.tapExteriorGate();
       },
       startGateFlyThrough(flyOptions?: GateFlyThroughOptions): void {
+        void zoneManager?.prewarmGrandHall();
         rig?.tapExteriorGate();
         flyOptions?.onThresholdCrossed?.();
       },
       flyBackToGate(backOptions?: FlyBackToGateOptions): void {
-        rig?.resetToExterior();
-        syncSceneVisibilityForRig();
-        backOptions?.onGateRestored?.();
+        if (!zoneManager || !rig) return;
+        void zoneManager.prewarmExterior().then(() => {
+          if (disposed || !rig || !zoneManager || !camera) return;
+          rig.resetToExterior();
+          zoneManager.syncForFrame(rig, 0, camera);
+          avatarRig?.syncForZone('EXTERIOR_ESTATE');
+          backOptions?.onGateRestored?.();
+        });
       },
       setWingDoorNamesCanvases(entries: readonly WingDoorPlaqueCanvasEntry[]): void {
-        hallHandle?.setWingDoorNamesCanvases(entries);
+        zoneManager?.applyWingDoorPlaques(entries);
       },
       applyDroneScrollDelta(deltaNormalized: number): void {
         rig?.applyScrollDelta(deltaNormalized);
@@ -731,13 +687,15 @@ export async function mountUnifiedPalaceStage(
         rig?.applyFppLookDelta(deltaYawRad, deltaPitchRad);
       },
       tapExteriorGate(): boolean {
+        void zoneManager?.prewarmGrandHall();
         return rig?.tapExteriorGate() ?? false;
       },
       toggleExteriorGate(): boolean {
+        void zoneManager?.prewarmGrandHall();
         return rig?.toggleExteriorGate() ?? false;
       },
       handleCanvasTap(normalizedX: number, normalizedY: number): string | null {
-        if (disposed || !rig || !camera || !raycaster || !rayPointer || !exteriorHandle || !hallHandle) {
+        if (disposed || !rig || !camera || !raycaster || !rayPointer || !zoneManager) {
           return null;
         }
         camera.updateMatrixWorld();
@@ -745,23 +703,55 @@ export async function mountUnifiedPalaceStage(
         raycaster.setFromCamera(rayPointer, camera);
 
         const rs = rig.getState();
+        const ext = zoneManager.getExteriorHandle();
+        const hall = zoneManager.getHallHandle();
+        const room = zoneManager.getActiveRoomHandle();
+        const snap = zoneManager.getSnapshot();
+
         if (!rs.insideMansion) {
-          const hits = raycaster.intersectObjects(exteriorHandle.getGateHitMeshes(), false);
+          if (!ext) return null;
+          const hits = raycaster.intersectObjects(ext.getGateHitMeshes(), false);
           if (hits.length > 0) {
             if (rs.approachProgress < 0.88) {
               if (rig.walkToExteriorGate()) {
                 return '__gate__';
               }
-            } else if (rig.toggleExteriorGate()) {
-              return '__gate__';
+            } else {
+              void zoneManager.prewarmGrandHall();
+              if (rig.toggleExteriorGate()) {
+                return '__gate__';
+              }
             }
           }
           return null;
         }
 
+        // Inside Active Room (GRAND_HALL hibernated): interact with room exit door & room photo frames
+        if (snap.activeRoomId !== null && room) {
+          const roomHits = raycaster.intersectObjects(room.getWallTapHitMeshes(), false);
+          const firstHit = roomHits[0]?.object;
+          if (!firstHit) return null;
+
+          const exitActId = firstHit.userData?.roomExitDoorActId;
+          if (typeof exitActId === 'string') {
+            zoneManager.notifyRoomExitDoorTapped(exitActId);
+            rig.walkOutOfRoom(exitActId);
+            return exitActId;
+          }
+
+          const rawTapId = firstHit.userData?.tapTargetId;
+          if (typeof rawTapId === 'string' && rig.walkToWallTarget(rawTapId)) {
+            return rawTapId;
+          }
+          return null;
+        }
+
+        if (!hall) return null;
+
         const allInteractive = [
-          ...hallHandle.getRaycastHitMeshes(),
-          ...hallHandle.getWallTapHitMeshes(),
+          ...hall.getRaycastHitMeshes(),
+          ...hall.getWallTapHitMeshes(),
+          ...(room ? room.getWallTapHitMeshes() : []),
         ];
         const hits = raycaster.intersectObjects(allInteractive, false);
         const firstHit = hits[0]?.object;
@@ -772,8 +762,9 @@ export async function mountUnifiedPalaceStage(
 
         const rawActId = firstHit.userData?.actId;
         if (typeof rawActId === 'string') {
+          void zoneManager.prewarmRoom(rawActId);
           const anchor =
-            hallHandle.getWingDoorWorldAnchors().find((a) => a.actId === rawActId) ?? null;
+            hall.getWingDoorWorldAnchors().find((a) => a.actId === rawActId) ?? null;
           if (anchor) {
             const dist = Math.hypot(
               anchor.worldPosition[0] - rs.cameraX,
@@ -781,7 +772,11 @@ export async function mountUnifiedPalaceStage(
             );
             const sameFloor = Math.abs(anchor.yBase - rs.groundFloorY) < 0.85;
             if (dist < 3.1 && sameFloor) {
-              rig.focusDoor(anchor);
+              if (rig.getDoorOpenProgress(rawActId) >= 0.35) {
+                rig.walkIntoRoom(rawActId);
+              } else {
+                rig.focusDoor(anchor);
+              }
             } else if (!rig.walkToWingDoor(rawActId)) {
               rig.focusDoor(anchor);
             }
@@ -790,20 +785,30 @@ export async function mountUnifiedPalaceStage(
         }
 
         const rawTapId = firstHit.userData?.tapTargetId;
-        if (typeof rawTapId === 'string' && rig.walkToWallTarget(rawTapId)) {
-          return rawTapId;
+        if (typeof rawTapId === 'string') {
+          if (rawTapId === 'entrance-exit') {
+            zoneManager.notifyExitToExteriorRequested();
+          }
+          if (rig.walkToWallTarget(rawTapId)) {
+            return rawTapId;
+          }
         }
 
         rig.focusDoor(null);
         return null;
       },
       focusWingDoor(actId: string | null): void {
-        if (!rig || !hallHandle) return;
+        if (!rig || !zoneManager) return;
+        const hall = zoneManager.getHallHandle();
         if (actId === null) {
           rig.focusDoor(null);
           return;
         }
-        const anchor = hallHandle.getWingDoorWorldAnchors().find((a) => a.actId === actId) ?? null;
+        void zoneManager.prewarmRoom(actId);
+        const anchor =
+          (hall?.getWingDoorWorldAnchors() ?? computeHallDoorAnchors(0)).find(
+            (a) => a.actId === actId
+          ) ?? null;
         rig.focusDoor(anchor);
       },
       setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void {
@@ -811,19 +816,49 @@ export async function mountUnifiedPalaceStage(
           onFocusedDoorChange: callbacks.onFocusedDoorChange,
           onWingDoorEnterCommit: callbacks.onWingDoorEnterCommit,
           onExteriorPhaseChange: callbacks.onExteriorPhaseChange,
+          onDoorOpenRequest: (actId, opening) => {
+            if (opening) {
+              void zoneManager?.prewarmRoom(actId);
+            }
+          },
+          onExitGateOpenRequest: () => {
+            zoneManager?.notifyExitToExteriorRequested();
+          },
         });
       },
+      setAvatarState(nextState: AvatarCompanionState): void {
+        avatarRig?.setState(nextState);
+      },
+      getAvatarState(): AvatarCompanionState {
+        return avatarRig?.getState() ?? 'hidden';
+      },
+      escortAlongWaypoints(
+        waypoints: readonly (readonly [number, number, number])[],
+        finalStandPos: readonly [number, number, number],
+        userStandPos: readonly [number, number, number]
+      ): void {
+        avatarRig?.escortAlongWaypoints(waypoints, finalStandPos, userStandPos);
+      },
       syncPalaceZone(zone: 'gate' | 'courtyard'): void {
-        if (disposed || !rig) return;
+        if (disposed || !rig || !zoneManager || !camera) return;
         const rs = rig.getState();
         if (zone === 'courtyard') {
-          if (!rs.insideMansion) {
-            rig.forceInsideCourtyard();
-          }
+          void zoneManager.prewarmGrandHall().then(() => {
+            if (disposed || !rig || !zoneManager || !camera) return;
+            if (!rig.getState().insideMansion) {
+              rig.forceInsideCourtyard();
+            }
+            zoneManager.syncForFrame(rig, 0, camera);
+            avatarRig?.syncForZone('GRAND_HALL');
+          });
         } else if (rs.insideMansion) {
-          rig.resetToExterior();
+          void zoneManager.prewarmExterior().then(() => {
+            if (disposed || !rig || !zoneManager || !camera) return;
+            rig.resetToExterior();
+            zoneManager.syncForFrame(rig, 0, camera);
+            avatarRig?.syncForZone('EXTERIOR_ESTATE');
+          });
         }
-        syncSceneVisibilityForRig();
       },
       getGateFlyThroughTelemetry(): GateFlyThroughTelemetry {
         const rs = rig?.getState();
@@ -836,26 +871,36 @@ export async function mountUnifiedPalaceStage(
       },
       getPalaceStageTelemetry(): PalaceStageTelemetry {
         const rs = rig?.getState();
-        const size = exteriorHandle?.glbSizeMeters ?? [0, 0, 0];
+        const snap = zoneManager?.getSnapshot();
+        const hall = zoneManager?.getHallHandle();
         return {
           activeZone,
+          streamZone: snap?.activeStreamZone ?? 'EXTERIOR_ESTATE',
           flyProgress: rs?.entryProgress ?? 0,
           doorOpenProgress: rs?.doorOpenProgress ?? 0,
           cameraPosition: [rs?.cameraX ?? 0, rs?.cameraY ?? 1.65, rs?.cameraZ ?? 42],
           cameraEyeHeightY: rs?.cameraY ?? 1.65,
           fppYawRad: rs?.fppYawRad ?? 0,
           fppPitchRad: rs?.fppPitchRad ?? 0,
-          doorDepthSpreadZ: hallHandle?.getDoorDepthSpreadZ() ?? 0,
+          doorDepthSpreadZ: hall?.getDoorDepthSpreadZ() ?? 11.98,
           visibleWingDoorsCount: cachedVisibleDoors,
-          mansionRendered: Boolean(hallHandle && !disposed),
-          exteriorLoaded: Boolean(exteriorHandle && !disposed),
-          exteriorSizeMeters: size,
+          mansionRendered: Boolean(hall && snap?.grandHallVisible && !disposed),
+          exteriorLoaded: Boolean(snap?.exteriorLoaded && !disposed),
+          grandHallLoaded: Boolean(snap?.grandHallLoaded && !disposed),
+          grandHallVisible: Boolean(snap?.grandHallVisible && !disposed),
+          activeRoomId: snap?.activeRoomId ?? null,
+          loadedRoomIds: snap?.loadedRoomIds ?? [],
+          activeShadowCasters: snap?.activeShadowCasters ?? 0,
+          avatarPersistentInScene: Boolean(scene && avatarRig?.isPersistentInScene(scene)),
+          avatarState: avatarRig?.getState() ?? 'hidden',
+          avatarPosition: avatarRig?.getPosition() ?? [0, 0, -2],
+          exteriorSizeMeters: snap?.glbSizeMeters ?? [0, 0, 0],
           approachProgress: rs?.approachProgress ?? 0,
           gateOpenedByTap: rs?.gateOpenedByTap ?? false,
           entryProgress: rs?.entryProgress ?? 0,
           onStaircase: rs?.onStaircase ?? false,
           floorLevel: rs?.floorLevel ?? 'exterior',
-          groundFloorY: rs?.groundFloorY ?? exteriorHandle?.groundForecourtY ?? -2.84,
+          groundFloorY: rs?.groundFloorY ?? snap?.groundForecourtY ?? -2.84,
           stairProgress: rs?.stairProgress ?? 0,
           droneScrollProgress: rs?.insideMansion ? 1 : rs?.approachProgress ?? 0,
           focusedActId: rs?.focusedActId ?? null,
@@ -864,7 +909,7 @@ export async function mountUnifiedPalaceStage(
           ibEnvironmentReady: Boolean(envHandle && scene?.environment),
           autoWalking: rs?.autoWalking ?? false,
           autoWalkTargetId: rs?.autoWalkTargetId ?? null,
-          avatarAnchors: hallHandle?.getAvatarAnchorSnapshot(),
+          avatarAnchors: avatarRig?.getAnchorSnapshot() ?? hall?.getAvatarAnchorSnapshot(),
         };
       },
       syncState,

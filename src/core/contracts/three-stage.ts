@@ -129,8 +129,30 @@ export interface FlyBackToGateOptions {
 
 export type PalaceFloorLevel = 'exterior' | 'ground' | 'balcony';
 
+export type SpatialStreamZone =
+  | 'EXTERIOR_ESTATE'
+  | 'GRAND_HALL'
+  | 'ROOM_1'
+  | 'ROOM_2'
+  | 'ROOM_3'
+  | 'ROOM_4'
+  | 'ROOM_5'
+  | 'ROOM_6'
+  | 'ROOM_7'
+  | 'ROOM_8'
+  | 'ROOM_9';
+
+export type AvatarCompanionState =
+  | 'hidden'
+  | 'entrance_welcome'
+  | 'kneeling_rose'
+  | 'reciting_ghazal'
+  | 'escorting'
+  | 'idle_beside';
+
 export interface PalaceStageTelemetry {
   readonly activeZone: PalaceZone;
+  readonly streamZone: SpatialStreamZone;
   readonly flyProgress: number;
   readonly doorOpenProgress: number;
   readonly cameraPosition: readonly [number, number, number];
@@ -141,6 +163,14 @@ export interface PalaceStageTelemetry {
   readonly visibleWingDoorsCount: number;
   readonly mansionRendered: boolean;
   readonly exteriorLoaded: boolean;
+  readonly grandHallLoaded: boolean;
+  readonly grandHallVisible: boolean;
+  readonly activeRoomId: string | null;
+  readonly loadedRoomIds: readonly string[];
+  readonly activeShadowCasters: number;
+  readonly avatarPersistentInScene: boolean;
+  readonly avatarState: AvatarCompanionState;
+  readonly avatarPosition: readonly [number, number, number];
   readonly exteriorSizeMeters: readonly [number, number, number];
   readonly approachProgress: number;
   readonly gateOpenedByTap: boolean;
@@ -161,6 +191,7 @@ export interface PalaceStageTelemetry {
 
 export interface PalaceAvatarAnchorSnapshot {
   readonly entranceGreetingPosition: readonly [number, number, number];
+  readonly entranceCelebrationPosition: readonly [number, number, number];
   readonly companionGuidePosition: readonly [number, number, number];
   readonly companionGuideYawRad: number;
   readonly ceilingBlastEmitterPosition: readonly [number, number, number];
@@ -198,6 +229,13 @@ export interface SadarDarwaza3DHandle {
   handleCanvasTap(normalizedX: number, normalizedY: number): string | null;
   focusWingDoor(actId: string | null): void;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;
+  setAvatarState(state: AvatarCompanionState): void;
+  getAvatarState(): AvatarCompanionState;
+  escortAlongWaypoints(
+    waypoints: readonly (readonly [number, number, number])[],
+    finalStandPos: readonly [number, number, number],
+    userStandPos: readonly [number, number, number]
+  ): void;
   syncState(input: ThreeStageSyncInput): void;
   getTelemetry(): Gate3DTelemetry;
   dispose(): VramSnapshot;
