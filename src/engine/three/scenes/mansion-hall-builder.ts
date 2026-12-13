@@ -1864,7 +1864,12 @@ export function buildMansionHall(
     tapBirthdayLetter(camera: THREE.PerspectiveCamera): boolean {
       camera.getWorldPosition(birthdayCamPosTmp);
       camera.getWorldDirection(birthdayCamFwdTmp);
-      return birthdayMoment.handleLetterTapped(birthdayCamPosTmp, birthdayCamFwdTmp, camera.aspect);
+      return birthdayMoment.handleLetterTapped(
+        birthdayCamPosTmp,
+        birthdayCamFwdTmp,
+        camera.aspect,
+        camera.fov
+      );
     },
     closeBirthdayLetter: () => birthdayMoment.closeLetter(),
     getBirthdayStage: () => birthdayMoment.getStage(),

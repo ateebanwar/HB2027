@@ -13,8 +13,6 @@ export interface PalaceHudProps {
   readonly acts: readonly ActDefinition[];
   readonly diwan: DiwanSnapshot;
   readonly audioState: SynthEngineSnapshot;
-  readonly gyroEnabled?: boolean;
-  readonly onToggleGyro?: () => void;
   readonly onUnlockAudio: () => Promise<unknown>;
   readonly onToggleMute: (muted: boolean) => void;
   readonly onStepBack: () => void;
@@ -45,8 +43,6 @@ export function PalaceHud({
   acts,
   diwan,
   audioState,
-  gyroEnabled = false,
-  onToggleGyro,
   onUnlockAudio,
   onToggleMute,
   onStepBack,
@@ -97,7 +93,7 @@ export function PalaceHud({
         </div>
       )}
 
-      {/* Top-Right: Gyroscope 360 FPP Toggle/Recenter + Audio Mute / Unlock Toggle */}
+      {/* Top-Right: Audio Mute / Unlock Toggle */}
       <div
         className="fixed z-30 flex items-center gap-2"
         style={{
@@ -105,27 +101,6 @@ export function PalaceHud({
           right: 'max(0.75rem, calc(var(--safe-right) + 0.5rem))',
         }}
       >
-        {onToggleGyro && (
-          <button
-            type="button"
-            data-hud-gyro="true"
-            data-gyro-enabled={String(gyroEnabled)}
-            aria-pressed={gyroEnabled}
-            aria-label={gyroEnabled ? 'Recenter or toggle 360 gyroscope look' : 'Enable 360 gyroscope look'}
-            onClick={onToggleGyro}
-            className={`qasr-neumorph flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full text-[#f5d684] transition-all active:scale-95 ${
-              gyroEnabled
-                ? 'ring-1 ring-[#f5d684]/55 shadow-[0_0_14px_rgba(212,175,55,0.25)]'
-                : 'text-[#95aeb2]'
-            }`}
-          >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
-              <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.85" />
-              <ellipse cx="12" cy="12" rx="8.5" ry="3.4" stroke="currentColor" strokeWidth="1.3" />
-              <circle cx="12" cy="12" r="1.6" fill="currentColor" />
-            </svg>
-          </button>
-        )}
         <button
           type="button"
           data-hud-audio="true"

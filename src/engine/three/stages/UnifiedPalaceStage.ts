@@ -792,21 +792,24 @@ export async function mountUnifiedPalaceStage(
           return null;
         }
 
-        const birthdayHits = raycaster.intersectObjects(hall.getBirthdayHitMeshes(), false);
-        const firstBirthdayHit = birthdayHits[0]?.object;
-        const bdayInteract = firstBirthdayHit?.userData?.birthdayInteract;
-        if (bdayInteract === 'balloon') {
-          const distToBalloon = Math.hypot(rs.cameraX, rs.cameraZ - -3.35);
-          if (distToBalloon <= 7.5 && rs.groundFloorY < 1.2) {
+        // Tier 1: Strict Foreground Hero Layer (evaluated FIRST & exclusively when balloon/letter active)
+        const activeBdayStage = hall.getBirthdayStage();
+        if (
+          activeBdayStage === 'balloon_ready' ||
+          activeBdayStage === 'popping' ||
+          activeBdayStage === 'letter_floating'
+        ) {
+          const birthdayHits = raycaster.intersectObjects(hall.getBirthdayHitMeshes(), false);
+          const firstBirthdayHit = birthdayHits[0]?.object;
+          const bdayInteract = firstBirthdayHit?.userData?.birthdayInteract;
+          if (bdayInteract === 'balloon' && activeBdayStage === 'balloon_ready') {
             if (hall.tapBirthdayBalloon(camera)) {
               return '__birthday_balloon__';
             }
-          } else if (rig.walkToWallTarget('birthday-balloon')) {
-            return 'birthday-balloon';
-          }
-        } else if (bdayInteract === 'letter') {
-          if (hall.tapBirthdayLetter(camera)) {
-            return '__birthday_letter__';
+          } else if (bdayInteract === 'letter') {
+            if (hall.tapBirthdayLetter(camera)) {
+              return '__birthday_letter__';
+            }
           }
         }
 

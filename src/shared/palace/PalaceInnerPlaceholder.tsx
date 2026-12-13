@@ -6,6 +6,10 @@ import type { ActDefinition, ActId, ChamberId } from '@core/contracts/chamber';
 import type { UrduCouplet } from '@core/contracts/blueprint';
 import type { PalaceLocation } from '@core/contracts/navigation';
 import type { BirthdayMomentStage } from '@core/contracts/three-stage';
+import {
+  createTouchLookJoystickController,
+  type TouchLookJoystickController,
+} from '@engine/input/touch-look-joystick';
 import { chamberRegistry } from '@registry/resolver';
 import { NastaleeqText } from '@shared/typography/NastaleeqText';
 
@@ -18,7 +22,7 @@ export interface PalaceInnerPlaceholderProps {
   readonly onDroneScrollDelta: (deltaNormalized: number) => void;
   readonly onDroneHorizontalDelta: (deltaNormalized: number) => void;
   readonly onFppLookDelta: (deltaYawRad: number, deltaPitchRad: number) => void;
-  readonly onCanvasTap: (normalizedX: number, normalizedY: number) => void;
+  readonly onCanvasTap: (normalizedX: number, normalizedY: number) => string | null | void;
   readonly onUnfocusDoor: () => void;
   readonly onOpenCorridor: (actId: ActId) => void;
   readonly onEnterChamber: (actId: ActId, chamberId: ChamberId) => void;
@@ -45,16 +49,16 @@ export function PalaceInnerPlaceholder({
   onStepBack,
 }: PalaceInnerPlaceholderProps) {
   const gestureSurfaceRef = useRef<HTMLDivElement | null>(null);
-  const pointerDownRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    lastX: number;
-    lastY: number;
-    movedPx: number;
-  } | null>(null);
+  const joystickRef = useRef<TouchLookJoystickController | null>(null);
   const twoFingerRef = useRef<number | null>(null);
   const walkHoldRafRef = useRef<number>(0);
+
+  const getJoystick = (): TouchLookJoystickController => {
+    if (!joystickRef.current) {
+      joystickRef.current = createTouchLookJoystickController();
+    }
+    return joystickRef.current;
+  };
 
   const stopHoldWalk = () => {
     if (walkHoldRafRef.current !== 0 && typeof window !== 'undefined') {
@@ -98,7 +102,8 @@ export function PalaceInnerPlaceholder({
 
     const handleTouchStart = (event: TouchEvent) => {
       if (event.touches.length === 2) {
-        pointerDownRef.current = null;
+        getJoystick().cancel();
+        el.setAttribute('data-gesture-mode', 'idle');
         twoFingerRef.current = (event.touches[0]!.clientY + event.touches[1]!.clientY) * 0.5;
       } else if (event.touches.length < 2) {
         twoFingerRef.current = null;
@@ -143,62 +148,67 @@ export function PalaceInnerPlaceholder({
         data-palace-inner="courtyard"
         data-focused-door={focusedDoor?.actId ?? 'none'}
         data-birthday-stage={birthdayStage}
+        data-gesture-mode="idle"
         className="fixed inset-0 z-10 touch-none select-none"
         onPointerDown={(e) => {
           if (twoFingerRef.current !== null) return;
-          pointerDownRef.current = {
-            pointerId: e.pointerId,
-            startX: e.clientX,
-            startY: e.clientY,
-            lastX: e.clientX,
-            lastY: e.clientY,
-            movedPx: 0,
-          };
+          getJoystick().onPointerDown(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+          gestureSurfaceRef.current?.setAttribute('data-gesture-mode', 'undecided');
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {}
         }}
         onPointerMove={(e) => {
           if (twoFingerRef.current !== null) return;
-          const active = pointerDownRef.current;
-          if (!active || active.pointerId !== e.pointerId) return;
-          const totalMove = Math.hypot(e.clientX - active.startX, e.clientY - active.startY);
-          active.movedPx = Math.max(active.movedPx, totalMove);
-
-          const dx = e.clientX - active.lastX;
-          const dy = e.clientY - active.lastY;
-          active.lastX = e.clientX;
-          active.lastY = e.clientY;
-
-          if (active.movedPx >= 5) {
-            const vw = Math.max(320, window.innerWidth || 390);
-            const vh = Math.max(360, window.innerHeight || 800);
-            // Unrestricted 360-deg horizontal yaw + deep vertical pitch (-75 deg down .. +80 deg up)
-            const dYaw = (-dx / vw) * 3.15;
-            const dPitch = (-dy / vh) * 2.35;
-            onFppLookDelta(dYaw, dPitch);
+          const res = getJoystick().onPointerMove(
+            e.pointerId,
+            e.clientX,
+            e.clientY,
+            window.innerWidth || 390,
+            window.innerHeight || 800
+          );
+          if (!res.handled) return;
+          gestureSurfaceRef.current?.setAttribute('data-gesture-mode', res.mode);
+          if (res.mode === 'walk') {
+            if (res.walkDelta !== 0) {
+              onDroneScrollDelta(res.walkDelta);
+            }
+            return;
+          }
+          if (res.mode === 'look_joystick' && (res.yawDelta !== 0 || res.pitchDelta !== 0)) {
+            onFppLookDelta(res.yawDelta, res.pitchDelta);
           }
         }}
         onPointerUp={(e) => {
-          const active = pointerDownRef.current;
-          pointerDownRef.current = null;
-          if (!active || active.pointerId !== e.pointerId) return;
-          if (active.movedPx < 10) {
-            const w = Math.max(1, window.innerWidth);
-            const h = Math.max(1, window.innerHeight);
-            const nx = (e.clientX / w) * 2 - 1;
-            const ny = -(e.clientY / h) * 2 + 1;
-            onCanvasTap(nx, ny);
+          try {
+            if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+          } catch {}
+          const up = getJoystick().onPointerUp(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+          gestureSurfaceRef.current?.setAttribute('data-gesture-mode', 'idle');
+          if (!up.handled || !up.isTap) return;
+          const w = Math.max(1, window.innerWidth);
+          const h = Math.max(1, window.innerHeight);
+          const nx = (e.clientX / w) * 2 - 1;
+          const ny = -(e.clientY / h) * 2 + 1;
+          const hitResult = onCanvasTap(nx, ny);
+          if (hitResult === '__birthday_balloon__' || hitResult === '__birthday_letter__') {
+            e.stopPropagation();
           }
         }}
-        onPointerCancel={() => {
-          pointerDownRef.current = null;
+        onPointerCancel={(e) => {
+          getJoystick().cancel(e.pointerId);
+          gestureSurfaceRef.current?.setAttribute('data-gesture-mode', 'idle');
         }}
       >
-        {/* Minimal top-center Urdu whisper pill (< 7% viewport height, clear of Back + Gyro + Audio HUD) */}
+        {/* Minimal top-center Urdu whisper pill (< 7% viewport height, clear of Back + Audio HUD) */}
         <div
           className="pointer-events-none fixed flex justify-center"
           style={{
             top: 'max(0.75rem, calc(var(--safe-top) + 0.5rem))',
             left: 'max(3.75rem, calc(var(--safe-left) + 3.5rem))',
-            right: 'max(7.25rem, calc(var(--safe-right) + 7.0rem))',
+            right: 'max(4.25rem, calc(var(--safe-right) + 4.0rem))',
           }}
         >
           <div className="qasr-neumorph inline-flex max-h-[54px] max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-full border border-[#d4af37]/35 bg-[#06131a]/75 px-3 py-1.5 backdrop-blur-md">

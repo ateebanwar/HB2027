@@ -15,14 +15,6 @@ import {
   getDeviceCapabilitiesSnapshot,
   subscribeDeviceCapabilities,
 } from '@core/device/profiler';
-import {
-  createGyroscopeFppLook,
-  type GyroscopeFppLook,
-} from '@engine/input/gyroscope-fpp-look';
-import {
-  createGyroscopeSensor,
-  type GyroscopeSensor,
-} from '@engine/input/gyroscope-sensor';
 import { PalaceProvider, usePalace } from '@engine/runtime/PalaceProvider';
 import {
   createCameraController,
@@ -103,7 +95,6 @@ function PalaceStageContent() {
   });
   const [showPreloaderOverlay, setShowPreloaderOverlay] = useState(true);
   const [isReturningToGate, setIsReturningToGate] = useState(false);
-  const [gyroEnabled, setGyroEnabled] = useState<boolean>(false);
   const [exteriorPhase, setExteriorPhase] = useState<ExteriorPhaseSnapshot>({
     approachProgress: 0,
     gateOpenedByTap: false,
@@ -116,8 +107,6 @@ function PalaceStageContent() {
   const [birthdayStage, setBirthdayStage] = useState<BirthdayMomentStage>('idle');
 
   const cameraRef = useRef<CameraController | null>(null);
-  const gyroRef = useRef<GyroscopeSensor | null>(null);
-  const gyroFppRef = useRef<GyroscopeFppLook | null>(null);
   const is3DReadyRef = useRef<boolean>(false);
   const sealBridgeRef = useRef<SealChargeBridge | null>(null);
   const sealTrackRef = useRef<HTMLDivElement | null>(null);
@@ -176,29 +165,7 @@ function PalaceStageContent() {
       }
     });
 
-    const gyro = createGyroscopeSensor();
-    gyroRef.current = gyro;
-    const unsubGyro = gyro.subscribe((tilt) => {
-      camera.setTilt(tilt);
-    });
-
-    const gyroFpp = createGyroscopeFppLook();
-    gyroFppRef.current = gyroFpp;
-    const syncGyroTimer = window.setTimeout(() => {
-      setGyroEnabled(gyroFpp.isEnabled());
-    }, 0);
-    const unsubGyroFpp = gyroFpp.subscribe((dYaw, dPitch) => {
-      sealBridgeRef.current?.applyFppLookDelta(dYaw, dPitch);
-    });
-
     return () => {
-      window.clearTimeout(syncGyroTimer);
-      unsubGyroFpp();
-      gyroFpp.dispose();
-      gyroFppRef.current = null;
-      unsubGyro();
-      gyro.dispose();
-      gyroRef.current = null;
       unsubCam();
       camera.dispose();
       cameraRef.current = null;
@@ -244,30 +211,8 @@ function PalaceStageContent() {
 
   const handleUnlockStart = useCallback(() => {
     void unlockAudio();
-    if (gyroRef.current) {
-      void gyroRef.current.requestPermission();
-    }
-    const fppGyro = gyroFppRef.current;
-    if (fppGyro && !fppGyro.isEnabled() && fppGyro.getPermissionState() === 'prompt') {
-      void fppGyro.enable().then((res) => {
-        setGyroEnabled(res === 'granted');
-      });
-    }
     playAudioChime('tap');
   }, [playAudioChime, unlockAudio]);
-
-  const handleToggleGyro = useCallback(() => {
-    const fppGyro = gyroFppRef.current;
-    if (!fppGyro) return;
-    if (fppGyro.isEnabled()) {
-      fppGyro.disable();
-      setGyroEnabled(false);
-    } else {
-      void fppGyro.enable().then((res) => {
-        setGyroEnabled(res === 'granted');
-      });
-    }
-  }, []);
 
   const handleChargeStep = useCallback(
     (progress: number) => {
@@ -340,7 +285,7 @@ function PalaceStageContent() {
   );
 
   const handleCanvasTap = useCallback(
-    (normalizedX: number, normalizedY: number) => {
+    (normalizedX: number, normalizedY: number): string | null => {
       const hitActId = sealBridgeRef.current?.handleCanvasTap(normalizedX, normalizedY) ?? null;
       if (hitActId === '__birthday_balloon__') {
         playAudioChime('balloon-pop');
@@ -349,6 +294,7 @@ function PalaceStageContent() {
       } else if (hitActId) {
         playAudioChime('tap');
       }
+      return hitActId;
     },
     [playAudioChime]
   );
@@ -576,8 +522,6 @@ function PalaceStageContent() {
           acts={acts}
           diwan={diwan}
           audioState={audioState}
-          gyroEnabled={gyroEnabled}
-          onToggleGyro={handleToggleGyro}
           onUnlockAudio={unlockAudio}
           onToggleMute={setAudioMuted}
           onStepBack={handleStepBack}

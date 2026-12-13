@@ -9,7 +9,12 @@ export interface BirthdayBalloonAndLetterHandle {
   getStage(): BirthdayMomentStage;
   triggerEntranceBalloon(): void;
   handleBalloonTapped(camPos: THREE.Vector3, camForward: THREE.Vector3): boolean;
-  handleLetterTapped(camPos: THREE.Vector3, camForward: THREE.Vector3, camAspect: number): boolean;
+  handleLetterTapped(
+    camPos: THREE.Vector3,
+    camForward: THREE.Vector3,
+    camAspect: number,
+    camFovDeg?: number
+  ): boolean;
   closeLetter(): boolean;
   setWarmupVisible(visible: boolean): void;
   reset(): void;
@@ -160,74 +165,147 @@ function wrapUrduLine(
   return lines;
 }
 
+function drawCornerMedallion(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = '#c99935';
+  ctx.strokeStyle = '#7e5514';
+  ctx.lineWidth = 3;
+  for (let p = 0; p < 8; p += 1) {
+    ctx.save();
+    ctx.rotate((p * Math.PI) / 4);
+    ctx.beginPath();
+    ctx.ellipse(0, -radius * 0.56, radius * 0.22, radius * 0.44, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#8b1728';
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawParchmentLetterPageCanvas(canvas: HTMLCanvasElement): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const w = canvas.width;
   const h = canvas.height;
+  const s = w / 2048;
 
-  // Warm luxury aged ivory parchment gradient
-  const paperGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.08, w * 0.5, h * 0.5, w * 0.72);
-  paperGrad.addColorStop(0, '#fcf7ec');
-  paperGrad.addColorStop(0.68, '#f5ebd6');
-  paperGrad.addColorStop(1, '#e7d7b9');
+  // Warm luxury aged ivory handmade cotton parchment gradient
+  const paperGrad = ctx.createRadialGradient(w * 0.5, h * 0.44, w * 0.08, w * 0.5, h * 0.5, w * 0.74);
+  paperGrad.addColorStop(0, '#fffcf4');
+  paperGrad.addColorStop(0.62, '#f7edd9');
+  paperGrad.addColorStop(1, '#e4d1ae');
   ctx.fillStyle = paperGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle organic paper grain fibers
-  for (let i = 0; i < 420; i += 1) {
+  // Subtle organic handmade paper grain fibers & soft gold-leaf flecks
+  for (let i = 0; i < 640; i += 1) {
     const rx = fractSeed(i * 3.17 + 1.1) * w;
     const ry = fractSeed(i * 5.71 + 4.9) * h;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(138, 106, 62, 0.045)' : 'rgba(255, 252, 245, 0.08)';
-    ctx.fillRect(rx, ry, 2 + (i % 6), 1.5);
+    ctx.fillStyle =
+      i % 9 === 0
+        ? 'rgba(212, 168, 62, 0.16)'
+        : i % 2 === 0
+          ? 'rgba(132, 98, 52, 0.055)'
+          : 'rgba(255, 253, 246, 0.12)';
+    ctx.fillRect(rx, ry, (3 + (i % 8)) * s, 2.2 * s);
   }
 
-  // Ornate Double Mughal Gold Border + Corner Rosettes
-  ctx.strokeStyle = '#b98f32';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(36, 36, w - 72, h - 72);
+  // Ornate Double Liquid-Gold Mughal Arabesque Border
+  const outerPad = 62 * s;
+  const innerPad = 96 * s;
+  const goldGrad = ctx.createLinearGradient(0, 0, w, h);
+  goldGrad.addColorStop(0, '#a67920');
+  goldGrad.addColorStop(0.5, '#e8c468');
+  goldGrad.addColorStop(1, '#9b6f1c');
 
-  ctx.strokeStyle = 'rgba(155, 114, 34, 0.55)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(54, 54, w - 108, h - 108);
+  ctx.strokeStyle = goldGrad;
+  ctx.lineWidth = 16 * s;
+  ctx.strokeRect(outerPad, outerPad, w - outerPad * 2, h - outerPad * 2);
 
-  for (const [cx, cy] of [
-    [54, 54],
-    [w - 54, 54],
-    [54, h - 54],
-    [w - 54, h - 54],
-  ] as const) {
-    ctx.fillStyle = '#c89b3c';
+  ctx.strokeStyle = 'rgba(155, 114, 34, 0.72)';
+  ctx.lineWidth = 6 * s;
+  ctx.strokeRect(innerPad, innerPad, w - innerPad * 2, h - innerPad * 2);
+
+  // Mughal scalloped inner filigree arch line
+  ctx.strokeStyle = 'rgba(196, 148, 46, 0.42)';
+  ctx.lineWidth = 3.5 * s;
+  const scallopSpan = w - innerPad * 2 - 36 * s;
+  const scallopCount = 24;
+  const scallopR = scallopSpan / (scallopCount * 2);
+  for (let i = 0; i < scallopCount; i += 1) {
+    const sx = innerPad + 18 * s + scallopR * (i * 2 + 1);
     ctx.beginPath();
-    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(sx, innerPad + 8 * s, scallopR, 0, Math.PI, false);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(sx, h - innerPad - 8 * s, scallopR, Math.PI, 0, false);
+    ctx.stroke();
   }
 
-  // Hero Urdu Title: "سالگرہ مبارک ہو، رُخسار"
+  // Corner floral medallions
+  for (const [cx, cy] of [
+    [innerPad, innerPad],
+    [w - innerPad, innerPad],
+    [innerPad, h - innerPad],
+    [w - innerPad, h - innerPad],
+  ] as const) {
+    drawCornerMedallion(ctx, cx, cy, 34 * s);
+  }
+
+  // Embossed Crimson-and-Gold Royal Crest at top center
+  const crestY = h * 0.115;
+  ctx.fillStyle = '#7e1222';
+  ctx.strokeStyle = '#d9ae4c';
+  ctx.lineWidth = 6 * s;
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, crestY, 64 * s, 44 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.direction = 'rtl';
-  ctx.fillStyle = '#6c1824';
-  ctx.shadowColor = 'rgba(212, 175, 55, 0.25)';
-  ctx.shadowBlur = 8;
-  ctx.font = 'bold 62px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
-  ctx.fillText(BIRTHDAY_LETTER_CONTENT.letterTitleUrdu, w * 0.5, h * 0.185);
+  ctx.fillStyle = '#ffe9a8';
+  ctx.font = `bold ${Math.round(44 * s)}px "Noto Nastaliq Urdu", serif`;
+  ctx.fillText(BIRTHDAY_LETTER_CONTENT.balloonHeroUrduName, w * 0.5, crestY + 4 * s);
 
-  // Gold horizontal flourish beneath title
+  // Hero Urdu Title: "سالگرہ مبارک ہو، رُخسار"
+  ctx.fillStyle = '#5e111d';
+  ctx.shadowColor = 'rgba(212, 175, 55, 0.35)';
+  ctx.shadowBlur = 14 * s;
+  ctx.font = `bold ${Math.round(126 * s)}px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif`;
+  ctx.fillText(BIRTHDAY_LETTER_CONTENT.letterTitleUrdu, w * 0.5, h * 0.225);
+
+  // Ornamental double gold divider beneath title
   ctx.shadowBlur = 0;
   ctx.strokeStyle = '#c99b38';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 5 * s;
   ctx.beginPath();
-  ctx.moveTo(w * 0.22, h * 0.265);
-  ctx.lineTo(w * 0.78, h * 0.265);
+  ctx.moveTo(w * 0.18, h * 0.305);
+  ctx.lineTo(w * 0.82, h * 0.305);
   ctx.stroke();
 
-  // Body placeholder Urdu lines wrapped cleanly
-  ctx.fillStyle = '#2d1f16';
-  ctx.font = '500 38px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
-  const maxTextWidth = w * 0.76;
-  let cursorY = h * 0.375;
-  const lineStep = 86;
+  ctx.fillStyle = '#c99b38';
+  ctx.beginPath();
+  ctx.arc(w * 0.5, h * 0.305, 10 * s, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Body Urdu lines wrapped cleanly in crisp large typography
+  ctx.fillStyle = '#241710';
+  ctx.font = `600 ${Math.round(80 * s)}px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif`;
+  const maxTextWidth = w * 0.77;
+  let cursorY = h * 0.405;
+  const lineStep = 158 * s;
 
   for (const para of BIRTHDAY_LETTER_CONTENT.letterBodyLinesUrdu) {
     const wrapped = wrapUrduLine(ctx, para, maxTextWidth);
@@ -235,13 +313,13 @@ function drawParchmentLetterPageCanvas(canvas: HTMLCanvasElement): void {
       ctx.fillText(ln, w * 0.5, cursorY);
       cursorY += lineStep;
     }
-    cursorY += 20;
+    cursorY += 28 * s;
   }
 
   // Closing Urdu signature: "نیک تمناؤں کے ساتھ"
-  ctx.fillStyle = '#7e5917';
-  ctx.font = '600 40px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
-  ctx.fillText(BIRTHDAY_LETTER_CONTENT.letterClosingUrdu, w * 0.5, Math.max(cursorY + 24, h * 0.825));
+  ctx.fillStyle = '#755010';
+  ctx.font = `bold ${Math.round(82 * s)}px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif`;
+  ctx.fillText(BIRTHDAY_LETTER_CONTENT.letterClosingUrdu, w * 0.5, Math.max(cursorY + 34 * s, h * 0.84));
   ctx.direction = 'ltr';
 }
 
@@ -250,38 +328,39 @@ function drawCoverFiligreeCanvas(canvas: HTMLCanvasElement, side: 'left' | 'righ
   if (!ctx) return;
   const w = canvas.width;
   const h = canvas.height;
+  const s = Math.min(w, h) / 512;
 
   const grad = ctx.createLinearGradient(0, 0, w, h);
-  grad.addColorStop(0, '#f3e7cf');
-  grad.addColorStop(0.5, '#f9f2e2');
-  grad.addColorStop(1, '#e4d2b0');
+  grad.addColorStop(0, '#f4e6cb');
+  grad.addColorStop(0.5, '#fcf4e3');
+  grad.addColorStop(1, '#e1cca5');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = '#c39738';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(18, 18, w - 36, h - 36);
+  ctx.strokeStyle = '#b98b2c';
+  ctx.lineWidth = 10 * s;
+  ctx.strokeRect(20 * s, 20 * s, w - 40 * s, h - 40 * s);
 
-  ctx.strokeStyle = 'rgba(164, 122, 38, 0.55)';
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(30, 30, w - 60, h - 60);
+  ctx.strokeStyle = 'rgba(155, 114, 34, 0.65)';
+  ctx.lineWidth = 4 * s;
+  ctx.strokeRect(36 * s, 36 * s, w - 72 * s, h - 72 * s);
 
-  // Ornamental gold diamond & botanical motif
-  ctx.strokeStyle = 'rgba(182, 138, 44, 0.75)';
-  ctx.lineWidth = 3;
+  // Ornamental Mughal diamond & botanical medallion motif
+  ctx.strokeStyle = 'rgba(182, 138, 44, 0.82)';
+  ctx.lineWidth = 5 * s;
   ctx.beginPath();
-  ctx.moveTo(w * 0.5, h * 0.25);
-  ctx.lineTo(w * 0.74, h * 0.5);
-  ctx.lineTo(w * 0.5, h * 0.75);
-  ctx.lineTo(w * 0.26, h * 0.5);
+  ctx.moveTo(w * 0.5, h * 0.18);
+  ctx.lineTo(w * 0.8, h * 0.5);
+  ctx.lineTo(w * 0.5, h * 0.82);
+  ctx.lineTo(w * 0.2, h * 0.5);
   ctx.closePath();
   ctx.stroke();
 
+  drawCornerMedallion(ctx, w * 0.5, h * 0.5, Math.min(w, h) * 0.11);
+
   if (side !== 'flap') {
-    ctx.fillStyle = 'rgba(148, 108, 30, 0.45)';
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.5, Math.min(w, h) * 0.08, 0, Math.PI * 2);
-    ctx.fill();
+    drawCornerMedallion(ctx, w * 0.5, h * 0.18, Math.min(w, h) * 0.055);
+    drawCornerMedallion(ctx, w * 0.5, h * 0.82, Math.min(w, h) * 0.055);
   }
 }
 
@@ -441,7 +520,7 @@ export function createBirthdayBalloonAndLetter(
     depthWrite: false,
     side: three.DoubleSide,
   });
-  const balloonHitGeo = new three.SphereGeometry(1.12, 16, 12);
+  const balloonHitGeo = new three.SphereGeometry(1.18, 16, 12);
   const balloonHitMesh = new three.Mesh(balloonHitGeo, hitProxyMat);
   balloonHitMesh.userData.birthdayInteract = 'balloon';
   balloonHitMesh.visible = false;
@@ -510,53 +589,57 @@ export function createBirthdayBalloonAndLetter(
   letterRoot.visible = false;
   group.add(letterRoot);
 
-  // Page & Cover Textures
+  // Page & Cover Textures (High-DPI 2048px illuminated Mughal parchment)
   const pageCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
   if (pageCanvas) {
-    pageCanvas.width = 1024;
-    pageCanvas.height = 1024;
+    pageCanvas.width = 2048;
+    pageCanvas.height = 2048;
     drawParchmentLetterPageCanvas(pageCanvas);
   }
   const pageTex: THREE.Texture = pageCanvas
     ? new three.CanvasTexture(pageCanvas)
     : new three.DataTexture(new Uint8Array([248, 238, 218, 255]), 1, 1, three.RGBAFormat);
   pageTex.colorSpace = three.SRGBColorSpace;
+  pageTex.anisotropy = 8;
   pageTex.needsUpdate = true;
 
   const leftWingCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
   if (leftWingCanvas) {
-    leftWingCanvas.width = 512;
-    leftWingCanvas.height = 1024;
+    leftWingCanvas.width = 1024;
+    leftWingCanvas.height = 2048;
     drawCoverFiligreeCanvas(leftWingCanvas, 'left');
   }
   const leftWingTex: THREE.Texture = leftWingCanvas
     ? new three.CanvasTexture(leftWingCanvas)
     : new three.DataTexture(new Uint8Array([244, 232, 206, 255]), 1, 1, three.RGBAFormat);
   leftWingTex.colorSpace = three.SRGBColorSpace;
+  leftWingTex.anisotropy = 8;
   leftWingTex.needsUpdate = true;
 
   const rightWingCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
   if (rightWingCanvas) {
-    rightWingCanvas.width = 512;
-    rightWingCanvas.height = 1024;
+    rightWingCanvas.width = 1024;
+    rightWingCanvas.height = 2048;
     drawCoverFiligreeCanvas(rightWingCanvas, 'right');
   }
   const rightWingTex: THREE.Texture = rightWingCanvas
     ? new three.CanvasTexture(rightWingCanvas)
     : new three.DataTexture(new Uint8Array([244, 232, 206, 255]), 1, 1, three.RGBAFormat);
   rightWingTex.colorSpace = three.SRGBColorSpace;
+  rightWingTex.anisotropy = 8;
   rightWingTex.needsUpdate = true;
 
   const flapCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
   if (flapCanvas) {
-    flapCanvas.width = 1024;
-    flapCanvas.height = 512;
+    flapCanvas.width = 2048;
+    flapCanvas.height = 1024;
     drawCoverFiligreeCanvas(flapCanvas, 'flap');
   }
   const flapTex: THREE.Texture = flapCanvas
     ? new three.CanvasTexture(flapCanvas)
     : new three.DataTexture(new Uint8Array([240, 224, 196, 255]), 1, 1, three.RGBAFormat);
   flapTex.colorSpace = three.SRGBColorSpace;
+  flapTex.anisotropy = 8;
   flapTex.needsUpdate = true;
 
   const waxCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
@@ -626,9 +709,9 @@ export function createBirthdayBalloonAndLetter(
     envMapIntensity: 1.1,
   });
 
-  // Geometry: Center Folio Panel (0.42m x 0.34m)
-  const folioW = 0.42;
-  const folioH = 0.34;
+  // Geometry: Center Folio Panel (0.48m x 0.38m — ~1.55x larger royal illuminated layout)
+  const folioW = 0.48;
+  const folioH = 0.38;
   const folioThickness = 0.008;
   const centerBackingGeo = new three.BoxGeometry(folioW, folioH, folioThickness);
   const centerBackingMesh = new three.Mesh(centerBackingGeo, parchmentBackMat);
@@ -677,8 +760,8 @@ export function createBirthdayBalloonAndLetter(
   waxSealMesh.userData.birthdayInteract = 'letter';
   bottomFlapPivot.add(bottomFlapMesh, waxSealMesh);
 
-  // Raycast hit proxy around sealed floating letter
-  const letterHitGeo = new three.BoxGeometry(0.56, 0.48, 0.16);
+  // Enlarged raycast hit proxy (1.5x+ padded bounds) around sealed floating letter
+  const letterHitGeo = new three.BoxGeometry(0.74, 0.62, 0.32);
   const letterHitMesh = new three.Mesh(letterHitGeo, hitProxyMat);
   letterHitMesh.userData.birthdayInteract = 'letter';
   letterHitMesh.visible = false;
@@ -830,17 +913,34 @@ export function createBirthdayBalloonAndLetter(
     return true;
   }
 
+  function computeUnfoldPlacement(camAspect: number, camFovDeg = 64): { dist: number; scale: number } {
+    const dist = 0.58;
+    const fovRad = (camFovDeg * Math.PI) / 180;
+    const visibleH = 2 * dist * Math.tan(fovRad * 0.5);
+    const visibleW = visibleH * Math.max(0.35, camAspect);
+    const unfoldedWorldW = folioW * 2;
+    const unfoldedWorldH = folioH + flapH;
+    const widthTargetFraction = camAspect < 0.85 ? 0.86 : 0.62;
+    const scaleByWidth = (visibleW * widthTargetFraction) / unfoldedWorldW;
+    const scaleByHeight = (visibleH * 0.72) / unfoldedWorldH;
+    return {
+      dist,
+      scale: Math.max(0.28, Math.min(1.65, Math.min(scaleByWidth, scaleByHeight))),
+    };
+  }
+
   function handleLetterTapped(
     camPos: THREE.Vector3,
     camForward: THREE.Vector3,
-    camAspect: number
+    camAspect: number,
+    camFovDeg = 64
   ): boolean {
     if (currentStage === 'popping' || currentStage === 'letter_floating') {
       foldingShut = false;
       letterHitMesh.visible = false;
-      const dist = camAspect < 0.85 ? 1.08 : 0.72;
-      unfoldedTargetScale = camAspect < 0.85 ? 0.78 : 1.04;
-      desiredUnfoldPos.copy(camPos).addScaledVector(camForward, dist);
+      const placement = computeUnfoldPlacement(camAspect, camFovDeg);
+      unfoldedTargetScale = placement.scale;
+      desiredUnfoldPos.copy(camPos).addScaledVector(camForward, placement.dist);
       setStage('letter_unfolded');
       return true;
     }
@@ -1005,9 +1105,9 @@ export function createBirthdayBalloonAndLetter(
       if (camera) {
         camera.getWorldPosition(camWorldPosTmp);
         camera.getWorldDirection(camFwdTmp);
-        unfoldedTargetScale = camera.aspect < 0.85 ? 0.78 : 1.04;
-        const dist = camera.aspect < 0.85 ? 1.08 : 0.72;
-        desiredUnfoldPos.copy(camWorldPosTmp).addScaledVector(camFwdTmp, dist);
+        const placement = computeUnfoldPlacement(camera.aspect, camera.fov);
+        unfoldedTargetScale = placement.scale;
+        desiredUnfoldPos.copy(camWorldPosTmp).addScaledVector(camFwdTmp, placement.dist);
         const posLerp = 1 - Math.exp(-dt * 12);
         letterRoot.position.lerp(desiredUnfoldPos, posLerp);
 
@@ -1072,17 +1172,15 @@ export function createBirthdayBalloonAndLetter(
 
   return {
     group,
-    getInteractiveHitMeshes: () => [
-      balloonHitMesh,
-      heroBalloonMesh,
-      labelCapMesh,
-      haloRingMesh,
-      letterHitMesh,
-      centerBackingMesh,
-      centerFaceMesh,
-      bottomFlapMesh,
-      waxSealMesh,
-    ],
+    getInteractiveHitMeshes: () => {
+      if (currentStage === 'balloon_ready') {
+        return [balloonHitMesh, heroBalloonMesh, labelCapMesh, haloRingMesh];
+      }
+      if (currentStage === 'popping' || currentStage === 'letter_floating') {
+        return [letterHitMesh, centerBackingMesh, centerFaceMesh, bottomFlapMesh, waxSealMesh];
+      }
+      return [];
+    },
     getStage: () => currentStage,
     triggerEntranceBalloon,
     handleBalloonTapped,
