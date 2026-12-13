@@ -103,6 +103,7 @@ export interface SynthEngine extends ProceduralAudioPort {
   stopDrone(): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
+  setAmbientDucking(scale: number): void;
   getState(): SynthEngineSnapshot;
   subscribe(listener: (snapshot: SynthEngineSnapshot) => void): () => void;
   dispose(): void;
@@ -641,6 +642,10 @@ export function createSynthEngine(): SynthEngine {
     ambientBed?.setMood(periodId, level);
   }
 
+  function setAmbientDucking(scale: number): void {
+    ambientBed?.setDuckingScale(scale);
+  }
+
   function setMuted(nextMuted: boolean): void {
     if (muted === nextMuted) return;
     muted = nextMuted;
@@ -775,6 +780,7 @@ export function createSynthEngine(): SynthEngine {
     isMuted: () => muted,
     setSealChargeIntensity,
     setAtmosphereMood,
+    setAmbientDucking,
     getAudioTelemetry,
     getState,
     subscribe,

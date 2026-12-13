@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { PALACE_PHOTO_FRAME_MANIFEST } from '@core/contracts/photo-frames';
 import { getRoomThemeBlueprint } from '@core/contracts/room-themes';
+import type { MemoryGalleryHudSnapshot } from '@core/contracts/three-stage';
 import type { ThreeNamespace } from '../loader';
 import type { MansionInteriorMaterialBundle } from '../materials/mansion-interior-materials';
 import type { PbrMaterialLibrary } from '../materials/PbrMaterialLibrary';
@@ -9,6 +10,7 @@ import {
   createDoorHardwareGeometry,
 } from '../utils/carved-door-geometry';
 import { mergeStaticGeometries, type MergeGeometryPart } from '../utils/geometry-merge';
+import { buildMemoryGalleryRoom } from './memory-gallery-room';
 import {
   EYE_HEIGHT_M,
   HALL_DOOR_PLACEMENTS,
@@ -63,6 +65,21 @@ export interface MansionSingleRoomHandle {
   setLightsVisible(visible: boolean): void;
   setExitDoorOpenProgress(progress: number): void;
   setExitDoorVisible(visible: boolean): void;
+  update?(
+    elapsedSec: number,
+    dtSec: number,
+    camX: number,
+    camY: number,
+    camZ: number,
+    canAutoTriggerVideo?: boolean
+  ): void;
+  handleRoomInteract?(userData: Record<string, unknown>, isAutoArrival?: boolean): boolean;
+  getMemoryHudSnapshot?(): MemoryGalleryHudSnapshot;
+  stepVideoSlide?(delta: -1 | 1): boolean;
+  closeActiveScroll?(): boolean;
+  toggleVideoPlayback?(): boolean;
+  onRoomEnter?(): void;
+  onRoomExit?(): void;
   dispose(): void;
 }
 
@@ -661,6 +678,9 @@ export function buildSingleSuiteRoom(
   floorOffsetY = 0,
   options?: { readonly shadowMapSize?: number }
 ): MansionSingleRoomHandle {
+  if (door.roomId === 'ROOM_2') {
+    return buildMemoryGalleryRoom(three, materials, pbrLib, door, floorOffsetY, options);
+  }
   const group = new three.Group();
   group.name = `mansion-suite-${door.roomId}`;
   group.position.y = floorOffsetY;

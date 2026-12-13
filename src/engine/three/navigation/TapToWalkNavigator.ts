@@ -360,6 +360,41 @@ export function createTapToWalkNavigator(
       backRightId,
       backCenterId,
     });
+
+    if (suite.actId === 'act-2') {
+      const swId = 'mem-ring-sw';
+      const nwId = 'mem-ring-nw';
+      const nMidId = 'mem-ring-n';
+      const neId = 'mem-ring-ne';
+      const eMidId = 'mem-ring-e';
+      const seId = 'mem-ring-se';
+      const sMidId = 'mem-ring-s';
+      const addRing = (nid: string, rOff: number, fOff: number) => {
+        addNode(
+          nid,
+          cx + rightX * rOff + fwdX * fOff,
+          suite.roomFloorY,
+          cz + rightZ * rOff + fwdZ * fOff,
+          rZone
+        );
+      };
+      addRing(swId, -4.5, -5.05);
+      addRing(nwId, -4.5, 4.95);
+      addRing(nMidId, 0, 4.95);
+      addRing(neId, 4.05, 4.95);
+      addRing(eMidId, 4.05, 0);
+      addRing(seId, 4.05, -5.05);
+      addRing(sMidId, 0, -5.05);
+
+      link(entryId, swId);
+      link(swId, nwId);
+      link(nwId, nMidId);
+      link(nMidId, neId);
+      link(neId, eMidId);
+      link(eMidId, seId);
+      link(seId, sMidId);
+      link(sMidId, swId);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -393,6 +428,33 @@ export function createTapToWalkNavigator(
     addNode(nodeId, wt.standPos[0], wt.standPos[1], wt.standPos[2], zone, wt.actId);
 
     if (wt.actId) {
+      if (wt.actId === 'act-2') {
+        if (wt.targetId === 'room-act-2-video') {
+          link('mem-ring-e', nodeId);
+          link('mem-ring-se', nodeId);
+          link('mem-ring-ne', nodeId);
+        } else if (wt.targetId.endsWith('-mem-01') || wt.targetId.endsWith('-mem-02')) {
+          link('mem-ring-sw', nodeId);
+          link('mem-ring-nw', nodeId);
+        } else if (wt.targetId.endsWith('-mem-03') || wt.targetId.endsWith('-mem-04')) {
+          link('mem-ring-nw', nodeId);
+          link('mem-ring-n', nodeId);
+        } else if (wt.targetId.endsWith('-mem-05') || wt.targetId.endsWith('-mem-06')) {
+          link('mem-ring-nw', nodeId);
+          link('mem-ring-n', nodeId);
+        } else if (wt.targetId.endsWith('-mem-07') || wt.targetId.endsWith('-mem-08')) {
+          link('mem-ring-n', nodeId);
+          link('mem-ring-ne', nodeId);
+        } else if (wt.targetId.endsWith('-mem-09') || wt.targetId.endsWith('-mem-10')) {
+          link('mem-ring-se', nodeId);
+          link('mem-ring-s', nodeId);
+        } else {
+          link('mem-ring-s', nodeId);
+          link('mem-ring-sw', nodeId);
+          link('room-entry-act-2', nodeId);
+        }
+        continue;
+      }
       const hubs = suiteSideHubMap.get(wt.actId);
       if (hubs) {
         if (wt.targetId.endsWith('-frame-1')) {

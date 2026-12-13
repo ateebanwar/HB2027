@@ -60,6 +60,7 @@ export interface MansionTourCameraRig {
   applyScrollDelta(deltaNormalized: number): void;
   applyHorizontalDelta(deltaNormalized: number): void;
   applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void;
+  setLookPitchTarget(pitchRad: number): void;
   tapExteriorGate(): boolean;
   toggleExteriorGate(): boolean;
   openInteriorExitGate(): void;
@@ -810,6 +811,9 @@ export function createMansionTourCameraRig(
     applyScrollDelta,
     applyHorizontalDelta,
     applyFppLookDelta,
+    setLookPitchTarget(pitchRad: number): void {
+      targetPitch = clamp(pitchRad, MIN_PITCH_RAD, MAX_PITCH_RAD);
+    },
     tapExteriorGate,
     toggleExteriorGate,
     openInteriorExitGate,

@@ -13,6 +13,7 @@ import {
   type Gate3DTelemetry,
   type GateFlyThroughOptions,
   type GateFlyThroughTelemetry,
+  type MemoryGalleryHudSnapshot,
   type PalacePreloadProgress,
   type PalaceStageTelemetry,
   type PalaceZone,
@@ -169,6 +170,21 @@ export async function mountUnifiedPalaceStage(
   let lastSceneDrawCalls = 0;
   let lastSceneTriangles = 0;
   let lastBirthdayStage: BirthdayMomentStage = 'idle';
+  const INACTIVE_MEMORY_HUD: MemoryGalleryHudSnapshot = {
+    active: false,
+    roomTitleUrdu: 'یادوں کی گیلری',
+    nearFrameId: null,
+    nearFrameTitleUrdu: null,
+    openScrollFrameId: null,
+    nearVideoWall: false,
+    videoPlaying: false,
+    videoSlideIndex: 0,
+    videoSlideCount: 3,
+    videoSlideTitleUrdu: null,
+    videoAudioDucked: false,
+  };
+  let lastMemHud: MemoryGalleryHudSnapshot = INACTIVE_MEMORY_HUD;
+  let lastMemHudKey = '';
   let activeCourtyardCallbacks: CourtyardInteractionCallbacks | undefined = options.courtyardCallbacks;
 
   function stepSpring(dtSec: number, targetX: number, targetY: number): void {
@@ -646,6 +662,18 @@ export async function mountUnifiedPalaceStage(
         activeCourtyardCallbacks?.onBirthdayStageChange?.(nextBdayStage);
       }
 
+      const activeRoom = zoneManager.getActiveRoomHandle();
+      const nextMemHud: MemoryGalleryHudSnapshot =
+        snap.activeRoomId === 'ROOM_2' && activeRoom?.getMemoryHudSnapshot
+          ? activeRoom.getMemoryHudSnapshot()
+          : INACTIVE_MEMORY_HUD;
+      const nextMemKey = `${nextMemHud.active}|${nextMemHud.nearFrameId ?? ''}|${nextMemHud.openScrollFrameId ?? ''}|${nextMemHud.nearVideoWall}|${nextMemHud.videoPlaying}|${nextMemHud.videoSlideIndex}|${nextMemHud.videoAudioDucked}`;
+      if (nextMemKey !== lastMemHudKey) {
+        lastMemHudKey = nextMemKey;
+        lastMemHud = nextMemHud;
+        activeCourtyardCallbacks?.onMemoryGalleryStateChange?.(nextMemHud);
+      }
+
       renderActivePipeline();
 
       if (rs.insideMansion && options.onSealScreenOffset) {
@@ -762,7 +790,7 @@ export async function mountUnifiedPalaceStage(
           return null;
         }
 
-        // Inside Active Room (GRAND_HALL hibernated): interact with room exit door & room photo frames
+        // Inside Active Room (GRAND_HALL hibernated): interact with room exit door & room photo/video walls
         if (snap.activeRoomId !== null && room) {
           const roomHits = raycaster.intersectObjects(room.getWallTapHitMeshes(), false);
           const firstHit = roomHits[0]?.object;
@@ -775,9 +803,48 @@ export async function mountUnifiedPalaceStage(
             return exitActId;
           }
 
+          const memAction =
+            typeof firstHit.userData?.memoryAction === 'string'
+              ? firstHit.userData.memoryAction
+              : null;
+          if (memAction === 'close-scroll' || memAction === 'video-prev' || memAction === 'video-next') {
+            if (room.handleRoomInteract?.(firstHit.userData as Record<string, unknown>, false)) {
+              return memAction;
+            }
+          }
+
           const rawTapId = firstHit.userData?.tapTargetId;
-          if (typeof rawTapId === 'string' && rig.walkToWallTarget(rawTapId)) {
-            return rawTapId;
+          if (typeof rawTapId === 'string') {
+            const tapTarget = room
+              .getWallTapTargets()
+              .find((t) => t.targetId === rawTapId);
+            const distToTarget = tapTarget
+              ? Math.hypot(
+                  tapTarget.targetPos[0] - rs.cameraX,
+                  tapTarget.targetPos[2] - rs.cameraZ
+                )
+              : Infinity;
+
+            if (memAction === 'frame-tap' || memAction === 'video-frame-tap') {
+              const closeThresh = memAction === 'video-frame-tap' ? 3.9 : 2.55;
+              if (distToTarget > closeThresh) {
+                if (rig.walkToWallTarget(rawTapId)) {
+                  room.handleRoomInteract?.(firstHit.userData as Record<string, unknown>, true);
+                  return rawTapId;
+                }
+              } else if (
+                room.handleRoomInteract?.(firstHit.userData as Record<string, unknown>, false)
+              ) {
+                rig.setLookPitchTarget(memAction === 'video-frame-tap' ? -0.04 : -0.11);
+                return (
+                  (typeof firstHit.userData?.memoryFrameId === 'string'
+                    ? firstHit.userData.memoryFrameId
+                    : null) ?? rawTapId
+                );
+              }
+            } else if (rig.walkToWallTarget(rawTapId)) {
+              return rawTapId;
+            }
           }
           return null;
         }
@@ -887,6 +954,15 @@ export async function mountUnifiedPalaceStage(
       closeBirthdayLetter(): boolean {
         return zoneManager?.getHallHandle()?.closeBirthdayLetter() ?? false;
       },
+      stepMemoryVideoSlide(delta: -1 | 1): boolean {
+        return zoneManager?.getActiveRoomHandle()?.stepVideoSlide?.(delta) ?? false;
+      },
+      closeMemoryScroll(): boolean {
+        return zoneManager?.getActiveRoomHandle()?.closeActiveScroll?.() ?? false;
+      },
+      toggleMemoryVideoPlayback(): boolean {
+        return zoneManager?.getActiveRoomHandle()?.toggleVideoPlayback?.() ?? false;
+      },
       setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void {
         activeCourtyardCallbacks = callbacks;
         rig?.setCallbacks({
@@ -995,6 +1071,7 @@ export async function mountUnifiedPalaceStage(
           preloadPercent,
           preloadComplete,
           avatarAnchors: avatarRig?.getAnchorSnapshot() ?? hall?.getAvatarAnchorSnapshot(),
+          memoryGalleryState: lastMemHud,
         };
       },
       syncState,

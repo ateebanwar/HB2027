@@ -6,6 +6,7 @@ import type { TeleportTarget } from '@core/contracts/navigation';
 import type { CameraPose } from '@core/contracts/spatial';
 import type {
   BirthdayMomentStage,
+  MemoryGalleryHudSnapshot,
   PalacePreloadProgress,
   SealProjectedOffset,
   VramSnapshot,
@@ -69,6 +70,7 @@ function PalaceStageContent() {
     setAudioMuted,
     setSealChargeIntensity,
     setAtmosphereMood,
+    setAmbientDucking,
     unlockDiwanCouplet,
   } = usePalace();
 
@@ -105,6 +107,10 @@ function PalaceStageContent() {
     readonly titleUrdu: string;
   } | null>(null);
   const [birthdayStage, setBirthdayStage] = useState<BirthdayMomentStage>('idle');
+  const [memoryGalleryState, setMemoryGalleryState] = useState<MemoryGalleryHudSnapshot | null>(
+    null
+  );
+  const prevOpenScrollIdRef = useRef<string | null>(null);
 
   const cameraRef = useRef<CameraController | null>(null);
   const is3DReadyRef = useRef<boolean>(false);
@@ -307,6 +313,30 @@ function PalaceStageContent() {
     setBirthdayStage(stage);
   }, []);
 
+  const handleMemoryGalleryStateChange = useCallback(
+    (next: MemoryGalleryHudSnapshot) => {
+      setMemoryGalleryState(next);
+      setAmbientDucking(next.active && next.videoAudioDucked ? 0.18 : 1.0);
+      if (next.openScrollFrameId && next.openScrollFrameId !== prevOpenScrollIdRef.current) {
+        playAudioChime('letter-unfold');
+      }
+      prevOpenScrollIdRef.current = next.openScrollFrameId;
+    },
+    [playAudioChime, setAmbientDucking]
+  );
+
+  const handleStepMemoryVideoSlide = useCallback((delta: -1 | 1) => {
+    sealBridgeRef.current?.stepMemoryVideoSlide(delta);
+  }, []);
+
+  const handleCloseMemoryScroll = useCallback(() => {
+    sealBridgeRef.current?.closeMemoryScroll();
+  }, []);
+
+  const handleToggleMemoryVideoPlayback = useCallback(() => {
+    sealBridgeRef.current?.toggleMemoryVideoPlayback();
+  }, []);
+
   const handleUnfocusDoor = useCallback(() => {
     sealBridgeRef.current?.focusWingDoor(null);
   }, []);
@@ -425,6 +455,7 @@ function PalaceStageContent() {
           onFocusedDoorChange={handleFocusedDoorChange}
           onEntranceCelebration={handleEntranceCelebration}
           onBirthdayStageChange={handleBirthdayStageChange}
+          onMemoryGalleryStateChange={handleMemoryGalleryStateChange}
           onExteriorPhaseChange={handleExteriorPhaseChange}
         />
 
@@ -504,7 +535,11 @@ function PalaceStageContent() {
             acts={acts}
             focusedDoor={focusedDoor}
             birthdayStage={birthdayStage}
+            memoryGalleryState={memoryGalleryState}
             onCloseBirthdayLetter={handleCloseBirthdayLetter}
+            onStepMemoryVideoSlide={handleStepMemoryVideoSlide}
+            onCloseMemoryScroll={handleCloseMemoryScroll}
+            onToggleMemoryVideoPlayback={handleToggleMemoryVideoPlayback}
             onDroneScrollDelta={handleDroneScrollDelta}
             onDroneHorizontalDelta={handleDroneHorizontalDelta}
             onFppLookDelta={handleFppLookDelta}

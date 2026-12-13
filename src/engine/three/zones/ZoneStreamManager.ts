@@ -163,6 +163,7 @@ export function createZoneStreamManager(params: {
   let cachedGlbSize: readonly [number, number, number] = [42.0, 22.0, 32.0];
 
   let activeRoomId: RoomZoneId | null = null;
+  let notifiedRoomEnterActId: string | null = null;
   let lastInsideMansion = false;
   let grandHallHibernated = false;
   let wasInsideRoomActId: string | null = null;
@@ -311,6 +312,10 @@ export function createZoneStreamManager(params: {
     if (actId && activeRoomHandle.actId !== actId) return;
     const room = activeRoomHandle;
     activeRoomHandle = null;
+    if (notifiedRoomEnterActId === room.actId) {
+      notifiedRoomEnterActId = null;
+    }
+    room.onRoomExit?.();
     if (activeRoomId === room.roomId) {
       activeRoomId = null;
     }
@@ -760,8 +765,14 @@ export function createZoneStreamManager(params: {
           wasInsideRoomActId = door.actId;
           closingExitingActId = null;
 
+          if (notifiedRoomEnterActId !== door.actId) {
+            notifiedRoomEnterActId = door.actId;
+            activeRoomHandle.onRoomEnter?.();
+          }
+
           if (hallHandle && !grandHallHibernated) {
             grandHallHibernated = true;
+            rig.focusDoor(null);
             hallHandle.group.visible = false;
             hallHandle.interiorLightsGroup.visible = false;
             hallHandle.setPlanarReflectionActive(false);
@@ -775,6 +786,14 @@ export function createZoneStreamManager(params: {
           const doorProg = rig.getDoorOpenProgress(door.actId);
           activeRoomHandle.setExitDoorVisible(grandHallHibernated);
           activeRoomHandle.setExitDoorOpenProgress(doorProg);
+          activeRoomHandle.update?.(
+            elapsedSec,
+            frameDt,
+            rs.cameraX,
+            rs.cameraY,
+            rs.cameraZ,
+            grandHallHibernated
+          );
         } else if (wasInsideRoomActId === door.actId && m.signedHallDist >= 0.45) {
           // Stepped back out of ROOM_X into GRAND_HALL!
           activeRoomId = null;
@@ -782,6 +801,10 @@ export function createZoneStreamManager(params: {
           roomExitDoorOpenedByTap = false;
           wasInsideRoomActId = null;
           closingExitingActId = door.actId;
+          if (notifiedRoomEnterActId === door.actId) {
+            notifiedRoomEnterActId = null;
+          }
+          activeRoomHandle.onRoomExit?.();
 
           activeRoomHandle.setLightsVisible(false);
           if (hallHandle) {

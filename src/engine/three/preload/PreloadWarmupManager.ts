@@ -1,4 +1,8 @@
 import type * as THREE from 'three';
+import {
+  DEFAULT_MEMORY_GALLERY_MANIFEST,
+  flattenMemoryFrames,
+} from '@core/contracts/memory-gallery';
 import { PALACE_PHOTO_FRAME_MANIFEST } from '@core/contracts/photo-frames';
 import type { PalacePreloadProgress } from '@core/contracts/three-stage';
 import { HALL_DOOR_PLACEMENTS } from '../scenes/mansion-layout';
@@ -126,12 +130,17 @@ export async function runPalaceStartupPreloadWarmup(params: {
     'اندرونی محلات اور نقوش تیار ہو رہے ہیں',
     false
   );
-  const framePaths = PALACE_PHOTO_FRAME_MANIFEST.map((f) => f.imagePath);
+  const framePaths = [
+    ...PALACE_PHOTO_FRAME_MANIFEST.map((f) => f.imagePath),
+    ...flattenMemoryFrames(DEFAULT_MEMORY_GALLERY_MANIFEST).map((f) => f.imageUrl),
+  ];
   for (let i = 0; i < framePaths.length; i += 1) {
     checkAborted();
     const imgPath = framePaths[i]!;
-    const decoded = await fetchCachedDecodedImage(imgPath, signal);
-    target.prebindFrameImage(imgPath, decoded);
+    const decoded = await fetchCachedDecodedImage(imgPath, signal).catch(() => null);
+    if (decoded) {
+      target.prebindFrameImage(imgPath, decoded);
+    }
     const pct = 36 + ((i + 1) / Math.max(1, framePaths.length)) * 16;
     emit(
       pct,

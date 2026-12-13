@@ -15,6 +15,7 @@ export interface NocturnalAmbientBed {
   start(): void;
   setPaused(paused: boolean): void;
   setMood(periodId: string, level: string): void;
+  setDuckingScale(scale: number): void;
   dispose(): void;
 }
 
@@ -146,6 +147,7 @@ export function createNocturnalAmbientBed(
   let started = false;
   let paused = false;
   let disposed = false;
+  let duckScale = 1.0;
   let starlightTimer: ReturnType<typeof setTimeout> | null = null;
   let activeProfile = resolveMoodAudioProfile(initialPeriod, initialLevel);
 
@@ -186,8 +188,8 @@ export function createNocturnalAmbientBed(
     overtone.type = 'sine';
     overtone.frequency.setValueAtTime(noteHz * 2, now);
 
-    const fundPeak = 0.015 * activeProfile.chimeGainScale;
-    const overPeak = 0.004 * activeProfile.chimeGainScale;
+    const fundPeak = 0.015 * activeProfile.chimeGainScale * duckScale;
+    const overPeak = 0.004 * activeProfile.chimeGainScale * duckScale;
 
     fundamentalGain.gain.setValueAtTime(0.0001, now);
     fundamentalGain.gain.exponentialRampToValueAtTime(fundPeak, now + 0.06);
@@ -363,10 +365,18 @@ export function createNocturnalAmbientBed(
       droneGain?.gain.setTargetAtTime(0.0001, now, 0.06);
       breezeGain?.gain.setTargetAtTime(0.0001, now, 0.06);
     } else {
-      droneGain?.gain.setTargetAtTime(0.045, now, 0.14);
-      breezeGain?.gain.setTargetAtTime(0.014, now, 0.14);
+      droneGain?.gain.setTargetAtTime(0.045 * duckScale, now, 0.14);
+      breezeGain?.gain.setTargetAtTime(0.014 * duckScale, now, 0.14);
       scheduleNextStarlightBell();
     }
+  };
+
+  const setDuckingScale = (scale: number) => {
+    duckScale = Math.max(0.08, Math.min(1.0, scale));
+    if (disposed || !started || paused) return;
+    const now = ctx.currentTime;
+    droneGain?.gain.setTargetAtTime(0.045 * duckScale, now, 0.22);
+    breezeGain?.gain.setTargetAtTime(0.014 * duckScale, now, 0.22);
   };
 
   const setMood = (periodId: string, level: string) => {
@@ -417,6 +427,7 @@ export function createNocturnalAmbientBed(
     start,
     setPaused,
     setMood,
+    setDuckingScale,
     dispose,
   };
 }

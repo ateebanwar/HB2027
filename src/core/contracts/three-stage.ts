@@ -164,6 +164,20 @@ export interface PalacePreloadProgress {
   readonly complete: boolean;
 }
 
+export interface MemoryGalleryHudSnapshot {
+  readonly active: boolean;
+  readonly roomTitleUrdu: string;
+  readonly nearFrameId: string | null;
+  readonly nearFrameTitleUrdu: string | null;
+  readonly openScrollFrameId: string | null;
+  readonly nearVideoWall: boolean;
+  readonly videoPlaying: boolean;
+  readonly videoSlideIndex: number;
+  readonly videoSlideCount: number;
+  readonly videoSlideTitleUrdu: string | null;
+  readonly videoAudioDucked: boolean;
+}
+
 export interface PalaceStageTelemetry {
   readonly activeZone: PalaceZone;
   readonly streamZone: SpatialStreamZone;
@@ -205,6 +219,7 @@ export interface PalaceStageTelemetry {
   readonly preloadPercent?: number;
   readonly preloadComplete?: boolean;
   readonly avatarAnchors?: PalaceAvatarAnchorSnapshot;
+  readonly memoryGalleryState?: MemoryGalleryHudSnapshot;
 }
 
 export interface PalaceAvatarAnchorSnapshot {
@@ -220,6 +235,7 @@ export interface CourtyardInteractionCallbacks {
   readonly onFocusedDoorChange?: (actId: string | null, titleUrdu: string | null) => void;
   readonly onEntranceCelebration?: () => void;
   readonly onBirthdayStageChange?: (stage: BirthdayMomentStage) => void;
+  readonly onMemoryGalleryStateChange?: (state: MemoryGalleryHudSnapshot) => void;
   readonly onExteriorPhaseChange?: (phase: {
     readonly approachProgress: number;
     readonly gateOpenedByTap: boolean;
@@ -249,6 +265,9 @@ export interface SadarDarwaza3DHandle {
   handleCanvasTap(normalizedX: number, normalizedY: number): string | null;
   focusWingDoor(actId: string | null): void;
   closeBirthdayLetter?(): boolean;
+  stepMemoryVideoSlide?(delta: -1 | 1): boolean;
+  closeMemoryScroll?(): boolean;
+  toggleMemoryVideoPlayback?(): boolean;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;
   setAvatarState(state: AvatarCompanionState): void;
   getAvatarState(): AvatarCompanionState;

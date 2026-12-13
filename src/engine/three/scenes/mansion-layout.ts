@@ -1,7 +1,15 @@
 import type * as THREE from 'three';
+import {
+  DEFAULT_MEMORY_GALLERY_MANIFEST,
+  flattenMemoryFrames,
+} from '@core/contracts/memory-gallery';
 import { PALACE_PHOTO_FRAME_MANIFEST } from '@core/contracts/photo-frames';
 import type { SpatialStreamZone, WingDoorAnchor } from '@core/contracts/three-stage';
 import type { ThreeNamespace } from '../loader';
+import {
+  MEMORY_GALLERY_LOCAL_SLOTS,
+  MEMORY_VIDEO_LOCAL_SLOT,
+} from './memory-gallery-layout';
 
 export type RoomZoneId = Exclude<SpatialStreamZone, 'EXTERIOR_ESTATE' | 'GRAND_HALL'>;
 
@@ -271,6 +279,72 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
     const [sx, sy, sz] = applyRotYAndPos(lateralX, suiteFloorRelY, -foyerDepth, rx, ry, rz, door.rotY);
     const midZ = -SUITE_DEPTH * 0.5;
     const halfW = SUITE_WIDTH * 0.5;
+
+    if (door.actId === 'act-2') {
+      const memEntries = flattenMemoryFrames(DEFAULT_MEMORY_GALLERY_MANIFEST);
+      for (let mIdx = 0; mIdx < MEMORY_GALLERY_LOCAL_SLOTS.length; mIdx += 1) {
+        const slot = MEMORY_GALLERY_LOCAL_SLOTS[mIdx]!;
+        const entry = memEntries[mIdx];
+        const worldPos = applyRotYAndPos(slot.lx, slot.ly, slot.lz, sx, sy, sz, door.rotY);
+        const rotY = door.rotY + slot.lRotY;
+        const normalX = Math.sin(rotY);
+        const normalZ = Math.cos(rotY);
+        const standDist = 2.02;
+        targets.push({
+          targetId: `room-act-2-${slot.id}`,
+          kind: 'frame',
+          actId: door.actId,
+          titleUrdu: entry?.titleUrdu ?? 'یادوں کی تصویر',
+          floorY: suite.roomFloorY + floorOffsetY,
+          standPos: [
+            worldPos[0] + normalX * standDist,
+            suite.roomFloorY + floorOffsetY,
+            worldPos[2] + normalZ * standDist,
+          ],
+          targetPos: worldPos,
+          lookYawRad: Math.atan2(normalX, normalZ),
+          lookPitchRad: Math.atan2(
+            1.44 - (suite.roomFloorY + floorOffsetY + EYE_HEIGHT_M),
+            standDist
+          ),
+          roomFloorY: suite.roomFloorY + floorOffsetY,
+        });
+      }
+
+      const vPos = applyRotYAndPos(
+        MEMORY_VIDEO_LOCAL_SLOT.lx,
+        MEMORY_VIDEO_LOCAL_SLOT.ly,
+        MEMORY_VIDEO_LOCAL_SLOT.lz,
+        sx,
+        sy,
+        sz,
+        door.rotY
+      );
+      const vRotY = door.rotY + MEMORY_VIDEO_LOCAL_SLOT.lRotY;
+      const vNormX = Math.sin(vRotY);
+      const vNormZ = Math.cos(vRotY);
+      const vStandDist = 2.85;
+      targets.push({
+        targetId: 'room-act-2-video',
+        kind: 'frame',
+        actId: door.actId,
+        titleUrdu: 'چلتی یادوں کا پردہ',
+        floorY: suite.roomFloorY + floorOffsetY,
+        standPos: [
+          vPos[0] + vNormX * vStandDist,
+          suite.roomFloorY + floorOffsetY,
+          vPos[2] + vNormZ * vStandDist,
+        ],
+        targetPos: vPos,
+        lookYawRad: Math.atan2(vNormX, vNormZ),
+        lookPitchRad: Math.atan2(
+          1.56 - (suite.roomFloorY + floorOffsetY + EYE_HEIGHT_M),
+          vStandDist
+        ),
+        roomFloorY: suite.roomFloorY + floorOffsetY,
+      });
+      continue;
+    }
 
     const frameDefs: readonly { slotId: string; lx: number; ly: number; lz: number; lRotY: number }[] = [
       { slotId: `room-${door.actId}-frame-1`, lx: 0, ly: 2.05, lz: -SUITE_DEPTH + 0.05, lRotY: 0 },

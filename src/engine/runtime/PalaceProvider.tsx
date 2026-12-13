@@ -94,6 +94,7 @@ export interface PalaceContextValue {
   setAudioMuted(muted: boolean): void;
   setSealChargeIntensity(progress: number): void;
   setAtmosphereMood(periodId: string, level: string): void;
+  setAmbientDucking(scale: number): void;
   getAudioTelemetry(): AudioTelemetrySnapshot;
   evictWarmCache(): void;
   enterPalace(): void;
@@ -384,6 +385,10 @@ export function PalaceProvider({
     (periodId: string, level: string) => synthEngine.setAtmosphereMood(periodId, level),
     [synthEngine]
   );
+  const setAmbientDucking = useCallback(
+    (scale: number) => synthEngine.setAmbientDucking(scale),
+    [synthEngine]
+  );
   const getAudioTelemetry = useCallback(
     () => synthEngine.getAudioTelemetry(),
     [synthEngine]
@@ -477,6 +482,7 @@ export function PalaceProvider({
       setAudioMuted,
       setSealChargeIntensity,
       setAtmosphereMood,
+      setAmbientDucking,
       getAudioTelemetry,
       evictWarmCache,
       enterPalace,
@@ -512,6 +518,7 @@ export function PalaceProvider({
       setAudioMuted,
       setSealChargeIntensity,
       setAtmosphereMood,
+      setAmbientDucking,
       getAudioTelemetry,
       evictWarmCache,
       enterPalace,
