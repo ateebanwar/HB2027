@@ -1,8 +1,13 @@
 import type * as THREE from 'three';
 import { PALACE_PHOTO_FRAME_MANIFEST } from '@core/contracts/photo-frames';
+import { getRoomThemeBlueprint } from '@core/contracts/room-themes';
 import type { ThreeNamespace } from '../loader';
 import type { MansionInteriorMaterialBundle } from '../materials/mansion-interior-materials';
 import type { PbrMaterialLibrary } from '../materials/PbrMaterialLibrary';
+import {
+  createCarvedDoorLeafGeometry,
+  createDoorHardwareGeometry,
+} from '../utils/carved-door-geometry';
 import { mergeStaticGeometries, type MergeGeometryPart } from '../utils/geometry-merge';
 import {
   EYE_HEIGHT_M,
@@ -299,11 +304,11 @@ export function buildHallClocksAndFrames(
   group.add(clockLightsGroup);
 
   const clockX = 0;
-  const clockY = 6.55;
-  const clockZ = -23.62;
-  const groundClockX = 3.0;
+  const clockY = 6.15;
+  const clockZ = -16.66;
+  const groundClockX = 2.8;
   const groundClockY = 2.25;
-  const groundClockZ = -23.62;
+  const groundClockZ = -16.66;
 
   const bezelGeo = new three.TorusGeometry(0.86, 0.075, 10, 32);
   const innerRimGeo = new three.TorusGeometry(0.76, 0.028, 8, 28);
@@ -661,7 +666,7 @@ export function buildSingleSuiteRoom(
   group.position.y = floorOffsetY;
 
   const isUpper = door.yBase > 1.0;
-  const isSideDoor = Math.abs(door.x) > 10;
+  const isSideDoor = Math.abs(door.x) > 8.0;
   const suiteH = SUITE_HEIGHT;
   const sinD = Math.sin(door.rotY);
   const cosD = Math.cos(door.rotY);
@@ -678,6 +683,18 @@ export function buildSingleSuiteRoom(
   const suiteOriginMat = doorFrameMat
     .clone()
     .multiply(composeMat(three, lateralX, suiteFloorRelY, -foyerDepth));
+
+  const suiteBlueprint = getRoomThemeBlueprint(door.roomId);
+  const suiteMetadataAnchor = new three.Group();
+  suiteMetadataAnchor.name = `room-theme-centerpiece-${suiteBlueprint.themeKey}`;
+  suiteMetadataAnchor.position
+    .set(
+      suiteBlueprint.centerpieceAnchorLocal[0],
+      suiteBlueprint.centerpieceAnchorLocal[1],
+      suiteBlueprint.centerpieceAnchorLocal[2]
+    )
+    .applyMatrix4(suiteOriginMat);
+  group.add(suiteMetadataAnchor);
 
   const wallParts: MergeGeometryPart[] = [];
   const ceilingParts: MergeGeometryPart[] = [];
@@ -698,6 +715,39 @@ export function buildSingleSuiteRoom(
   const palmParts: MergeGeometryPart[] = [];
   const walkableParts: MergeGeometryPart[] = [];
   const obstacleParts: MergeGeometryPart[] = [];
+  const roomShadowSpecs: {
+    x: number;
+    y: number;
+    z: number;
+    w: number;
+    d: number;
+    rotY: number;
+    isRect: number;
+    opacity: number;
+  }[] = [];
+  const vRoomTmp = new three.Vector3();
+  const pushRoomShadow = (
+    lx: number,
+    ly: number,
+    lz: number,
+    w: number,
+    d: number,
+    rotY: number,
+    isRect: number,
+    opacity: number
+  ): void => {
+    vRoomTmp.set(lx, ly, lz).applyMatrix4(suiteOriginMat);
+    roomShadowSpecs.push({
+      x: vRoomTmp.x,
+      y: vRoomTmp.y,
+      z: vRoomTmp.z,
+      w,
+      d,
+      rotY: door.rotY + rotY,
+      isRect,
+      opacity,
+    });
+  };
 
   if (isSideDoor && isUpper) {
     floorParts.push({
@@ -937,6 +987,12 @@ export function buildSingleSuiteRoom(
     brassParts.push({ geometry: new three.CylinderGeometry(0.045, 0.1, 0.26, 8), matrix: suiteOriginMat.clone().multiply(composeMat(three, -2.5, 0.78, midZ - 2.15)) });
     coveParts.push({ geometry: new three.CylinderGeometry(0.15, 0.26, 0.28, 10), matrix: suiteOriginMat.clone().multiply(composeMat(three, -2.5, 1.02, midZ - 2.15)) });
     pushPlanter(3.6, 0, -SUITE_DEPTH + 1.15);
+    pushRoomShadow(3.6, 0.012, -SUITE_DEPTH + 1.15, 1.05, 1.05, 0, 0, 0.45);
+    pushPlanter(-3.6, 0, -SUITE_DEPTH + 1.15);
+    pushRoomShadow(-3.6, 0.012, -SUITE_DEPTH + 1.15, 1.05, 1.05, 0, 0, 0.45);
+    pushRoomShadow(-2.55, 0.022, midZ, 1.48, 3.5, 0, 1, 0.52);
+    pushRoomShadow(-0.65, 0.022, midZ, 1.42, 2.55, 0, 1, 0.44);
+    pushRoomShadow(-2.5, 0.022, midZ - 2.15, 1.0, 1.0, 0, 0, 0.42);
     obstacleParts.push(
       { geometry: new three.BoxGeometry(1.3, 1.2, 4.2), matrix: suiteOriginMat.clone().multiply(composeMat(three, -2.55, 0.6, midZ - 0.3)) },
       { geometry: new three.BoxGeometry(1.25, 0.8, 2.4), matrix: suiteOriginMat.clone().multiply(composeMat(three, -0.65, 0.4, midZ)) }
@@ -959,6 +1015,11 @@ export function buildSingleSuiteRoom(
     brassParts.push({ geometry: new three.CylinderGeometry(0.04, 0.1, 0.28, 8), matrix: suiteOriginMat.clone().multiply(composeMat(three, -0.78, 0.94, midZ - 0.25)) });
     coveParts.push({ geometry: new three.CylinderGeometry(0.13, 0.22, 0.22, 10), matrix: suiteOriginMat.clone().multiply(composeMat(three, -0.78, 1.14, midZ - 0.25)) });
     pushPlanter(-3.6, 0, -SUITE_DEPTH + 1.15);
+    pushRoomShadow(-3.6, 0.012, -SUITE_DEPTH + 1.15, 1.05, 1.05, 0, 0, 0.45);
+    pushPlanter(3.6, 0, -SUITE_DEPTH + 1.15);
+    pushRoomShadow(3.6, 0.012, -SUITE_DEPTH + 1.15, 1.05, 1.05, 0, 0, 0.45);
+    pushRoomShadow(0, 0.022, midZ - 0.4, 2.65, 1.45, 0, 1, 0.5);
+    pushRoomShadow(0, 0.022, midZ - 1.35, 1.05, 1.05, 0, 1, 0.46);
     obstacleParts.push({
       geometry: new three.BoxGeometry(2.4, 1.2, 2.2),
       matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.6, midZ - 0.9)),
@@ -986,6 +1047,11 @@ export function buildSingleSuiteRoom(
     coveParts.push({ geometry: new three.CylinderGeometry(0.14, 0.24, 0.24, 10), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.94, midZ - 0.8)) });
     pushPlanter(-3.6, 0, -SUITE_DEPTH + 1.15);
     pushPlanter(3.6, 0, -SUITE_DEPTH + 1.15);
+    pushRoomShadow(-3.6, 0.012, -SUITE_DEPTH + 1.15, 1.05, 1.05, 0, 0, 0.45);
+    pushRoomShadow(3.6, 0.012, -SUITE_DEPTH + 1.15, 1.05, 1.05, 0, 0, 0.45);
+    pushRoomShadow(-1.95, 0.022, midZ - 0.4, 1.35, 1.35, 0.5, 1, 0.48);
+    pushRoomShadow(1.95, 0.022, midZ - 0.4, 1.35, 1.35, -0.5, 1, 0.48);
+    pushRoomShadow(0, 0.022, midZ - 0.8, 1.45, 1.45, 0, 0, 0.44);
     obstacleParts.push({
       geometry: new three.BoxGeometry(4.9, 1.2, 1.7),
       matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.6, midZ - 0.5)),
@@ -1064,14 +1130,66 @@ export function buildSingleSuiteRoom(
     group.add(artMesh);
   }
 
-  // Room-local Exit Door Shutters (visible while GRAND_HALL is hibernated so open void is never seen!)
+  // Room-local Contact Shadows under furniture & planters (MultiplyBlending)
+  const shadowGeo = new three.BufferGeometry();
+  if (roomShadowSpecs.length > 0) {
+    const sc = roomShadowSpecs.length;
+    const sPos = new Float32Array(sc * 6 * 3);
+    const sUv = new Float32Array(sc * 6 * 2);
+    const sMeta = new Float32Array(sc * 6 * 2);
+    const sCorners: readonly (readonly [number, number, number, number])[] = [
+      [-0.5, -0.5, 0, 0],
+      [-0.5, 0.5, 0, 1],
+      [0.5, 0.5, 1, 1],
+      [-0.5, -0.5, 0, 0],
+      [0.5, 0.5, 1, 1],
+      [0.5, -0.5, 1, 0],
+    ];
+    const sv = new three.Vector3();
+    for (let i = 0; i < sc; i += 1) {
+      const sh = roomShadowSpecs[i]!;
+      const mat = composeMat(three, sh.x, sh.y, sh.z, sh.rotY, 0, 0, sh.w, 1, sh.d);
+      for (let k = 0; k < 6; k += 1) {
+        const [lx, lz, lu, lv] = sCorners[k]!;
+        const idx = i * 6 + k;
+        sv.set(lx, 0, lz).applyMatrix4(mat);
+        sPos[idx * 3] = sv.x;
+        sPos[idx * 3 + 1] = sv.y;
+        sPos[idx * 3 + 2] = sv.z;
+        sUv[idx * 2] = lu;
+        sUv[idx * 2 + 1] = lv;
+        sMeta[idx * 2] = sh.isRect;
+        sMeta[idx * 2 + 1] = sh.opacity;
+      }
+    }
+    shadowGeo.setAttribute('position', new three.BufferAttribute(sPos, 3));
+    shadowGeo.setAttribute('uv', new three.BufferAttribute(sUv, 2));
+    shadowGeo.setAttribute('aShadowMeta', new three.BufferAttribute(sMeta, 2));
+    const roomContactShadowMesh = new three.Mesh(shadowGeo, materials.contactShadowMat);
+    roomContactShadowMesh.frustumCulled = false;
+    roomContactShadowMesh.renderOrder = 1;
+    group.add(roomContactShadowMesh);
+  }
+  trackedGeometries.push(shadowGeo);
+
+  // Room-local Carved Exit Door Shutters + Brass Hardware (visible while GRAND_HALL is hibernated!)
   const s = door.scale;
-  const shutterGeo = new three.BoxGeometry(0.76 * s, 2.84 * s, 0.12 * s);
+  const shutterGeo = createCarvedDoorLeafGeometry(three, 0.76 * s, 2.84 * s, 0.12 * s);
   shutterGeo.translate(0.38 * s, 1.42 * s, 0);
   const leftExitLeaf = new three.Mesh(shutterGeo, materials.mahoganyDoorMat);
-  const rightExitGeo = new three.BoxGeometry(0.76 * s, 2.84 * s, 0.12 * s);
+  const rightExitGeo = createCarvedDoorLeafGeometry(three, 0.76 * s, 2.84 * s, 0.12 * s);
   rightExitGeo.translate(-0.38 * s, 1.42 * s, 0);
   const rightExitLeaf = new three.Mesh(rightExitGeo, materials.mahoganyDoorMat);
+  const hardwareGeo = createDoorHardwareGeometry(three);
+  const leftHardware = new three.Mesh(hardwareGeo, materials.mirrorGoldBrass);
+  leftHardware.position.set(0.62 * s, 1.2 * s, 0);
+  leftHardware.scale.setScalar(s);
+  leftExitLeaf.add(leftHardware);
+  const rightHardware = new three.Mesh(hardwareGeo, materials.mirrorGoldBrass);
+  rightHardware.position.set(-0.62 * s, 1.2 * s, 0);
+  rightHardware.scale.set(-s, s, s);
+  rightExitLeaf.add(rightHardware);
+  trackedGeometries.push(hardwareGeo);
   const hingeOffset = 0.77 * s;
   leftExitLeaf.position.set(
     door.x + sinD * (0.12 * s) - cosD * hingeOffset,
@@ -1105,18 +1223,18 @@ export function buildSingleSuiteRoom(
 
   const wallTapHitMeshes: THREE.Mesh[] = [...builtRoomFrames.hitMeshes, roomExitHitMesh];
 
-  // Bright Multi-Layered Suite Lighting (hero chandelier + balanced hemi fill, zero over-exposure bloom)
+  // Bright Eye-Soothing Golden Suite Lighting (warm ivory hemisphere + crystal chandelier + corner accent)
   const roomShadowSize = options?.shadowMapSize ?? 1024;
   vTmp.set(0, suiteH - 1.05, midZ).applyMatrix4(suiteOriginMat);
-  const roomLight = new three.PointLight(0xffe4b5, 44, 32, 1.24);
+  const roomLight = new three.PointLight(0xffe0a6, 54, 34, 1.2);
   roomLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomLight.castShadow = false;
   roomLight.shadow.mapSize.set(roomShadowSize, roomShadowSize);
   roomLight.shadow.bias = -0.0008;
 
-  const roomFillHemi = new three.HemisphereLight(0xfff7ea, 0x6b533b, 0.5);
+  const roomFillHemi = new three.HemisphereLight(0xfff7ea, 0xd8c7ab, 0.88);
   vTmp.set(-halfW * 0.45, suiteH - 1.5, -SUITE_DEPTH * 0.72).applyMatrix4(suiteOriginMat);
-  const roomAccentLight = new three.PointLight(0xffdca0, 12, 18, 1.35);
+  const roomAccentLight = new three.PointLight(0xffdca0, 20, 22, 1.28);
   roomAccentLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomAccentLight.castShadow = false;
   const roomLightsGroup = new three.Group();

@@ -710,15 +710,11 @@ export function createZoneStreamManager(params: {
       void prewarmGrandHall().catch((err) => console.error('[ZoneStream] prewarmGrandHall failed:', err));
     }
 
-    // While exterior is still un-hibernated in vestibule (portalZ-1.5 .. portalZ), keep exterior invisible or stencil-clean
-    const waitingVestibuleClear =
-      !reverseExitRequested && Boolean(exteriorHandle?.group.visible) && rs.cameraZ > portalZ - 1.5;
-
+    // Once inside vestibule (`rs.insideMansion` at z <= portalZ - 0.2), the camera has passed `portalZ`:
+    // unmask the Grand Hall immediately so the hall & solid vestibule render cleanly with zero stencil cutoff.
+    const waitingVestibuleClear = false;
     if (
       !reverseExitRequested &&
-      rs.gateOpenedByTap &&
-      rs.doorOpenProgress > 0.75 &&
-      rs.cameraZ <= portalZ - 1.5 &&
       exteriorHandle?.group.visible &&
       hallHandle
     ) {
@@ -726,13 +722,8 @@ export function createZoneStreamManager(params: {
       hibernateExterior();
     }
 
-    stencilActiveNow = waitingVestibuleClear && Boolean(hallHandle);
-    let hallStencilMaskedNow = stencilActiveNow;
-
-    // Proactively keep exterior stair & porch walkables ready whenever approaching the open threshold
-    if (exteriorHandle && rs.gateOpenedByTap && rs.cameraZ > portalZ - 2.4 && Math.abs(rs.cameraX) < 3.0) {
-      installExteriorColliders(exteriorHandle, rs.gateOpenedByTap);
-    }
+    stencilActiveNow = false;
+    let hallStencilMaskedNow = false;
 
     if (reverseExitRequested) {
       const lookingOutInside = rs.cameraZ < portalZ - 0.08;
@@ -748,15 +739,8 @@ export function createZoneStreamManager(params: {
         exteriorHandle.update(elapsedSec);
       }
       hallHandle?.setExitDoorOpenProgress(rs.doorOpenProgress);
-    } else if (waitingVestibuleClear && exteriorHandle && hallHandle) {
-      exteriorHandle.setExteriorVisible(true);
-      exteriorHandle.setExteriorStenciled(false);
-      exteriorHandle.sunLight.visible = true;
-      exteriorHandle.setDoorOpenProgress(rs.doorOpenProgress);
-      exteriorHandle.setPortalStencilActive(true);
-      exteriorHandle.update(elapsedSec);
     } else if (hallHandle) {
-      hallHandle.setExitDoorOpenProgress(0);
+      hallHandle.setExitDoorOpenProgress(rs.doorOpenProgress);
     }
 
     // Check active doorway thresholds for ROOM_1..9 entry & exit

@@ -11,19 +11,19 @@ export interface CelebrationBurstHandle {
   dispose(): void;
 }
 
-const PETAL_COUNT = 820;
-const MINI_ROSE_COUNT = 230; // Combined Layer 1 roses = 1,050 instances
-const FLOWER_COUNT = 450; // Layer 2 assorted marigold / jasmine / cherry blossoms
-const LEAF_COUNT = 650; // Layer 3 Mohabbatein golden-autumn Maple/Chinar leaves
-const GLITTER_COUNT = 1050; // Layer 4 high-reflectance sparkling glitter & confetti
-const TOTAL_EFFECT_SEC = 18.0;
-const CANOPY_EMIT_UNTIL_SEC = 16.0;
+const PETAL_COUNT = 1150;
+const MINI_ROSE_COUNT = 320; // Combined Layer 1 roses = 1,470 instances
+const FLOWER_COUNT = 630; // Layer 2 assorted marigold / jasmine / cherry blossoms
+const LEAF_COUNT = 950; // Layer 3 Mohabbatein golden-autumn Maple/Chinar leaves
+const GLITTER_COUNT = 1450; // Layer 4 high-reflectance sparkling glitter & confetti (Total = 4,500)
+const TOTAL_EFFECT_SEC = 19.0;
+const CANOPY_EMIT_UNTIL_SEC = 16.8;
 
 const FOYER_CANNONS: readonly (readonly [number, number, number])[] = [
-  [-2.6, 5.2, -1.6],
-  [2.6, 5.2, -1.6],
-  [-2.4, 5.1, -4.6],
-  [2.4, 5.1, -4.6],
+  [-2.4, 4.9, -1.5],
+  [2.4, 4.9, -1.5],
+  [-2.2, 4.9, -4.4],
+  [2.2, 4.9, -4.4],
 ] as const;
 
 const ROSE_PALETTE = [
@@ -339,13 +339,13 @@ export function createCelebrationBurstEffect(
     const useCannon = r4 < initialCannonRatio;
 
     const [ox, , oz] = emitterOrigin;
-    const entranceZ = oz + 3.6; // ~+1.0m at entrance foyer extending 13m into central hall (-12m)
+    const entranceZ = oz + 3.1; // ~+0.5m at compact entrance foyer extending 14m into central hall (-13.5m)
 
     if (useCannon) {
       const cannon = FOYER_CANNONS[index % FOYER_CANNONS.length]!;
-      layer.pos[i3] = cannon[0] + (r1 - 0.5) * 1.2;
-      layer.pos[i3 + 1] = cannon[1] + (r2 - 0.5) * 0.9;
-      layer.pos[i3 + 2] = cannon[2] + (r3 - 0.5) * 1.2;
+      layer.pos[i3] = cannon[0] + (r1 - 0.5) * 1.1;
+      layer.pos[i3 + 1] = cannon[1] + (r2 - 0.5) * 0.85;
+      layer.pos[i3 + 2] = cannon[2] + (r3 - 0.5) * 1.1;
 
       const yaw = Math.atan2(-cannon[0], oz - 2.0 - cannon[2]) + (r4 - 0.5) * 1.6;
       const spd = (isGlitter ? 2.1 : 1.5) + r2 * (isGlitter ? 4.4 : 2.8);
@@ -353,9 +353,9 @@ export function createCelebrationBurstEffect(
       layer.vel[i3 + 1] = (isLeaf ? 0.4 : 0.95) + r3 * 2.1;
       layer.vel[i3 + 2] = Math.sin(yaw) * spd - 0.85;
     } else {
-      layer.pos[i3] = ox + (r1 - 0.5) * 14.0;
-      layer.pos[i3 + 1] = 5.2 + r2 * 1.6;
-      layer.pos[i3 + 2] = entranceZ - 1.0 - r3 * 12.0;
+      layer.pos[i3] = ox + (r1 - 0.5) * 13.0;
+      layer.pos[i3 + 1] = 4.6 + r2 * 1.6;
+      layer.pos[i3 + 2] = entranceZ - r3 * 14.0;
 
       layer.vel[i3] = (r4 - 0.5) * (isLeaf ? 1.15 : 0.75);
       layer.vel[i3 + 1] = isLeaf ? -0.25 - r2 * 0.4 : -0.4 - r2 * 0.7;

@@ -10,6 +10,10 @@ import type { PbrMaterialLibrary } from '../materials/PbrMaterialLibrary';
 import type { WalkableSurfacePhysics } from '../physics/WalkableSurfacePhysics';
 import { createBirthdayBalloonAndLetter } from '../effects/BirthdayBalloonAndLetter';
 import { createCelebrationBurstEffect } from '../effects/CelebrationBurstEffect';
+import {
+  createCarvedDoorLeafGeometry,
+  createDoorHardwareGeometry,
+} from '../utils/carved-door-geometry';
 import { mergeStaticGeometries, type MergeGeometryPart } from '../utils/geometry-merge';
 import {
   DOOR_DEPTH_SPREAD_Z,
@@ -426,20 +430,20 @@ export function buildMansionHall(
   const obstacleColliderParts: MergeGeometryPart[] = [];
   const contactShadows: ContactShadowSpec[] = [];
 
-  // 1. Polished Cream Marble Tile Floor + 0.5x Planar Reflection + Persian Carpets
-  const floorLength = 27.0;
-  const floorCenterZ = -10.6;
-  const floorGeo = new three.PlaneGeometry(24, floorLength, 1, 1);
+  // 1. Luminous Polished Calacatta Pearl-Ivory Floor + 0.5x Planar Reflection + Persian Carpets (~17.6m x 19.5m compact hall)
+  const floorLength = 20.0;
+  const floorCenterZ = -7.1;
+  const floorGeo = new three.PlaneGeometry(18, floorLength, 1, 1);
   let reflectorGeo: THREE.PlaneGeometry | null = null;
   const initReflScale = initW <= 768 ? 0.35 : 0.5;
   const reflectorMesh = options?.Reflector
     ? (() => {
-        reflectorGeo = new three.PlaneGeometry(24, floorLength);
+        reflectorGeo = new three.PlaneGeometry(18, floorLength);
         const refl = new options.Reflector(reflectorGeo, {
           clipBias: 0.003,
           textureWidth: Math.max(96, Math.floor(initW * initReflScale)),
           textureHeight: Math.max(96, Math.floor(initH * initReflScale)),
-          color: 0x3b352c,
+          color: 0x5c5243,
         });
         const origOnBeforeRender = refl.onBeforeRender.bind(refl);
         let reflFrameSeq = 0;
@@ -471,9 +475,9 @@ export function buildMansionHall(
 
   const carpetsMesh = new three.Mesh(
     mergeStaticGeometries(three, [
-      { geometry: new three.BoxGeometry(4.2, 0.016, 19.8), matrix: composeMatrix(three, 0, 0.008, -11.4) },
-      { geometry: new three.BoxGeometry(4.8, 0.016, 7.2), matrix: composeMatrix(three, 6.0, 0.008, -5.6) },
-      { geometry: new three.BoxGeometry(4.8, 0.016, 7.2), matrix: composeMatrix(three, -6.0, 0.008, -5.6) },
+      { geometry: new three.BoxGeometry(3.2, 0.016, 15.2), matrix: composeMatrix(three, 0, 0.008, -8.6) },
+      { geometry: new three.BoxGeometry(3.3, 0.016, 5.4), matrix: composeMatrix(three, 3.85, 0.008, -7.6) },
+      { geometry: new three.BoxGeometry(3.3, 0.016, 5.4), matrix: composeMatrix(three, -3.85, 0.008, -7.6) },
     ]),
     materials.persianCarpet
   );
@@ -484,10 +488,10 @@ export function buildMansionHall(
 
   // 2. Full-Arch Entrance Wall (0..6.76m apex) & Tall Enclosed Marble Vestibule (Z = +3.35 -> +1.00m)
   const frontWallShape = new three.Shape();
-  frontWallShape.moveTo(-12.0, 0);
-  frontWallShape.lineTo(12.0, 0);
-  frontWallShape.lineTo(12.0, 9.6);
-  frontWallShape.lineTo(-12.0, 9.6);
+  frontWallShape.moveTo(-9.0, 0);
+  frontWallShape.lineTo(9.0, 0);
+  frontWallShape.lineTo(9.0, 8.45);
+  frontWallShape.lineTo(-9.0, 8.45);
   frontWallShape.closePath();
   frontWallShape.holes.push(createArchPath(three, 1.94, 4.6, 6.76, 0));
 
@@ -523,21 +527,20 @@ export function buildMansionHall(
   obstacleColliderParts.push(
     { geometry: new three.BoxGeometry(0.48, 6.8, 2.42), matrix: composeMatrix(three, -2.14, 3.4, 2.18) },
     { geometry: new three.BoxGeometry(0.48, 6.8, 2.42), matrix: composeMatrix(three, 2.14, 3.4, 2.18) },
-    { geometry: new three.BoxGeometry(10.1, 9.0, 0.6), matrix: composeMatrix(three, -6.95, 4.5, 2.75) },
-    { geometry: new three.BoxGeometry(10.1, 9.0, 0.6), matrix: composeMatrix(three, 6.95, 4.5, 2.75) }
+    { geometry: new three.BoxGeometry(7.1, 8.2, 0.6), matrix: composeMatrix(three, -5.45, 4.1, 2.75) },
+    { geometry: new three.BoxGeometry(7.1, 8.2, 0.6), matrix: composeMatrix(three, 5.45, 4.1, 2.75) }
   );
 
   // 2B. Left, Right & Back Interior Walls WITH TRUE ARCHED DOOR CUTOUTS into all 9 Rooms!
-  // Extrude Left Wall in local 2D (x = worldZ in [-24.05..+2.9], y in [0..9.6]) -> rotateY(+PI/2) at X = -12.02
+  // Extrude Left Wall in local 2D (x = worldZ in [-17.05..+2.9], y in [0..8.45]) -> rotateY(+PI/2) at X = -9.04
   const westWallShape = new three.Shape();
   westWallShape.moveTo(-2.9, 0);
-  westWallShape.lineTo(24.05, 0);
-  westWallShape.lineTo(24.05, 9.6);
-  westWallShape.lineTo(-2.9, 9.6);
+  westWallShape.lineTo(17.05, 0);
+  westWallShape.lineTo(17.05, 8.45);
+  westWallShape.lineTo(-2.9, 8.45);
   westWallShape.closePath();
   for (const d of HALL_DOOR_PLACEMENTS) {
-    if (d.x < -10) {
-      // Local X along rotated(+PI/2) corresponds to -worldZ
+    if (d.x < -8.0) {
       const cx = -d.z;
       westWallShape.holes.push(
         createArchPath(three, 0.78 * d.scale, d.yBase + 1.92 * d.scale, d.yBase + 2.92 * d.scale, d.yBase, cx)
@@ -546,18 +549,18 @@ export function buildMansionHall(
   }
   wallParts.push({
     geometry: new three.ExtrudeGeometry(westWallShape, { depth: 0.24, bevelEnabled: false, curveSegments: 8 }),
-    matrix: composeMatrix(three, -12.04, 0, 0, Math.PI * 0.5),
+    matrix: composeMatrix(three, -9.04, 0, 0, Math.PI * 0.5),
   });
 
   // East Wall (rotateY(-PI/2) -> local +X maps to +worldZ)
   const eastWallShape = new three.Shape();
-  eastWallShape.moveTo(-24.05, 0);
+  eastWallShape.moveTo(-17.05, 0);
   eastWallShape.lineTo(2.9, 0);
-  eastWallShape.lineTo(2.9, 9.6);
-  eastWallShape.lineTo(-24.05, 9.6);
+  eastWallShape.lineTo(2.9, 8.45);
+  eastWallShape.lineTo(-17.05, 8.45);
   eastWallShape.closePath();
   for (const d of HALL_DOOR_PLACEMENTS) {
-    if (d.x > 10) {
+    if (d.x > 8.0) {
       eastWallShape.holes.push(
         createArchPath(three, 0.78 * d.scale, d.yBase + 1.92 * d.scale, d.yBase + 2.92 * d.scale, d.yBase, d.z)
       );
@@ -565,15 +568,15 @@ export function buildMansionHall(
   }
   wallParts.push({
     geometry: new three.ExtrudeGeometry(eastWallShape, { depth: 0.24, bevelEnabled: false, curveSegments: 8 }),
-    matrix: composeMatrix(three, 12.04, 0, 0, -Math.PI * 0.5),
+    matrix: composeMatrix(three, 9.04, 0, 0, -Math.PI * 0.5),
   });
 
   // Rear Sanctuary Wall with centered act-3 arched cutout
   const backWallShape = new three.Shape();
-  backWallShape.moveTo(-12.2, 0);
-  backWallShape.lineTo(12.2, 0);
-  backWallShape.lineTo(12.2, 9.6);
-  backWallShape.lineTo(-12.2, 9.6);
+  backWallShape.moveTo(-9.2, 0);
+  backWallShape.lineTo(9.2, 0);
+  backWallShape.lineTo(9.2, 8.45);
+  backWallShape.lineTo(-9.2, 8.45);
   backWallShape.closePath();
   const act3Door = HALL_DOOR_PLACEMENTS.find((d) => d.actId === 'act-3')!;
   backWallShape.holes.push(
@@ -588,234 +591,234 @@ export function buildMansionHall(
   );
   wallParts.push({
     geometry: new three.ExtrudeGeometry(backWallShape, { depth: 0.26, bevelEnabled: false, curveSegments: 8 }),
-    matrix: composeMatrix(three, 0, 0, -24.06),
+    matrix: composeMatrix(three, 0, 0, -17.06),
   });
 
-  // Coffered Ceiling Roof Deck
+  // Coffered Ceiling Roof Deck (~8.45m height)
   wallParts.push({
-    geometry: new three.BoxGeometry(24.4, 0.36, floorLength + 0.5),
-    matrix: composeMatrix(three, 0, 9.68, floorCenterZ),
+    geometry: new three.BoxGeometry(18.4, 0.36, floorLength + 0.5),
+    matrix: composeMatrix(three, 0, 8.54, floorCenterZ),
   });
 
   // Segmented Wall Obstacle Colliders (leaving 100% open passages through all 9 arched doorways!)
-  // Ground West wall X = -11.75: doors at z = -11.8 (+-0.86) and z = -18.2 (+-0.86)
+  // Ground West wall X = -8.80: doors at z = -8.4 (+-0.86) and z = -13.6 (+-0.86)
   for (const [zA, zB] of [
-    [2.9, -10.95],
-    [-12.65, -17.35],
-    [-19.05, -24.0],
+    [2.9, -7.55],
+    [-9.25, -12.75],
+    [-14.45, -17.0],
   ] as const) {
     obstacleColliderParts.push({
       geometry: new three.BoxGeometry(0.42, 3.6, Math.abs(zA - zB)),
-      matrix: composeMatrix(three, -11.78, 1.8, (zA + zB) * 0.5),
+      matrix: composeMatrix(three, -8.8, 1.8, (zA + zB) * 0.5),
     });
   }
-  // Upper West wall X = -11.75: doors at z = -13.2 (+-0.82) and z = -18.8 (+-0.82)
+  // Upper West wall X = -8.80: doors at z = -9.6 (+-0.82) and z = -14.0 (+-0.82)
   for (const [zA, zB] of [
-    [-9.5, -12.38],
-    [-14.02, -17.98],
-    [-19.62, -24.0],
+    [-6.8, -8.78],
+    [-10.42, -13.18],
+    [-14.82, -17.0],
   ] as const) {
     obstacleColliderParts.push({
       geometry: new three.BoxGeometry(0.42, 4.0, Math.abs(zA - zB)),
-      matrix: composeMatrix(three, -11.78, 5.8, (zA + zB) * 0.5),
+      matrix: composeMatrix(three, -8.8, 5.8, (zA + zB) * 0.5),
     });
   }
-  // Ground East wall X = +11.75: doors at z = -14.6 (+-0.86) and z = -20.0 (+-0.86)
+  // Ground East wall X = +8.80: doors at z = -9.8 (+-0.86) and z = -14.4 (+-0.86)
   for (const [zA, zB] of [
-    [2.9, -13.75],
-    [-15.45, -19.15],
-    [-20.85, -24.0],
+    [2.9, -8.95],
+    [-10.65, -13.55],
+    [-15.25, -17.0],
   ] as const) {
     obstacleColliderParts.push({
       geometry: new three.BoxGeometry(0.42, 3.6, Math.abs(zA - zB)),
-      matrix: composeMatrix(three, 11.78, 1.8, (zA + zB) * 0.5),
+      matrix: composeMatrix(three, 8.8, 1.8, (zA + zB) * 0.5),
     });
   }
-  // Upper East wall X = +11.75: doors at z = -13.2 (+-0.82) and z = -18.8 (+-0.82)
+  // Upper East wall X = +8.80: doors at z = -9.6 (+-0.82) and z = -14.0 (+-0.82)
   for (const [zA, zB] of [
-    [-9.5, -12.38],
-    [-14.02, -17.98],
-    [-19.62, -24.0],
+    [-6.8, -8.78],
+    [-10.42, -13.18],
+    [-14.82, -17.0],
   ] as const) {
     obstacleColliderParts.push({
       geometry: new three.BoxGeometry(0.42, 4.0, Math.abs(zA - zB)),
-      matrix: composeMatrix(three, 11.78, 5.8, (zA + zB) * 0.5),
+      matrix: composeMatrix(three, 8.8, 5.8, (zA + zB) * 0.5),
     });
   }
-  // Back wall Z = -23.85: open center arch x in [-0.88..+0.88] at yBase 0..3.6m, solid above y = 3.6
+  // Back wall Z = -16.85: open center arch x in [-0.88..+0.88] at yBase 0..3.6m, solid above y = 3.6
   obstacleColliderParts.push(
-    { geometry: new three.BoxGeometry(11.1, 3.6, 0.45), matrix: composeMatrix(three, -6.45, 1.8, -23.85) },
-    { geometry: new three.BoxGeometry(11.1, 3.6, 0.45), matrix: composeMatrix(three, 6.45, 1.8, -23.85) },
-    { geometry: new three.BoxGeometry(24.0, 5.5, 0.45), matrix: composeMatrix(three, 0, 6.6, -23.85) }
+    { geometry: new three.BoxGeometry(8.1, 3.6, 0.45), matrix: composeMatrix(three, -4.95, 1.8, -16.85) },
+    { geometry: new three.BoxGeometry(8.1, 3.6, 0.45), matrix: composeMatrix(three, 4.95, 1.8, -16.85) },
+    { geometry: new three.BoxGeometry(18.0, 4.8, 0.45), matrix: composeMatrix(three, 0, 6.0, -16.85) }
   );
 
-  // Coffered Ceiling Grid + Moody Golden Cove Glow Strips + Mezzanine Soffit Downlights
-  const beamXs = [-4.4, 4.4] as const;
-  const beamZs = [0.2, -5.8, -11.8, -17.8, -23.4] as const;
+  // Coffered Ceiling Grid + Warm Golden Cove Glow Strips + Mezzanine Soffit Downlights
+  const beamXs = [-3.2, 3.2] as const;
+  const beamZs = [0.2, -4.1, -8.4, -12.7, -16.6] as const;
   for (const bx of beamXs) {
     moldingParts.push({
-      geometry: new three.BoxGeometry(0.68, 0.52, floorLength),
-      matrix: composeMatrix(three, bx, 9.26, floorCenterZ),
+      geometry: new three.BoxGeometry(0.58, 0.48, floorLength),
+      matrix: composeMatrix(three, bx, 8.12, floorCenterZ),
     });
   }
   for (const bz of beamZs) {
     moldingParts.push({
-      geometry: new three.BoxGeometry(23.6, 0.52, 0.68),
-      matrix: composeMatrix(three, 0, 9.26, bz),
+      geometry: new three.BoxGeometry(17.6, 0.48, 0.58),
+      matrix: composeMatrix(three, 0, 8.12, bz),
     });
   }
   for (let zi = 0; zi < beamZs.length - 1; zi += 1) {
-    const z1 = beamZs[zi]! - 0.38;
-    const z2 = beamZs[zi + 1]! + 0.38;
+    const z1 = beamZs[zi]! - 0.34;
+    const z2 = beamZs[zi + 1]! + 0.34;
     const midZ = (z1 + z2) * 0.5;
     const cofferLen = Math.abs(z1 - z2);
     coveParts.push(
-      { geometry: new three.BoxGeometry(8.04, 0.05, 0.08), matrix: composeMatrix(three, 0, 9.48, z1) },
-      { geometry: new three.BoxGeometry(8.04, 0.05, 0.08), matrix: composeMatrix(three, 0, 9.48, z2) },
-      { geometry: new three.BoxGeometry(0.08, 0.05, cofferLen), matrix: composeMatrix(three, -4.02, 9.48, midZ) },
-      { geometry: new three.BoxGeometry(0.08, 0.05, cofferLen), matrix: composeMatrix(three, 4.02, 9.48, midZ) }
+      { geometry: new three.BoxGeometry(5.84, 0.05, 0.08), matrix: composeMatrix(three, 0, 8.34, z1) },
+      { geometry: new three.BoxGeometry(5.84, 0.05, 0.08), matrix: composeMatrix(three, 0, 8.34, z2) },
+      { geometry: new three.BoxGeometry(0.08, 0.05, cofferLen), matrix: composeMatrix(three, -2.92, 8.34, midZ) },
+      { geometry: new three.BoxGeometry(0.08, 0.05, cofferLen), matrix: composeMatrix(three, 2.92, 8.34, midZ) }
     );
   }
   moldingParts.push(
-    { geometry: new three.BoxGeometry(0.32, 0.38, floorLength), matrix: composeMatrix(three, -11.65, 9.36, floorCenterZ) },
-    { geometry: new three.BoxGeometry(0.32, 0.38, floorLength), matrix: composeMatrix(three, 11.65, 9.36, floorCenterZ) },
-    { geometry: new three.BoxGeometry(23.6, 0.38, 0.32), matrix: composeMatrix(three, 0, 9.36, -23.7) }
+    { geometry: new three.BoxGeometry(0.3, 0.34, floorLength), matrix: composeMatrix(three, -8.68, 8.22, floorCenterZ) },
+    { geometry: new three.BoxGeometry(0.3, 0.34, floorLength), matrix: composeMatrix(three, 8.68, 8.22, floorCenterZ) },
+    { geometry: new three.BoxGeometry(17.6, 0.34, 0.3), matrix: composeMatrix(three, 0, 8.22, -16.72) }
   );
 
-  // Wall Molding Panels (Dado Wainscoting segmented cleanly around every doorway so ZERO rails cross openings!)
-  for (const [zA, zB] of [[2.8, -10.75], [-12.85, -17.15], [-19.25, -23.75]] as const) {
+  // Wall Molding Panels (Dado Wainscoting segmented cleanly around every doorway)
+  for (const [zA, zB] of [[2.8, -7.35], [-9.45, -12.55], [-14.65, -16.75]] as const) {
     const len = Math.abs(zA - zB);
     const cz = (zA + zB) * 0.5;
     moldingParts.push(
-      { geometry: new three.BoxGeometry(0.1, 0.14, len), matrix: composeMatrix(three, -11.73, 1.05, cz) },
-      { geometry: new three.BoxGeometry(0.1, 0.18, len), matrix: composeMatrix(three, -11.73, 0.09, cz) }
+      { geometry: new three.BoxGeometry(0.1, 0.14, len), matrix: composeMatrix(three, -8.75, 1.05, cz) },
+      { geometry: new three.BoxGeometry(0.1, 0.18, len), matrix: composeMatrix(three, -8.75, 0.09, cz) }
     );
   }
-  for (const [zA, zB] of [[2.8, -13.55], [-15.65, -18.95], [-21.05, -23.75]] as const) {
+  for (const [zA, zB] of [[2.8, -8.75], [-10.85, -13.35], [-15.45, -16.75]] as const) {
     const len = Math.abs(zA - zB);
     const cz = (zA + zB) * 0.5;
     moldingParts.push(
-      { geometry: new three.BoxGeometry(0.1, 0.14, len), matrix: composeMatrix(three, 11.73, 1.05, cz) },
-      { geometry: new three.BoxGeometry(0.1, 0.18, len), matrix: composeMatrix(three, 11.73, 0.09, cz) }
+      { geometry: new three.BoxGeometry(0.1, 0.14, len), matrix: composeMatrix(three, 8.75, 1.05, cz) },
+      { geometry: new three.BoxGeometry(0.1, 0.18, len), matrix: composeMatrix(three, 8.75, 0.09, cz) }
     );
   }
-  for (const [xA, xB] of [[-11.7, -1.2], [1.2, 11.7]] as const) {
+  for (const [xA, xB] of [[-8.7, -1.2], [1.2, 8.7]] as const) {
     const len = Math.abs(xA - xB);
     const cx = (xA + xB) * 0.5;
     moldingParts.push(
-      { geometry: new three.BoxGeometry(len, 0.14, 0.1), matrix: composeMatrix(three, cx, 1.05, -23.78) },
-      { geometry: new three.BoxGeometry(len, 0.18, 0.1), matrix: composeMatrix(three, cx, 0.09, -23.78) }
+      { geometry: new three.BoxGeometry(len, 0.14, 0.1), matrix: composeMatrix(three, cx, 1.05, -16.78) },
+      { geometry: new three.BoxGeometry(len, 0.18, 0.1), matrix: composeMatrix(three, cx, 0.09, -16.78) }
     );
   }
   for (const side of [-1, 1] as const) {
-    const faceX = side * 11.74;
+    const faceX = side * 8.76;
     const dir = side === -1 ? 'x+' : 'x-';
-    for (const [z1, z2] of [[-1.0, -4.4], [-6.8, -9.8]] as const) {
+    for (const [z1, z2] of [[-1.0, -3.6], [-4.4, -7.1]] as const) {
       pushWallPanelMolding(three, moldingParts, dir, faceX, z1, z2, 0.28, 0.9);
       pushWallPanelMolding(three, moldingParts, dir, faceX, z1, z2, 1.45, 3.25);
     }
-    for (const [z1, z2] of [[-0.8, -5.0], [-5.6, -9.8], [-14.8, -17.2], [-20.4, -22.8]] as const) {
-      pushWallPanelMolding(three, moldingParts, dir, faceX, z1, z2, 4.75, 8.35);
+    for (const [z1, z2] of [[-0.8, -3.8], [-4.2, -7.2], [-10.8, -12.6], [-15.2, -16.4]] as const) {
+      pushWallPanelMolding(three, moldingParts, dir, faceX, z1, z2, 4.65, 7.55);
     }
   }
-  for (const [x1, x2] of [[-10.8, -6.8], [-6.0, -2.4], [2.4, 6.0], [6.8, 10.8]] as const) {
-    pushWallPanelMolding(three, moldingParts, 'z+', -23.78, x1, x2, 0.28, 0.9);
-    pushWallPanelMolding(three, moldingParts, 'z+', -23.78, x1, x2, 1.45, 3.15);
+  for (const [x1, x2] of [[-8.2, -5.2], [-4.6, -1.8], [1.8, 4.6], [5.2, 8.2]] as const) {
+    pushWallPanelMolding(three, moldingParts, 'z+', -16.78, x1, x2, 0.28, 0.9);
+    pushWallPanelMolding(three, moldingParts, 'z+', -16.78, x1, x2, 1.45, 3.15);
   }
-  for (const [x1, x2] of [[-6.8, -1.6], [1.6, 6.8]] as const) {
-    pushWallPanelMolding(three, moldingParts, 'z+', -23.78, x1, x2, 5.1, 8.45);
+  for (const [x1, x2] of [[-5.6, -1.6], [1.6, 5.6]] as const) {
+    pushWallPanelMolding(three, moldingParts, 'z+', -16.78, x1, x2, 4.9, 7.55);
   }
 
-  // Ornate Golden Wall Sconces along Mezzanine Piers & Hall Walls (warm glowing bulbs)
+  // Ornate Golden Wall Sconces along Mezzanine Piers & Hall Walls
   for (const side of [-1, 1] as const) {
-    for (const sz of [-10.0, -16.2, -22.0]) {
+    for (const sz of [-7.2, -11.9, -15.6]) {
       brassParts.push(
-        { geometry: new three.BoxGeometry(0.06, 0.36, 0.18), matrix: composeMatrix(three, side * 11.72, 2.25, sz) },
-        { geometry: new three.CylinderGeometry(0.04, 0.04, 0.16, 6), matrix: composeMatrix(three, side * 11.6, 2.22, sz, 0, 0, Math.PI * 0.5) }
+        { geometry: new three.BoxGeometry(0.06, 0.36, 0.18), matrix: composeMatrix(three, side * 8.72, 2.25, sz) },
+        { geometry: new three.CylinderGeometry(0.04, 0.04, 0.16, 6), matrix: composeMatrix(three, side * 8.6, 2.22, sz, 0, 0, Math.PI * 0.5) }
       );
       coveParts.push({
         geometry: new three.OctahedronGeometry(0.085, 0),
-        matrix: composeMatrix(three, side * 11.54, 2.34, sz),
+        matrix: composeMatrix(three, side * 8.54, 2.34, sz),
       });
     }
   }
-  for (const bx of [-9.4, -4.8, 0, 4.8, 9.4]) {
+  for (const bx of [-7.0, -3.5, 0, 3.5, 7.0]) {
     coveParts.push({
       geometry: new three.CylinderGeometry(0.11, 0.11, 0.03, 8),
-      matrix: composeMatrix(three, bx, 3.56, -21.2),
+      matrix: composeMatrix(three, bx, 3.56, -15.0),
     });
   }
 
   // 3. U-Shaped Mezzanine Balcony + Fluted Marble Columns + Shining Tempered Glass Railings
   wallParts.push(
-    { geometry: new three.BoxGeometry(4.8, 0.28, 15.2), matrix: composeMatrix(three, -9.6, 3.71, -16.4) },
-    { geometry: new three.BoxGeometry(4.8, 0.28, 15.2), matrix: composeMatrix(three, 9.6, 3.71, -16.4) },
-    { geometry: new three.BoxGeometry(14.6, 0.28, 4.8), matrix: composeMatrix(three, 0, 3.71, -21.6) }
+    { geometry: new three.BoxGeometry(3.4, 0.28, 9.6), matrix: composeMatrix(three, -7.1, 3.71, -12.2) },
+    { geometry: new three.BoxGeometry(3.4, 0.28, 9.6), matrix: composeMatrix(three, 7.1, 3.71, -12.2) },
+    { geometry: new three.BoxGeometry(10.8, 0.28, 3.4), matrix: composeMatrix(three, 0, 3.71, -15.3) }
   );
   stairMarbleParts.push(
-    { geometry: new three.BoxGeometry(0.22, 0.32, 15.2), matrix: composeMatrix(three, -7.24, 3.73, -16.4) },
-    { geometry: new three.BoxGeometry(0.22, 0.32, 15.2), matrix: composeMatrix(three, 7.24, 3.73, -16.4) },
-    { geometry: new three.BoxGeometry(14.6, 0.32, 0.22), matrix: composeMatrix(three, 0, 3.73, -19.24) }
+    { geometry: new three.BoxGeometry(0.22, 0.32, 9.6), matrix: composeMatrix(three, -5.44, 3.73, -12.2) },
+    { geometry: new three.BoxGeometry(0.22, 0.32, 9.6), matrix: composeMatrix(three, 5.44, 3.73, -12.2) },
+    { geometry: new three.BoxGeometry(10.8, 0.32, 0.22), matrix: composeMatrix(three, 0, 3.73, -13.64) }
   );
   walkableColliderParts.push(
-    { geometry: new three.BoxGeometry(4.8, 0.12, 15.2), matrix: composeMatrix(three, -9.6, 3.79, -16.4) },
-    { geometry: new three.BoxGeometry(4.8, 0.12, 15.2), matrix: composeMatrix(three, 9.6, 3.79, -16.4) },
-    { geometry: new three.BoxGeometry(14.6, 0.12, 4.8), matrix: composeMatrix(three, 0, 3.79, -21.6) }
+    { geometry: new three.BoxGeometry(3.4, 0.12, 9.6), matrix: composeMatrix(three, -7.1, 3.79, -12.2) },
+    { geometry: new three.BoxGeometry(3.4, 0.12, 9.6), matrix: composeMatrix(three, 7.1, 3.79, -12.2) },
+    { geometry: new three.BoxGeometry(10.8, 0.12, 3.4), matrix: composeMatrix(three, 0, 3.79, -15.3) }
   );
 
   const glassPostMatrices: THREE.Matrix4[] = [];
   const columnMatrices: THREE.Matrix4[] = [];
 
   for (const side of [-1, 1] as const) {
-    for (const pz of [-9.0, -14.2, -19.2]) {
-      columnMatrices.push(composeMatrix(three, side * 7.45, 0, pz));
+    for (const pz of [-7.6, -11.4, -15.2]) {
+      columnMatrices.push(composeMatrix(three, side * 5.56, 0, pz));
       brassParts.push({
         geometry: new three.CylinderGeometry(0.28, 0.26, 0.08, 12, 1),
-        matrix: composeMatrix(three, side * 7.45, 3.28, pz),
+        matrix: composeMatrix(three, side * 5.56, 3.28, pz),
       });
       contactShadows.push({
-        x: side * 7.45,
+        x: side * 5.56,
         y: 0.008,
         z: pz,
-        w: 1.65,
-        d: 1.65,
+        w: 1.55,
+        d: 1.55,
         rotY: 0,
         isRect: 0,
-        opacity: 0.48,
+        opacity: 0.42,
       });
     }
     // Mirror-gold handrail + bright marble shoe channel + continuous tempered glass balustrade panel
     mirrorBrassParts.push(
-      { geometry: new three.BoxGeometry(0.14, 0.08, 10.4), matrix: composeMatrix(three, side * 7.32, 4.84, -14.1) },
-      { geometry: new three.BoxGeometry(0.12, 0.07, 10.4), matrix: composeMatrix(three, side * 7.32, 3.92, -14.1) }
+      { geometry: new three.BoxGeometry(0.14, 0.08, 6.2), matrix: composeMatrix(three, side * 5.48, 4.84, -10.5) },
+      { geometry: new three.BoxGeometry(0.12, 0.07, 6.2), matrix: composeMatrix(three, side * 5.48, 3.92, -10.5) }
     );
     glassPanelParts.push({
-      geometry: new three.BoxGeometry(0.036, 0.86, 10.3),
-      matrix: composeMatrix(three, side * 7.32, 4.38, -14.1),
+      geometry: new three.BoxGeometry(0.036, 0.86, 6.1),
+      matrix: composeMatrix(three, side * 5.48, 4.38, -10.5),
     });
     obstacleColliderParts.push({
-      geometry: new three.BoxGeometry(0.38, 1.8, 10.4),
-      matrix: composeMatrix(three, side * 7.32, 4.75, -14.1),
+      geometry: new three.BoxGeometry(0.38, 1.8, 6.2),
+      matrix: composeMatrix(three, side * 5.48, 4.75, -10.5),
     });
-    for (let bz = -9.2; bz >= -19.0; bz -= 1.4) {
-      glassPostMatrices.push(composeMatrix(three, side * 7.32, 4.38, bz));
+    for (let bz = -7.6; bz >= -13.4; bz -= 1.4) {
+      glassPostMatrices.push(composeMatrix(three, side * 5.48, 4.38, bz));
     }
   }
 
   mirrorBrassParts.push(
-    { geometry: new three.BoxGeometry(14.7, 0.08, 0.14), matrix: composeMatrix(three, 0, 4.84, -19.22) },
-    { geometry: new three.BoxGeometry(14.7, 0.07, 0.12), matrix: composeMatrix(three, 0, 3.92, -19.22) }
+    { geometry: new three.BoxGeometry(11.1, 0.08, 0.14), matrix: composeMatrix(three, 0, 4.84, -13.62) },
+    { geometry: new three.BoxGeometry(11.1, 0.07, 0.12), matrix: composeMatrix(three, 0, 3.92, -13.62) }
   );
   glassPanelParts.push({
-    geometry: new three.BoxGeometry(14.6, 0.86, 0.036),
-    matrix: composeMatrix(three, 0, 4.38, -19.22),
+    geometry: new three.BoxGeometry(11.0, 0.86, 0.036),
+    matrix: composeMatrix(three, 0, 4.38, -13.62),
   });
   obstacleColliderParts.push({
-    geometry: new three.BoxGeometry(14.7, 1.8, 0.38),
-    matrix: composeMatrix(three, 0, 4.75, -19.22),
+    geometry: new three.BoxGeometry(11.1, 1.8, 0.38),
+    matrix: composeMatrix(three, 0, 4.75, -13.62),
   });
-  for (let bx = -6.9; bx <= 6.9; bx += 1.53) {
-    glassPostMatrices.push(composeMatrix(three, bx, 4.38, -19.22));
+  for (let bx = -5.2; bx <= 5.2; bx += 1.48) {
+    glassPostMatrices.push(composeMatrix(three, bx, 4.38, -13.62));
   }
 
   const columnGeo = createFlutedColumnGeometry(three);
@@ -829,11 +832,11 @@ export function buildMansionHall(
   columnInstanced.frustumCulled = false;
   group.add(columnInstanced);
 
-  // 4. Twin Bright White-Ivory Carrara Marble Staircases + Shining Tempered Glass Railings & Gold Handrails
+  // 4. Twin Bright Pearl-White Thassos Marble Staircases + Shining Tempered Glass Railings & Gold Handrails
   const leftStairCurve = createLeftStairSpline(three);
   const stairSamplePos = new three.Vector3();
   const stairSampleTan = new three.Vector3();
-  const stairStepCount = 18;
+  const stairStepCount = 16;
   const stairYawTmp = new three.Vector3();
 
   for (let i = 0; i <= stairStepCount; i += 1) {
@@ -851,38 +854,38 @@ export function buildMansionHall(
       const rightX = Math.cos(sYaw);
       const rightZ = -Math.sin(sYaw);
 
-      // Compute exact width extending flush to side wall X = +-11.88m (zero spatial gap!)
-      const innerBalX = sx + rightX * (side === -1 ? -1.08 : 1.08);
-      const innerBalZ = sz + rightZ * (side === -1 ? -1.08 : 1.08);
-      const wallFlushX = side * 11.88;
+      // Compute exact width extending flush to side wall X = +-8.90m (zero spatial gap!)
+      const innerBalX = sx + rightX * (side === -1 ? -0.98 : 0.98);
+      const innerBalZ = sz + rightZ * (side === -1 ? -0.98 : 0.98);
+      const wallFlushX = side * 8.9;
       const midTreadX = (innerBalX + wallFlushX) * 0.5;
-      const treadSpanW = Math.max(2.35, Math.abs(wallFlushX - innerBalX) + 0.32);
+      const treadSpanW = Math.max(2.05, Math.abs(wallFlushX - innerBalX) + 0.28);
 
-      // Bright high-reflectance Thassos/Carrara white-ivory marble tread & wall-flush apron
+      // Bright high-reflectance Thassos pearl-white marble tread & wall-flush apron
       stairMarbleParts.push({
-        geometry: new three.BoxGeometry(treadSpanW, 0.16, 0.68),
+        geometry: new three.BoxGeometry(treadSpanW, 0.16, 0.64),
         matrix: composeMatrix(three, midTreadX, sy + 0.08, sz, sYaw),
       });
       if (i > 0 && sy > 0.2) {
         stairMarbleParts.push({
-          geometry: new three.BoxGeometry(treadSpanW - 0.08, sy, 0.58),
+          geometry: new three.BoxGeometry(treadSpanW - 0.08, sy, 0.54),
           matrix: composeMatrix(three, midTreadX, sy * 0.5, sz, sYaw),
         });
       }
       if (t >= 0.32) {
         stairMarbleParts.push({
-          geometry: new three.BoxGeometry(0.16, 0.34, 0.72),
-          matrix: composeMatrix(three, side * 11.74, sy + 0.26, sz),
+          geometry: new three.BoxGeometry(0.16, 0.34, 0.68),
+          matrix: composeMatrix(three, side * 8.76, sy + 0.26, sz),
         });
       }
       // Mirror-gold stair nosing strip + warm step illumination cove strip under lip
       mirrorBrassParts.push({
-        geometry: new three.BoxGeometry(treadSpanW, 0.036, 0.072),
+        geometry: new three.BoxGeometry(treadSpanW, 0.036, 0.07),
         matrix: composeMatrix(
           three,
-          midTreadX - Math.sin(sYaw) * 0.31,
+          midTreadX - Math.sin(sYaw) * 0.29,
           sy + 0.162,
-          sz - Math.cos(sYaw) * 0.31,
+          sz - Math.cos(sYaw) * 0.29,
           sYaw
         ),
       });
@@ -891,21 +894,21 @@ export function buildMansionHall(
           geometry: new three.BoxGeometry(treadSpanW * 0.85, 0.018, 0.025),
           matrix: composeMatrix(
             three,
-            midTreadX - Math.sin(sYaw) * 0.33,
+            midTreadX - Math.sin(sYaw) * 0.31,
             sy + 0.12,
-            sz - Math.cos(sYaw) * 0.33,
+            sz - Math.cos(sYaw) * 0.31,
             sYaw
           ),
         });
       }
-      // Continuous sloped stair ramp colliders aligned cleanly along each curve segment (zero step-edge judder!)
+      // Continuous sloped stair ramp colliders aligned cleanly along each curve segment
       if (i < stairStepCount) {
         const tNext = (i + 1) / stairStepCount;
         const pNext = leftStairCurve.getPointAt(tNext);
         const nx = side === -1 ? pNext.x : -pNext.x;
         const ny = pNext.y;
         const nz = pNext.z;
-        const midX = (midTreadX + (nx + (side === -1 ? -1.08 : 1.08) * rightX + wallFlushX) * 0.5) * 0.5;
+        const midX = (midTreadX + (nx + (side === -1 ? -0.98 : 0.98) * rightX + wallFlushX) * 0.5) * 0.5;
         const topOffsetY = i === 0 ? 0.04 : 0.09;
         const midY = (sy + ny) * 0.5 + topOffsetY;
         const midZ = (sz + nz) * 0.5;
@@ -917,12 +920,12 @@ export function buildMansionHall(
         const segYaw = Math.atan2(dxSeg, dzSeg);
         const segPitch = -Math.atan2(dySeg, horizLen);
         walkableColliderParts.push({
-          geometry: new three.BoxGeometry(treadSpanW + 0.3, 0.14, segLen + 0.34),
+          geometry: new three.BoxGeometry(treadSpanW + 0.26, 0.14, segLen + 0.32),
           matrix: composeMatrix(three, midX, midY, midZ, segYaw, segPitch),
         });
       } else {
         walkableColliderParts.push({
-          geometry: new three.BoxGeometry(treadSpanW + 0.28, 0.14, 1.05),
+          geometry: new three.BoxGeometry(treadSpanW + 0.24, 0.14, 0.98),
           matrix: composeMatrix(three, midTreadX, sy + 0.09, sz, sYaw),
         });
       }
@@ -932,25 +935,24 @@ export function buildMansionHall(
       if (i % 2 === 0) {
         glassPostMatrices.push(composeMatrix(three, innerBalX, sy + 0.62, innerBalZ));
       }
-      // Continuous tempered glass stair balustrade panel + bottom shoe channel + mirror-gold handrail
       glassPanelParts.push({
-        geometry: new three.BoxGeometry(0.036, 0.86, 0.86),
+        geometry: new three.BoxGeometry(0.036, 0.86, 0.82),
         matrix: composeMatrix(three, innerBalX, sy + 0.64, innerBalZ, sYaw, stairPitch),
       });
       mirrorBrassParts.push(
         {
-          geometry: new three.BoxGeometry(0.11, 0.065, 0.88),
+          geometry: new three.BoxGeometry(0.11, 0.065, 0.84),
           matrix: composeMatrix(three, innerBalX, sy + 0.21, innerBalZ, sYaw, stairPitch),
         },
         {
-          geometry: new three.BoxGeometry(0.14, 0.085, 0.9),
+          geometry: new three.BoxGeometry(0.14, 0.085, 0.86),
           matrix: composeMatrix(three, innerBalX, sy + 1.09, innerBalZ, sYaw, stairPitch),
         }
       );
 
       if (i >= 1) {
         obstacleColliderParts.push({
-          geometry: new three.BoxGeometry(0.28, 2.2, 0.84),
+          geometry: new three.BoxGeometry(0.26, 2.2, 0.8),
           matrix: composeMatrix(three, innerBalX, sy + 1.1, innerBalZ, sYaw),
         });
       }
@@ -959,8 +961,8 @@ export function buildMansionHall(
 
   for (const side of [-1, 1] as const) {
     contactShadows.push(
-      { x: side * 5.2, y: 0.008, z: -0.2, w: 3.1, d: 3.1, rotY: side * 0.6, isRect: 1, opacity: 0.48 },
-      { x: side * 9.0, y: 0.008, z: -3.5, w: 3.6, d: 5.0, rotY: side * 0.22, isRect: 1, opacity: 0.52 }
+      { x: side * 3.8, y: 0.008, z: -0.2, w: 2.6, d: 2.6, rotY: side * 0.55, isRect: 1, opacity: 0.42 },
+      { x: side * 6.8, y: 0.008, z: -3.1, w: 3.0, d: 4.2, rotY: side * 0.22, isRect: 1, opacity: 0.45 }
     );
   }
 
@@ -975,13 +977,13 @@ export function buildMansionHall(
   glassPostInstanced.frustumCulled = false;
   group.add(glassPostInstanced);
 
-  // 5. Enlarged Royal Multi-Tier Crystal Chandeliers (`Jhoomar`, central crown ~1.55x larger)
+  // 5. Enlarged Royal Multi-Tier Crystal Chandeliers (`Jhoomar`) calibrated to 8.45m compact ceiling
   const chandelierSpots: readonly { x: number; y: number; z: number; scale: number }[] = [
-    { x: 0, y: 8.35, z: -7.2, scale: 1.88 },
-    { x: -6.4, y: 8.05, z: -4.4, scale: 1.02 },
-    { x: 6.4, y: 8.05, z: -4.4, scale: 1.02 },
-    { x: -5.4, y: 8.05, z: -14.8, scale: 1.02 },
-    { x: 5.4, y: 8.05, z: -14.8, scale: 1.02 },
+    { x: 0, y: 7.42, z: -6.4, scale: 1.56 },
+    { x: -4.4, y: 7.22, z: -3.8, scale: 0.88 },
+    { x: 4.4, y: 7.22, z: -3.8, scale: 0.88 },
+    { x: -4.0, y: 7.22, z: -11.4, scale: 0.88 },
+    { x: 4.0, y: 7.22, z: -11.4, scale: 0.88 },
   ];
 
   const chBrassParts: MergeGeometryPart[] = [
@@ -1041,19 +1043,20 @@ export function buildMansionHall(
   chCrystalInstanced.frustumCulled = false;
   group.add(chBrassInstanced, chBulbInstanced, chCrystalInstanced);
 
-  // 6. Royal Planters (8 Brass & Sandstone Gamle with Multi-Frond Emerald Palms)
+  // 6. 10 Sculpted Brass & Ivory-Stone Planters (Gamle) with Multi-Frond Indoor Palms
   const planterLocations: readonly (readonly [number, number])[] = [
-    [-2.58, 0.75],
-    [2.58, 0.75],
-    [-9.8, 1.45],
-    [9.8, 1.45],
-    [-2.45, -23.0],
-    [2.45, -23.0],
-    [-10.4, -22.5],
-    [10.4, -22.5],
+    [-2.25, 0.75],
+    [2.25, 0.75],
+    [-7.7, 1.35],
+    [7.7, 1.35],
+    [-2.15, -16.0],
+    [2.15, -16.0],
+    [-7.8, -16.0],
+    [7.8, -16.0],
+    [-4.8, -11.4],
+    [4.8, -11.4],
   ];
   for (const [px, pz] of planterLocations) {
-    // Sandstone pedestal + hammered brass urn bowl
     moldingParts.push({
       geometry: new three.CylinderGeometry(0.28, 0.34, 0.24, 10, 1),
       matrix: composeMatrix(three, px, 0.12, pz),
@@ -1062,7 +1065,6 @@ export function buildMansionHall(
       { geometry: new three.CylinderGeometry(0.32, 0.21, 0.42, 12, 1), matrix: composeMatrix(three, px, 0.45, pz) },
       { geometry: new three.TorusGeometry(0.33, 0.032, 6, 14), matrix: composeMatrix(three, px, 0.66, pz, 0, Math.PI * 0.5) }
     );
-    // Lush multi-frond indoor palm canopy (below 1.65m FPP sightline)
     for (let f = 0; f < 9; f += 1) {
       const ang = (f / 9) * Math.PI * 2;
       const tierTilt = 0.38 + (f % 3) * 0.22;
@@ -1074,38 +1076,38 @@ export function buildMansionHall(
         matrix: composeMatrix(three, px + Math.cos(ang) * 0.08, 0.62, pz + Math.sin(ang) * 0.08, ang, tierTilt),
       });
     }
-    contactShadows.push({ x: px, y: 0.009, z: pz, w: 1.05, d: 1.05, rotY: 0, isRect: 0, opacity: 0.5 });
+    contactShadows.push({ x: px, y: 0.009, z: pz, w: 1.05, d: 1.05, rotY: 0, isRect: 0, opacity: 0.44 });
     obstacleColliderParts.push({
       geometry: new three.CylinderGeometry(0.45, 0.45, 1.4, 8),
       matrix: composeMatrix(three, px, 0.7, pz),
     });
   }
 
-  // 7. BALANCED RIGHT & LEFT LOUNGE ZONES + FLICKERING RIGHT-WALL FIREPLACE
-  // 7A. Flickering Hearth Fireplace on Right Wall (x = +11.45, z = -5.6)
-  const fpX = 11.45;
-  const fpZ = -5.6;
+  // 7. BALANCED COMPACT-HALL LOUNGE SUITES + CONSOLE TABLES + EAST-WALL HEARTH FIREPLACE
+  // 7A. Flickering Hearth Fireplace on East Wall (x = +8.48, z = -12.1)
+  const fpX = 8.48;
+  const fpZ = -12.1;
   carraraParts.push(
-    { geometry: new three.BoxGeometry(0.85, 0.14, 3.1), matrix: composeMatrix(three, fpX - 0.25, 0.07, fpZ) },
-    { geometry: new three.BoxGeometry(0.65, 1.55, 0.42), matrix: composeMatrix(three, fpX, 0.85, fpZ - 1.15) },
-    { geometry: new three.BoxGeometry(0.65, 1.55, 0.42), matrix: composeMatrix(three, fpX, 0.85, fpZ + 1.15) },
-    { geometry: new three.BoxGeometry(0.75, 0.32, 2.95), matrix: composeMatrix(three, fpX, 1.72, fpZ) }
+    { geometry: new three.BoxGeometry(0.82, 0.14, 2.8), matrix: composeMatrix(three, fpX - 0.22, 0.07, fpZ) },
+    { geometry: new three.BoxGeometry(0.6, 1.5, 0.38), matrix: composeMatrix(three, fpX, 0.82, fpZ - 1.04) },
+    { geometry: new three.BoxGeometry(0.6, 1.5, 0.38), matrix: composeMatrix(three, fpX, 0.82, fpZ + 1.04) },
+    { geometry: new three.BoxGeometry(0.7, 0.3, 2.65), matrix: composeMatrix(three, fpX, 1.66, fpZ) }
   );
   brassParts.push({
-    geometry: new three.BoxGeometry(0.14, 1.75, 2.1),
-    matrix: composeMatrix(three, fpX + 0.26, 2.9, fpZ),
+    geometry: new three.BoxGeometry(0.14, 1.12, 1.86),
+    matrix: composeMatrix(three, fpX + 0.24, 2.42, fpZ),
   });
   ironParts.push({
-    geometry: new three.BoxGeometry(0.45, 1.4, 1.88),
-    matrix: composeMatrix(three, fpX + 0.18, 0.78, fpZ),
+    geometry: new three.BoxGeometry(0.42, 1.35, 1.68),
+    matrix: composeMatrix(three, fpX + 0.16, 0.75, fpZ),
   });
   walnutParts.push(
-    { geometry: new three.CylinderGeometry(0.09, 0.1, 1.0, 8), matrix: composeMatrix(three, fpX - 0.06, 0.26, fpZ, 0.18, Math.PI * 0.5) },
-    { geometry: new three.CylinderGeometry(0.08, 0.09, 0.9, 8), matrix: composeMatrix(three, fpX - 0.08, 0.34, fpZ + 0.14, -0.24, Math.PI * 0.5) }
+    { geometry: new three.CylinderGeometry(0.085, 0.095, 0.95, 8), matrix: composeMatrix(three, fpX - 0.06, 0.26, fpZ, 0.18, Math.PI * 0.5) },
+    { geometry: new three.CylinderGeometry(0.075, 0.085, 0.85, 8), matrix: composeMatrix(three, fpX - 0.08, 0.34, fpZ + 0.14, -0.24, Math.PI * 0.5) }
   );
 
   const fireUniforms = { uTime: { value: 0 } };
-  const fireGeo = new three.PlaneGeometry(1.42, 1.12, 1, 1);
+  const fireGeo = new three.PlaneGeometry(1.32, 1.04, 1, 1);
   const fireMat = new three.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -1145,117 +1147,139 @@ export function buildMansionHall(
   fireMesh.frustumCulled = false;
   fireplaceAnchor.add(fireMesh);
   obstacleColliderParts.push({
-    geometry: new three.BoxGeometry(1.3, 2.4, 3.2),
+    geometry: new three.BoxGeometry(1.15, 2.4, 2.9),
     matrix: composeMatrix(three, fpX - 0.1, 1.2, fpZ),
   });
 
-  // 7B. Right Lounge: Tufted Leather Sofa + Two Armchairs + Marble-Top Brass Coffee Table + Lamp
-  walnutParts.push({ geometry: new three.BoxGeometry(0.98, 0.12, 2.84), matrix: composeMatrix(three, 7.1, 0.16, -5.2) });
-  for (const cz of [-6.05, -5.2, -4.35]) {
-    leatherParts.push({ geometry: new three.BoxGeometry(0.76, 0.18, 0.8), matrix: composeMatrix(three, 6.99, 0.31, cz) });
+  // 7B. Right Lounge (x = 3.2..4.75, z = -5.6..-9.8): Tufted Leather Sofa + Wingback Chairs + Coffee Table + Lamp
+  walnutParts.push({ geometry: new three.BoxGeometry(0.92, 0.12, 2.65), matrix: composeMatrix(three, 4.65, 0.16, -7.6) });
+  for (const cz of [-8.4, -7.6, -6.8]) {
+    leatherParts.push({ geometry: new three.BoxGeometry(0.72, 0.18, 0.76), matrix: composeMatrix(three, 4.55, 0.31, cz) });
   }
-  // Velvet throw cushions & rolled bolster details on leather sofa
   emeraldParts.push(
-    { geometry: new three.BoxGeometry(0.16, 0.3, 0.34), matrix: composeMatrix(three, 7.12, 0.54, -6.12, -0.25, 0, -0.18) },
-    { geometry: new three.BoxGeometry(0.16, 0.3, 0.34), matrix: composeMatrix(three, 7.12, 0.54, -4.28, 0.25, 0, -0.18) }
+    { geometry: new three.BoxGeometry(0.16, 0.3, 0.32), matrix: composeMatrix(three, 4.68, 0.54, -8.45, -0.25, 0, -0.18) },
+    { geometry: new three.BoxGeometry(0.16, 0.3, 0.32), matrix: composeMatrix(three, 4.68, 0.54, -6.75, 0.25, 0, -0.18) }
   );
   leatherParts.push(
-    { geometry: new three.BoxGeometry(0.24, 0.56, 2.74), matrix: composeMatrix(three, 7.42, 0.58, -5.2, 0, 0, -0.06) },
-    { geometry: new three.CylinderGeometry(0.14, 0.14, 2.78, 8), matrix: composeMatrix(three, 7.46, 0.86, -5.2, 0, Math.PI * 0.5, 0) }
+    { geometry: new three.BoxGeometry(0.22, 0.56, 2.55), matrix: composeMatrix(three, 4.95, 0.58, -7.6, 0, 0, -0.06) },
+    { geometry: new three.CylinderGeometry(0.13, 0.13, 2.6, 8), matrix: composeMatrix(three, 4.98, 0.86, -7.6, 0, Math.PI * 0.5, 0) }
   );
-  for (const az of [-6.46, -3.94]) {
+  for (const az of [-8.82, -6.38]) {
     leatherParts.push(
-      { geometry: new three.BoxGeometry(0.92, 0.36, 0.22), matrix: composeMatrix(three, 7.07, 0.39, az) },
-      { geometry: new three.CylinderGeometry(0.14, 0.14, 0.94, 8), matrix: composeMatrix(three, 7.07, 0.62, az, 0, 0, Math.PI * 0.5) }
+      { geometry: new three.BoxGeometry(0.88, 0.36, 0.2), matrix: composeMatrix(three, 4.62, 0.39, az) },
+      { geometry: new three.CylinderGeometry(0.13, 0.13, 0.9, 8), matrix: composeMatrix(three, 4.62, 0.62, az, 0, 0, Math.PI * 0.5) }
     );
   }
-  contactShadows.push({ x: 7.1, y: 0.021, z: -5.2, w: 1.55, d: 3.3, rotY: 0, isRect: 1, opacity: 0.58 });
-  obstacleColliderParts.push({ geometry: new three.BoxGeometry(1.25, 1.4, 3.0), matrix: composeMatrix(three, 7.1, 0.7, -5.2) });
+  contactShadows.push({ x: 4.65, y: 0.021, z: -7.6, w: 1.45, d: 3.1, rotY: 0, isRect: 1, opacity: 0.48 });
+  obstacleColliderParts.push({ geometry: new three.BoxGeometry(1.15, 1.4, 2.8), matrix: composeMatrix(three, 4.65, 0.7, -7.6) });
 
-  // Two Matching Right Armchairs
   for (const ac of [
-    { x: 5.05, z: -8.1, rotY: 0.55 },
-    { x: 5.05, z: -2.4, rotY: 2.55 },
+    { x: 3.35, z: -9.55, rotY: 0.52 },
+    { x: 3.35, z: -5.65, rotY: 2.58 },
   ]) {
     const sc = Math.sin(ac.rotY);
     const cc = Math.cos(ac.rotY);
-    walnutParts.push({ geometry: new three.BoxGeometry(0.9, 0.12, 0.9), matrix: composeMatrix(three, ac.x, 0.16, ac.z, ac.rotY) });
+    walnutParts.push({ geometry: new three.BoxGeometry(0.86, 0.12, 0.86), matrix: composeMatrix(three, ac.x, 0.16, ac.z, ac.rotY) });
     leatherParts.push(
-      { geometry: new three.BoxGeometry(0.74, 0.18, 0.74), matrix: composeMatrix(three, ac.x, 0.31, ac.z, ac.rotY) },
-      { geometry: new three.BoxGeometry(0.82, 0.56, 0.2), matrix: composeMatrix(three, ac.x - sc * 0.33, 0.57, ac.z - cc * 0.33, ac.rotY) },
-      { geometry: new three.BoxGeometry(0.16, 0.34, 0.8), matrix: composeMatrix(three, ac.x - cc * 0.36, 0.41, ac.z + sc * 0.36, ac.rotY) },
-      { geometry: new three.BoxGeometry(0.16, 0.34, 0.8), matrix: composeMatrix(three, ac.x + cc * 0.36, 0.41, ac.z - sc * 0.36, ac.rotY) }
+      { geometry: new three.BoxGeometry(0.7, 0.18, 0.7), matrix: composeMatrix(three, ac.x, 0.31, ac.z, ac.rotY) },
+      { geometry: new three.BoxGeometry(0.78, 0.56, 0.18), matrix: composeMatrix(three, ac.x - sc * 0.31, 0.57, ac.z - cc * 0.31, ac.rotY) },
+      { geometry: new three.BoxGeometry(0.15, 0.34, 0.76), matrix: composeMatrix(three, ac.x - cc * 0.34, 0.41, ac.z + sc * 0.34, ac.rotY) },
+      { geometry: new three.BoxGeometry(0.15, 0.34, 0.76), matrix: composeMatrix(three, ac.x + cc * 0.34, 0.41, ac.z - sc * 0.34, ac.rotY) }
     );
-    contactShadows.push({ x: ac.x, y: 0.021, z: ac.z, w: 1.32, d: 1.32, rotY: ac.rotY, isRect: 1, opacity: 0.54 });
-    obstacleColliderParts.push({ geometry: new three.BoxGeometry(1.1, 1.3, 1.1), matrix: composeMatrix(three, ac.x, 0.65, ac.z, ac.rotY) });
+    contactShadows.push({ x: ac.x, y: 0.021, z: ac.z, w: 1.24, d: 1.24, rotY: ac.rotY, isRect: 1, opacity: 0.45 });
+    obstacleColliderParts.push({ geometry: new three.BoxGeometry(1.0, 1.3, 1.0), matrix: composeMatrix(three, ac.x, 0.65, ac.z, ac.rotY) });
   }
 
-  // Low Marble-Top Brass Coffee Table + Side Table with Warm Lamp (Right Lounge)
-  carraraParts.push({ geometry: new three.BoxGeometry(0.96, 0.06, 2.0), matrix: composeMatrix(three, 4.95, 0.44, -5.2) });
-  brassParts.push({ geometry: new three.BoxGeometry(1.0, 0.04, 2.04), matrix: composeMatrix(three, 4.95, 0.4, -5.2) });
-  for (const lx of [4.54, 5.36]) {
-    for (const lz of [-6.05, -4.35]) {
+  carraraParts.push({ geometry: new three.BoxGeometry(0.86, 0.06, 1.78), matrix: composeMatrix(three, 3.25, 0.44, -7.6) });
+  brassParts.push({ geometry: new three.BoxGeometry(0.9, 0.04, 1.82), matrix: composeMatrix(three, 3.25, 0.4, -7.6) });
+  for (const lx of [2.88, 3.62]) {
+    for (const lz of [-8.38, -6.82]) {
       brassParts.push({ geometry: new three.BoxGeometry(0.05, 0.4, 0.05), matrix: composeMatrix(three, lx, 0.2, lz) });
     }
   }
-  contactShadows.push({ x: 4.95, y: 0.021, z: -5.2, w: 1.38, d: 2.4, rotY: 0, isRect: 1, opacity: 0.46 });
-  obstacleColliderParts.push({ geometry: new three.BoxGeometry(1.12, 1.0, 2.15), matrix: composeMatrix(three, 4.95, 0.5, -5.2) });
+  contactShadows.push({ x: 3.25, y: 0.021, z: -7.6, w: 1.26, d: 2.15, rotY: 0, isRect: 1, opacity: 0.4 });
+  obstacleColliderParts.push({ geometry: new three.BoxGeometry(1.02, 1.0, 1.95), matrix: composeMatrix(three, 3.25, 0.5, -7.6) });
 
   walnutParts.push(
-    { geometry: new three.CylinderGeometry(0.35, 0.35, 0.05, 12), matrix: composeMatrix(three, 6.85, 0.64, -7.45) },
-    { geometry: new three.CylinderGeometry(0.055, 0.16, 0.62, 8), matrix: composeMatrix(three, 6.85, 0.31, -7.45) }
+    { geometry: new three.CylinderGeometry(0.32, 0.32, 0.05, 12), matrix: composeMatrix(three, 4.65, 0.64, -9.65) },
+    { geometry: new three.CylinderGeometry(0.05, 0.14, 0.62, 8), matrix: composeMatrix(three, 4.65, 0.31, -9.65) }
   );
-  brassParts.push({ geometry: new three.CylinderGeometry(0.05, 0.11, 0.28, 10), matrix: composeMatrix(three, 6.85, 0.8, -7.45) });
-  coveParts.push({ geometry: new three.CylinderGeometry(0.15, 0.26, 0.3, 12), matrix: composeMatrix(three, 6.85, 1.04, -7.45) });
-  contactShadows.push({ x: 6.85, y: 0.021, z: -7.45, w: 1.02, d: 1.02, rotY: 0, isRect: 0, opacity: 0.48 });
+  brassParts.push({ geometry: new three.CylinderGeometry(0.045, 0.1, 0.26, 10), matrix: composeMatrix(three, 4.65, 0.78, -9.65) });
+  coveParts.push({ geometry: new three.CylinderGeometry(0.14, 0.24, 0.28, 12), matrix: composeMatrix(three, 4.65, 1.02, -9.65) });
+  contactShadows.push({ x: 4.65, y: 0.021, z: -9.65, w: 0.92, d: 0.92, rotY: 0, isRect: 0, opacity: 0.4 });
 
-  // 7C. Symmetrical Left Lounge: Velvet Loveseat + Pair of Emerald Wingback Armchairs + Console Table with Brass Vase & Lamp
-  walnutParts.push({ geometry: new three.BoxGeometry(0.94, 0.12, 2.3), matrix: composeMatrix(three, -7.0, 0.16, -5.2) });
+  // 7C. Symmetrical Left Lounge (x = -3.2..-4.75, z = -5.6..-9.8): Velvet Rose Loveseat + Emerald Wingbacks + Console + Vase
+  walnutParts.push({ geometry: new three.BoxGeometry(0.9, 0.12, 2.25), matrix: composeMatrix(three, -4.65, 0.16, -7.6) });
   roseParts.push(
-    { geometry: new three.BoxGeometry(0.76, 0.18, 2.08), matrix: composeMatrix(three, -6.9, 0.31, -5.2) },
-    { geometry: new three.BoxGeometry(0.24, 0.58, 2.14), matrix: composeMatrix(three, -7.32, 0.58, -5.2) },
-    { geometry: new three.BoxGeometry(0.88, 0.36, 0.2), matrix: composeMatrix(three, -6.98, 0.4, -6.24) },
-    { geometry: new three.BoxGeometry(0.88, 0.36, 0.2), matrix: composeMatrix(three, -6.98, 0.4, -4.16) }
+    { geometry: new three.BoxGeometry(0.72, 0.18, 2.02), matrix: composeMatrix(three, -4.55, 0.31, -7.6) },
+    { geometry: new three.BoxGeometry(0.22, 0.58, 2.08), matrix: composeMatrix(three, -4.95, 0.58, -7.6) },
+    { geometry: new three.BoxGeometry(0.84, 0.36, 0.2), matrix: composeMatrix(three, -4.62, 0.4, -8.62) },
+    { geometry: new three.BoxGeometry(0.84, 0.36, 0.2), matrix: composeMatrix(three, -4.62, 0.4, -6.58) }
   );
-  contactShadows.push({ x: -7.0, y: 0.021, z: -5.2, w: 1.48, d: 2.7, rotY: 0, isRect: 1, opacity: 0.56 });
-  obstacleColliderParts.push({ geometry: new three.BoxGeometry(1.2, 1.4, 2.5), matrix: composeMatrix(three, -7.0, 0.7, -5.2) });
+  contactShadows.push({ x: -4.65, y: 0.021, z: -7.6, w: 1.4, d: 2.6, rotY: 0, isRect: 1, opacity: 0.46 });
+  obstacleColliderParts.push({ geometry: new three.BoxGeometry(1.12, 1.4, 2.4), matrix: composeMatrix(three, -4.65, 0.7, -7.6) });
 
   for (const lc of [
-    { x: -5.05, z: -8.0, rotY: -0.58 },
-    { x: -5.05, z: -2.4, rotY: -2.55 },
+    { x: -3.35, z: -9.55, rotY: -0.52 },
+    { x: -3.35, z: -5.65, rotY: -2.58 },
   ]) {
     const sc = Math.sin(lc.rotY);
     const cc = Math.cos(lc.rotY);
-    walnutParts.push({ geometry: new three.BoxGeometry(0.9, 0.12, 0.9), matrix: composeMatrix(three, lc.x, 0.16, lc.z, lc.rotY) });
+    walnutParts.push({ geometry: new three.BoxGeometry(0.86, 0.12, 0.86), matrix: composeMatrix(three, lc.x, 0.16, lc.z, lc.rotY) });
     emeraldParts.push(
-      { geometry: new three.BoxGeometry(0.74, 0.18, 0.74), matrix: composeMatrix(three, lc.x, 0.31, lc.z, lc.rotY) },
-      { geometry: new three.BoxGeometry(0.82, 0.62, 0.2), matrix: composeMatrix(three, lc.x - sc * 0.33, 0.6, lc.z - cc * 0.33, lc.rotY) },
-      { geometry: new three.BoxGeometry(0.16, 0.34, 0.8), matrix: composeMatrix(three, lc.x - cc * 0.36, 0.41, lc.z + sc * 0.36, lc.rotY) },
-      { geometry: new three.BoxGeometry(0.16, 0.34, 0.8), matrix: composeMatrix(three, lc.x + cc * 0.36, 0.41, lc.z - sc * 0.36, lc.rotY) }
+      { geometry: new three.BoxGeometry(0.7, 0.18, 0.7), matrix: composeMatrix(three, lc.x, 0.31, lc.z, lc.rotY) },
+      { geometry: new three.BoxGeometry(0.78, 0.6, 0.18), matrix: composeMatrix(three, lc.x - sc * 0.31, 0.59, lc.z - cc * 0.31, lc.rotY) },
+      { geometry: new three.BoxGeometry(0.15, 0.34, 0.76), matrix: composeMatrix(three, lc.x - cc * 0.34, 0.41, lc.z + sc * 0.34, lc.rotY) },
+      { geometry: new three.BoxGeometry(0.15, 0.34, 0.76), matrix: composeMatrix(three, lc.x + cc * 0.34, 0.41, lc.z - sc * 0.34, lc.rotY) }
     );
-    contactShadows.push({ x: lc.x, y: 0.021, z: lc.z, w: 1.32, d: 1.32, rotY: lc.rotY, isRect: 1, opacity: 0.54 });
-    obstacleColliderParts.push({ geometry: new three.BoxGeometry(1.1, 1.3, 1.1), matrix: composeMatrix(three, lc.x, 0.65, lc.z, lc.rotY) });
+    contactShadows.push({ x: lc.x, y: 0.021, z: lc.z, w: 1.24, d: 1.24, rotY: lc.rotY, isRect: 1, opacity: 0.45 });
+    obstacleColliderParts.push({ geometry: new three.BoxGeometry(1.0, 1.3, 1.0), matrix: composeMatrix(three, lc.x, 0.65, lc.z, lc.rotY) });
   }
 
-  // Inlaid wooden console/side table + decorative brass vase & warm glowing table lamp (Left Lounge)
+  carraraParts.push({ geometry: new three.BoxGeometry(0.86, 0.06, 1.78), matrix: composeMatrix(three, -3.25, 0.44, -7.6) });
+  brassParts.push({ geometry: new three.BoxGeometry(0.9, 0.04, 1.82), matrix: composeMatrix(three, -3.25, 0.4, -7.6) });
+  for (const lx of [-3.62, -2.88]) {
+    for (const lz of [-8.38, -6.82]) {
+      brassParts.push({ geometry: new three.BoxGeometry(0.05, 0.4, 0.05), matrix: composeMatrix(three, lx, 0.2, lz) });
+    }
+  }
+  contactShadows.push({ x: -3.25, y: 0.021, z: -7.6, w: 1.26, d: 2.15, rotY: 0, isRect: 1, opacity: 0.4 });
+  obstacleColliderParts.push({ geometry: new three.BoxGeometry(1.02, 1.0, 1.95), matrix: composeMatrix(three, -3.25, 0.5, -7.6) });
+
   walnutParts.push(
-    { geometry: new three.BoxGeometry(0.68, 0.06, 1.35), matrix: composeMatrix(three, -4.95, 0.72, -5.2) },
-    { geometry: new three.BoxGeometry(0.06, 0.7, 0.06), matrix: composeMatrix(three, -5.22, 0.35, -5.78) },
-    { geometry: new three.BoxGeometry(0.06, 0.7, 0.06), matrix: composeMatrix(three, -4.68, 0.35, -5.78) },
-    { geometry: new three.BoxGeometry(0.06, 0.7, 0.06), matrix: composeMatrix(three, -5.22, 0.35, -4.62) },
-    { geometry: new three.BoxGeometry(0.06, 0.7, 0.06), matrix: composeMatrix(three, -4.68, 0.35, -4.62) }
+    { geometry: new three.CylinderGeometry(0.32, 0.32, 0.05, 12), matrix: composeMatrix(three, -4.65, 0.64, -9.65) },
+    { geometry: new three.CylinderGeometry(0.05, 0.14, 0.62, 8), matrix: composeMatrix(three, -4.65, 0.31, -9.65) }
   );
-  // Decorative brass urn vase + glowing lamp on left table
   brassParts.push(
-    { geometry: new three.CylinderGeometry(0.08, 0.13, 0.32, 10), matrix: composeMatrix(three, -4.95, 0.91, -4.9) },
-    { geometry: new three.CylinderGeometry(0.05, 0.1, 0.24, 10), matrix: composeMatrix(three, -4.95, 0.87, -5.55) }
+    { geometry: new three.CylinderGeometry(0.08, 0.13, 0.32, 10), matrix: composeMatrix(three, -4.65, 0.82, -9.45) },
+    { geometry: new three.CylinderGeometry(0.045, 0.1, 0.24, 10), matrix: composeMatrix(three, -4.65, 0.78, -9.85) }
   );
   coveParts.push({
-    geometry: new three.CylinderGeometry(0.14, 0.24, 0.28, 12),
-    matrix: composeMatrix(three, -4.95, 1.11, -5.55),
+    geometry: new three.CylinderGeometry(0.14, 0.24, 0.26, 12),
+    matrix: composeMatrix(three, -4.65, 1.0, -9.85),
   });
-  contactShadows.push({ x: -4.95, y: 0.021, z: -5.2, w: 1.05, d: 1.75, rotY: 0, isRect: 1, opacity: 0.46 });
-  obstacleColliderParts.push({ geometry: new three.BoxGeometry(0.88, 1.2, 1.5), matrix: composeMatrix(three, -4.95, 0.6, -5.2) });
+  contactShadows.push({ x: -4.65, y: 0.021, z: -9.65, w: 0.92, d: 0.92, rotY: 0, isRect: 0, opacity: 0.4 });
+
+  // 7D. Ornate Inlaid Rear Pier Console Tables with Golden Floral Vases (x = +-4.2, z = -16.28)
+  for (const cx of [-4.2, 4.2]) {
+    walnutParts.push(
+      { geometry: new three.BoxGeometry(1.55, 0.07, 0.52), matrix: composeMatrix(three, cx, 0.82, -16.28) },
+      { geometry: new three.BoxGeometry(0.06, 0.8, 0.06), matrix: composeMatrix(three, cx - 0.68, 0.4, -16.46) },
+      { geometry: new three.BoxGeometry(0.06, 0.8, 0.06), matrix: composeMatrix(three, cx + 0.68, 0.4, -16.46) },
+      { geometry: new three.BoxGeometry(0.06, 0.8, 0.06), matrix: composeMatrix(three, cx - 0.68, 0.4, -16.1) },
+      { geometry: new three.BoxGeometry(0.06, 0.8, 0.06), matrix: composeMatrix(three, cx + 0.68, 0.4, -16.1) }
+    );
+    brassParts.push(
+      { geometry: new three.CylinderGeometry(0.09, 0.13, 0.34, 10), matrix: composeMatrix(three, cx, 1.02, -16.28) },
+      { geometry: new three.TorusGeometry(0.09, 0.02, 6, 12), matrix: composeMatrix(three, cx, 1.19, -16.28, 0, Math.PI * 0.5) }
+    );
+    roseParts.push({
+      geometry: new three.SphereGeometry(0.14, 8, 6),
+      matrix: composeMatrix(three, cx, 1.24, -16.28),
+    });
+    contactShadows.push({ x: cx, y: 0.009, z: -16.28, w: 1.75, d: 0.74, rotY: 0, isRect: 1, opacity: 0.42 });
+    obstacleColliderParts.push({ geometry: new three.BoxGeometry(1.65, 1.3, 0.68), matrix: composeMatrix(three, cx, 0.65, -16.28) });
+  }
 
   // 8. All 9 Flush Arched Door Surrounds (1 InstancedMesh) + Brass Crest Medallions
   const flushDoorArchShape = new three.Shape();
@@ -1323,8 +1347,8 @@ export function buildMansionHall(
   );
   group.add(roomsHandle.group);
 
-  sofaLoungeAnchor.position.set(6.0, 0, -5.6);
-  chandelierAnchor.position.set(0, 8.15, -7.2);
+  sofaLoungeAnchor.position.set(3.85, 0, -7.6);
+  chandelierAnchor.position.set(0, 7.25, -6.4);
 
   // Merge batched Hall Geometries
   const wallMesh = new three.Mesh(mergeStaticGeometries(three, wallParts), materials.creamMarbleWall);
@@ -1369,10 +1393,10 @@ export function buildMansionHall(
   contactShadowMesh.frustumCulled = false;
   contactShadowMesh.renderOrder = 1;
 
-  // Articulated hinged raised-panel mahogany exit double door closing vestibule outer face (z = +3.28m) once inside
-  const exitLeafLeftGeo = new three.BoxGeometry(1.98, 6.85, 0.14);
+  // Articulated carved mahogany exit double door closing vestibule outer face (z = +3.28m) once inside
+  const exitLeafLeftGeo = createCarvedDoorLeafGeometry(three, 1.98, 6.85, 0.14);
   exitLeafLeftGeo.translate(0.99, 3.425, 0);
-  const exitLeafRightGeo = new three.BoxGeometry(1.98, 6.85, 0.14);
+  const exitLeafRightGeo = createCarvedDoorLeafGeometry(three, 1.98, 6.85, 0.14);
   exitLeafRightGeo.translate(-0.99, 3.425, 0);
   const exitLeftDoor = new three.Mesh(exitLeafLeftGeo, materials.mahoganyDoorMat);
   const exitRightDoor = new three.Mesh(exitLeafRightGeo, materials.mahoganyDoorMat);
@@ -1395,22 +1419,22 @@ export function buildMansionHall(
   obstacleColliderMesh.position.y = floorOffsetY;
   obstacleColliderMesh.updateMatrixWorld(true);
 
-  // 10. Moody Contrast Chandelier & Hearth Lighting (strictly <= 1 shadow caster, tight 5-light shader!)
-  const hallHemi = new three.HemisphereLight(0xffdfb0, 0x382c20, 0.26);
-  const frontChandelierLight = new three.PointLight(0xffcf7d, 74, 42, 1.34);
-  frontChandelierLight.position.set(0, 7.2, -6.4);
+  // 10. Bright Eye-Soothing Golden Chandelier & Warm Hemisphere Lighting (#fff7e8 / #d8c7ab, intensity 0.95)
+  const hallHemi = new three.HemisphereLight(0xfff7e8, 0xd8c7ab, 0.95);
+  const frontChandelierLight = new three.PointLight(0xffcf75, 58, 36, 1.24);
+  frontChandelierLight.position.set(0, 6.45, -6.2);
   frontChandelierLight.castShadow = false;
-  const centralChandelierSpot = new three.SpotLight(0xffdca0, 32, 28, Math.PI * 0.44, 0.72, 1.25);
-  centralChandelierSpot.position.set(0, 7.9, -7.2);
-  centralChandelierSpot.target.position.set(0, 0, -7.2);
+  const centralChandelierSpot = new three.SpotLight(0xffe2a8, 28, 24, Math.PI * 0.45, 0.74, 1.2);
+  centralChandelierSpot.position.set(0, 6.9, -6.4);
+  centralChandelierSpot.target.position.set(0, 0, -6.4);
   centralChandelierSpot.castShadow = false;
   const hallShadowSize = options?.shadowMapSize ?? 1024;
   centralChandelierSpot.shadow.mapSize.set(hallShadowSize, hallShadowSize);
   centralChandelierSpot.shadow.bias = -0.0006;
-  const backHallLight = new three.PointLight(0xffcf7d, 72, 38, 1.32);
-  backHallLight.position.set(0, 7.2, -18.2);
+  const backHallLight = new three.PointLight(0xffcf75, 56, 34, 1.24);
+  backHallLight.position.set(0, 6.45, -13.4);
   backHallLight.castShadow = false;
-  const fireplacePointLight = new three.PointLight(0xff9c3c, 26, 16, 1.48);
+  const fireplacePointLight = new three.PointLight(0xffa448, 22, 14, 1.45);
   fireplacePointLight.position.set(fpX - 0.85, 1.1, fpZ);
   fireplacePointLight.castShadow = false;
   interiorLightsGroup.add(
@@ -1423,8 +1447,8 @@ export function buildMansionHall(
     roomsHandle.clockLightsGroup
   );
 
-  // 11. Articulated Raised-Panel Mahogany & Brass Double Shutters across all 9 flush arched doors
-  const shutterGeo = new three.BoxGeometry(0.76, 2.84, 0.12);
+  // 11. Articulated Carved Beveled Mahogany & Sculpted Brass Hardware Shutters across all 9 flush arched doors
+  const shutterGeo = createCarvedDoorLeafGeometry(three, 0.76, 2.84, 0.12);
   const shutterInstanced = new three.InstancedMesh(
     shutterGeo,
     materials.mahoganyDoorMat,
@@ -1432,7 +1456,7 @@ export function buildMansionHall(
   );
   shutterInstanced.frustumCulled = false;
 
-  const knobGeo = new three.TorusGeometry(0.068, 0.016, 6, 10);
+  const knobGeo = createDoorHardwareGeometry(three);
   const knobInstanced = new three.InstancedMesh(
     knobGeo,
     materials.mirrorGoldBrass,
@@ -1500,12 +1524,12 @@ export function buildMansionHall(
 
       const knobLocalX = (isLeft ? 0.62 : -0.62) * s;
       knobDummy.position.set(
-        hx + cosL * knobLocalX + sinL * (0.075 * s),
-        door.yBase + 1.15 * s,
-        hz - sinL * knobLocalX + cosL * (0.075 * s)
+        hx + cosL * knobLocalX,
+        door.yBase + 1.2 * s,
+        hz - sinL * knobLocalX
       );
       knobDummy.rotation.set(0, leafYaw, 0);
-      knobDummy.scale.setScalar(s);
+      knobDummy.scale.set(isLeft ? s : -s, s, s);
       knobDummy.updateMatrix();
       knobInstanced.setMatrixAt(slotIndex * 2 + leafIdx, knobDummy.matrix);
     }

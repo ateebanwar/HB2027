@@ -65,15 +65,15 @@ export const SUITE_DEPTH = 14.5;
 export const SUITE_HEIGHT = 5.0;
 
 export const HALL_DOOR_PLACEMENTS: readonly HallDoorPlacement[] = [
-  { actId: 'act-1', roomId: 'ROOM_1', titleUrdu: 'بابِ اول — طلوعِ سحر', x: -11.78, yBase: 0.0, z: -11.8, rotY: Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
-  { actId: 'act-2', roomId: 'ROOM_2', titleUrdu: 'بابِ دوم — کہکشاں', x: 11.78, yBase: 0.0, z: -14.6, rotY: -Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
-  { actId: 'act-3', roomId: 'ROOM_3', titleUrdu: 'بابِ سوم — آئینہ خانہ', x: 0.0, yBase: 0.12, z: -23.78, rotY: 0.0, scale: 1.05, isUpperFloor: false },
-  { actId: 'act-4', roomId: 'ROOM_4', titleUrdu: 'بابِ چہارم — صدائے گمشدہ', x: -11.78, yBase: 0.0, z: -18.2, rotY: Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
-  { actId: 'act-5', roomId: 'ROOM_5', titleUrdu: 'بابِ پنجم — عرشِ نور', x: 11.78, yBase: 0.0, z: -20.0, rotY: -Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
-  { actId: 'upper-1', roomId: 'ROOM_6', titleUrdu: 'بالاخانہ — خلوتِ سحر', x: -11.78, yBase: 3.85, z: -13.2, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
-  { actId: 'upper-2', roomId: 'ROOM_7', titleUrdu: 'بالاخانہ — ایوانِ مہتاب', x: -11.78, yBase: 3.85, z: -18.8, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
-  { actId: 'upper-3', roomId: 'ROOM_8', titleUrdu: 'بالاخانہ — دیوانِ خاص', x: 11.78, yBase: 3.85, z: -13.2, rotY: -Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
-  { actId: 'upper-4', roomId: 'ROOM_9', titleUrdu: 'بالاخانہ — حجرۂ نور', x: 11.78, yBase: 3.85, z: -18.8, rotY: -Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
+  { actId: 'act-1', roomId: 'ROOM_1', titleUrdu: 'بابِ اول — طلوعِ سحر', x: -8.8, yBase: 0.0, z: -8.4, rotY: Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
+  { actId: 'act-2', roomId: 'ROOM_2', titleUrdu: 'بابِ دوم — کہکشاں', x: 8.8, yBase: 0.0, z: -9.8, rotY: -Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
+  { actId: 'act-3', roomId: 'ROOM_3', titleUrdu: 'بابِ سوم — آئینہ خانہ', x: 0.0, yBase: 0.12, z: -16.78, rotY: 0.0, scale: 1.04, isUpperFloor: false },
+  { actId: 'act-4', roomId: 'ROOM_4', titleUrdu: 'بابِ چہارم — صدائے گمشدہ', x: -8.8, yBase: 0.0, z: -13.6, rotY: Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
+  { actId: 'act-5', roomId: 'ROOM_5', titleUrdu: 'بابِ پنجم — عرشِ نور', x: 8.8, yBase: 0.0, z: -14.4, rotY: -Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
+  { actId: 'upper-1', roomId: 'ROOM_6', titleUrdu: 'بالاخانہ — خلوتِ سحر', x: -8.8, yBase: 3.85, z: -9.6, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
+  { actId: 'upper-2', roomId: 'ROOM_7', titleUrdu: 'بالاخانہ — ایوانِ مہتاب', x: -8.8, yBase: 3.85, z: -14.0, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
+  { actId: 'upper-3', roomId: 'ROOM_8', titleUrdu: 'بالاخانہ — دیوانِ خاص', x: 8.8, yBase: 3.85, z: -9.6, rotY: -Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
+  { actId: 'upper-4', roomId: 'ROOM_9', titleUrdu: 'بالاخانہ — حجرۂ نور', x: 8.8, yBase: 3.85, z: -14.0, rotY: -Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
 ];
 
 export const ROOM_ID_BY_ACT_ID: Readonly<Record<string, RoomZoneId>> = Object.fromEntries(
@@ -100,21 +100,21 @@ const GROUND_DOOR_ZS = HALL_DOOR_PLACEMENTS.filter((d) => !d.isUpperFloor).map((
 export const DOOR_DEPTH_SPREAD_Z = Math.max(...GROUND_DOOR_ZS) - Math.min(...GROUND_DOOR_ZS);
 
 export const HALL_FRAME_SPECS: readonly RoomFramePlacementSpec[] = [
-  { slotId: 'hall-entrance-left', pos: [-4.6, 1.82, 2.48], rotY: Math.PI, width: 1.55, height: 1.25, floorY: 0 },
-  { slotId: 'hall-entrance-right', pos: [4.6, 1.82, 2.48], rotY: Math.PI, width: 1.55, height: 1.25, floorY: 0 },
-  { slotId: 'hall-west-1', pos: [-11.73, 1.85, -15.0], rotY: Math.PI * 0.5, width: 1.55, height: 1.25, floorY: 0 },
-  { slotId: 'hall-west-2', pos: [-11.73, 5.55, -16.0], rotY: Math.PI * 0.5, width: 1.65, height: 1.3, floorY: 3.85 },
-  { slotId: 'hall-east-1', pos: [11.73, 1.85, -17.3], rotY: -Math.PI * 0.5, width: 1.55, height: 1.25, floorY: 0 },
-  { slotId: 'hall-east-2', pos: [11.73, 5.55, -16.0], rotY: -Math.PI * 0.5, width: 1.65, height: 1.3, floorY: 3.85 },
-  { slotId: 'hall-rear-left', pos: [-4.4, 1.85, -23.76], rotY: 0, width: 1.75, height: 1.35, floorY: 0 },
-  { slotId: 'hall-rear-right', pos: [6.2, 1.85, -23.76], rotY: 0, width: 1.75, height: 1.35, floorY: 0 },
+  { slotId: 'hall-entrance-left', pos: [-4.4, 1.82, 2.48], rotY: Math.PI, width: 1.48, height: 1.2, floorY: 0 },
+  { slotId: 'hall-entrance-right', pos: [4.4, 1.82, 2.48], rotY: Math.PI, width: 1.48, height: 1.2, floorY: 0 },
+  { slotId: 'hall-west-1', pos: [-8.76, 1.85, -11.0], rotY: Math.PI * 0.5, width: 1.48, height: 1.2, floorY: 0 },
+  { slotId: 'hall-west-2', pos: [-8.76, 5.45, -11.8], rotY: Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 3.85 },
+  { slotId: 'hall-east-1', pos: [8.76, 2.65, -12.1], rotY: -Math.PI * 0.5, width: 1.45, height: 1.15, floorY: 0 },
+  { slotId: 'hall-east-2', pos: [8.76, 5.45, -11.8], rotY: -Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 3.85 },
+  { slotId: 'hall-rear-left', pos: [-4.2, 1.85, -16.75], rotY: 0, width: 1.62, height: 1.28, floorY: 0 },
+  { slotId: 'hall-rear-right', pos: [5.4, 1.85, -16.75], rotY: 0, width: 1.62, height: 1.28, floorY: 0 },
 ];
 
 export function computeHallDoorAnchors(floorOffsetY = 0): MansionHallDoorSpec[] {
   return HALL_DOOR_PLACEMENTS.map((p, slotIndex) => {
     const sinR = Math.sin(p.rotY);
     const cosR = Math.cos(p.rotY);
-    const standOff = p.isUpperFloor ? 3.2 : 4.2 * p.scale;
+    const standOff = p.isUpperFloor ? 2.4 : 3.1 * p.scale;
     const eyeY = floorOffsetY + (p.isUpperFloor ? 5.45 : 1.65);
     return {
       actId: p.actId,
@@ -151,7 +151,7 @@ function applyRotYAndPos(
 
 export function computeSuiteNavDescriptor(door: HallDoorPlacement): SuiteNavDescriptor {
   const isUpper = door.yBase > 1.0;
-  const isSideDoor = Math.abs(door.x) > 10;
+  const isSideDoor = Math.abs(door.x) > 8.0;
   const foyerDepth = isSideDoor ? 3.0 : 0.0;
   const suiteFloorRelY = isUpper ? 1.4 : 0.0;
   const worldRoomFloorY = door.yBase + suiteFloorRelY;
@@ -186,21 +186,21 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
   const manifestMap = new Map(PALACE_PHOTO_FRAME_MANIFEST.map((m) => [m.slotId, m]));
   const targets: WallTapTargetSpec[] = [];
   const clockX = 0;
-  const clockY = 6.55;
-  const clockZ = -23.62;
-  const groundClockX = 3.0;
+  const clockY = 6.15;
+  const clockZ = -16.66;
+  const groundClockX = 2.8;
   const groundClockY = 2.25;
-  const groundClockZ = -23.62;
+  const groundClockZ = -16.66;
 
   targets.push({
     targetId: 'clock',
     kind: 'clock',
     titleUrdu: 'دیوار گھڑی — اصل وقت',
     floorY: 3.85 + floorOffsetY,
-    standPos: [0, 3.85 + floorOffsetY, -20.2],
+    standPos: [0, 3.85 + floorOffsetY, -14.15],
     targetPos: [clockX, clockY + floorOffsetY, clockZ],
     lookYawRad: 0,
-    lookPitchRad: Math.atan2(clockY - (3.85 + EYE_HEIGHT_M), Math.abs(clockZ - -20.2)),
+    lookPitchRad: Math.atan2(clockY - (3.85 + EYE_HEIGHT_M), Math.abs(clockZ - -14.15)),
   });
 
   targets.push({
@@ -208,10 +208,10 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
     kind: 'clock',
     titleUrdu: 'زمینی گھڑی — اصل وقت',
     floorY: floorOffsetY,
-    standPos: [groundClockX, floorOffsetY, -21.2],
+    standPos: [groundClockX, floorOffsetY, -14.4],
     targetPos: [groundClockX, groundClockY + floorOffsetY, groundClockZ],
     lookYawRad: 0,
-    lookPitchRad: Math.atan2(groundClockY - EYE_HEIGHT_M, Math.abs(groundClockZ - -21.2)),
+    lookPitchRad: Math.atan2(groundClockY - EYE_HEIGHT_M, Math.abs(groundClockZ - -14.4)),
   });
 
   targets.push({
@@ -259,7 +259,7 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
   for (const door of HALL_DOOR_PLACEMENTS) {
     const suite = computeSuiteNavDescriptor(door);
     const isUpper = door.yBase > 1.0;
-    const isSideDoor = Math.abs(door.x) > 10;
+    const isSideDoor = Math.abs(door.x) > 8.0;
     const foyerDepth = isSideDoor ? 3.0 : 0.0;
     const suiteFloorRelY = isUpper ? 1.4 : 0.0;
     const lateralX = SUITE_LATERAL_OFFSETS[door.actId] ?? 0;
@@ -332,9 +332,9 @@ export function evaluateDoorThreshold(
 
 export function createLeftStairSpline(three: ThreeNamespace): THREE.CatmullRomCurve3 {
   return new three.CatmullRomCurve3([
-    new three.Vector3(-4.6, 0.0, 0.35),
-    new three.Vector3(-8.2, 1.16, -1.75),
-    new three.Vector3(-10.25, 2.58, -5.6),
-    new three.Vector3(-10.35, 3.85, -9.7),
+    new three.Vector3(-3.2, 0.0, 0.35),
+    new three.Vector3(-6.0, 1.18, -1.35),
+    new three.Vector3(-7.45, 2.58, -4.45),
+    new three.Vector3(-7.45, 3.85, -7.8),
   ]);
 }

@@ -156,13 +156,13 @@ export function createTapToWalkNavigator(
   link('ext-landing', 'ext-threshold', { requiresExteriorGateOpen: true });
 
   // -------------------------------------------------------------------------
-  // 2. Ground Hall Spine, Side Galleries & Stair Approaches
+  // 2. Ground Hall Spine, Side Galleries & Stair Approaches (Compact ~17.6m x 19.5m Hall)
   // -------------------------------------------------------------------------
   addNode('g-vestibule', 0, 0, -1.2, 'ground');
-  addNode('g-south', 0, 0, -4.6, 'ground');
-  addNode('g-mid', 0, 0, -10.6, 'ground');
-  addNode('g-center', 0, 0, -15.0, 'ground');
-  addNode('g-north', 0, 0, -20.2, 'ground');
+  addNode('g-south', 0, 0, -4.1, 'ground');
+  addNode('g-mid', 0, 0, -8.4, 'ground');
+  addNode('g-center', 0, 0, -11.8, 'ground');
+  addNode('g-north', 0, 0, -14.8, 'ground');
 
   link('ext-threshold', 'g-vestibule');
   link('g-vestibule', 'g-south');
@@ -170,17 +170,17 @@ export function createTapToWalkNavigator(
   link('g-mid', 'g-center');
   link('g-center', 'g-north');
 
-  // Safe ground side passages avoiding columns at x=+-7.45, z=-9.0 / -14.2 / -19.2
-  addNode('g-w-north', -5.4, 0, -11.8, 'ground');
-  addNode('g-w-mid', -5.4, 0, -16.8, 'ground');
-  addNode('g-w-aisle-m', -9.65, 0, -15.0, 'ground');
-  addNode('g-w-aisle-s', -9.65, 0, -16.8, 'ground');
+  // Clear ground side passages avoiding columns (x=+-5.56, z=-7.6/-11.4/-15.2) & lounges (x=+-3.2..4.9)
+  addNode('g-w-north', -1.8, 0, -8.4, 'ground');
+  addNode('g-w-mid', -1.8, 0, -12.6, 'ground');
+  addNode('g-w-aisle-m', -6.8, 0, -10.8, 'ground');
+  addNode('g-w-aisle-s', -6.8, 0, -13.2, 'ground');
 
-  addNode('g-e-north', 5.4, 0, -16.6, 'ground');
-  addNode('g-e-south', 5.4, 0, -21.2, 'ground');
-  addNode('g-e-aisle-n', 9.65, 0, -16.6, 'ground');
-  addNode('g-e-aisle-m', 9.65, 0, -17.3, 'ground');
-  addNode('g-e-aisle-s', 9.65, 0, -21.2, 'ground');
+  addNode('g-e-north', 1.8, 0, -10.6, 'ground');
+  addNode('g-e-south', 1.8, 0, -14.8, 'ground');
+  addNode('g-e-aisle-n', 6.8, 0, -9.8, 'ground');
+  addNode('g-e-aisle-m', 6.8, 0, -12.1, 'ground');
+  addNode('g-e-aisle-s', 6.8, 0, -14.4, 'ground');
 
   link('g-mid', 'g-w-north');
   link('g-center', 'g-w-mid');
@@ -195,10 +195,10 @@ export function createTapToWalkNavigator(
   link('g-e-aisle-m', 'g-e-aisle-s');
 
   // -------------------------------------------------------------------------
-  // 3. Curved Left & Right Carrara Staircases (10 samples each, 0 -> 3.85m)
+  // 3. Curved Left & Right Pearl-Marble Staircases (10 samples each, 0 -> 3.85m)
   // -------------------------------------------------------------------------
-  addNode('g-stair-lead-l', -2.9, 0, -1.0, 'ground');
-  addNode('g-stair-lead-r', 2.9, 0, -1.0, 'ground');
+  addNode('g-stair-lead-l', -2.1, 0, -0.9, 'ground');
+  addNode('g-stair-lead-r', 2.1, 0, -0.9, 'ground');
   link('g-vestibule', 'g-stair-lead-l');
   link('g-vestibule', 'g-stair-lead-r');
 
@@ -224,13 +224,13 @@ export function createTapToWalkNavigator(
   // -------------------------------------------------------------------------
   // 4. Upper Mezzanine Balcony U-Corridor (y = 3.85m)
   // -------------------------------------------------------------------------
-  addNode('b-w-mid', -9.75, 3.85, -16.0, 'balcony');
-  addNode('b-w-nw', -9.75, 3.85, -21.5, 'balcony');
-  addNode('b-n-west', -4.8, 3.85, -21.5, 'balcony');
-  addNode('b-clock', 0, 3.85, -20.2, 'balcony');
-  addNode('b-n-east', 4.8, 3.85, -21.5, 'balcony');
-  addNode('b-e-ne', 9.75, 3.85, -21.5, 'balcony');
-  addNode('b-e-mid', 9.75, 3.85, -16.0, 'balcony');
+  addNode('b-w-mid', -7.05, 3.85, -11.6, 'balcony');
+  addNode('b-w-nw', -7.05, 3.85, -15.2, 'balcony');
+  addNode('b-n-west', -3.6, 3.85, -15.2, 'balcony');
+  addNode('b-clock', 0, 3.85, -14.15, 'balcony');
+  addNode('b-n-east', 3.6, 3.85, -15.2, 'balcony');
+  addNode('b-e-ne', 7.05, 3.85, -15.2, 'balcony');
+  addNode('b-e-mid', 7.05, 3.85, -11.6, 'balcony');
 
   link('b-w-nw', 'b-n-west');
   link('b-n-west', 'b-clock');
@@ -238,7 +238,7 @@ export function createTapToWalkNavigator(
   link('b-n-east', 'b-e-ne');
 
   // -------------------------------------------------------------------------
-  // 5. All 9 Wing Doors & Expanded 9.6m x 10.8m Suite Nav Graphs
+  // 5. All 9 Wing Doors & Unchanged 13.5m x 14.5m Suite Nav Graphs
   // -------------------------------------------------------------------------
   const doorAnchorMap = new Map(doorAnchors.map((a) => [a.actId, a]));
 
@@ -246,15 +246,16 @@ export function createTapToWalkNavigator(
     const [ax, ay, az] = anchor.worldPosition;
     const nx = Math.sin(anchor.rotY);
     const nz = Math.cos(anchor.rotY);
-    const standX = ax + nx * 2.05;
-    const standZ = az + nz * 2.05;
+    const standOffDist = anchor.isUpperFloor ? 1.85 : 1.95;
+    const standX = ax + nx * standOffDist;
+    const standZ = az + nz * standOffDist;
     const doorNodeId = `door-${anchor.actId}`;
     const zone = anchor.isUpperFloor ? 'balcony' : 'ground';
 
     addNode(doorNodeId, standX, anchor.yBase, standZ, zone);
     doorTargetYawMap.set(anchor.actId, {
       yaw: Math.atan2(nx, nz),
-      pitch: Math.atan2(ay - (anchor.yBase + EYE_HEIGHT), 2.05),
+      pitch: Math.atan2(ay - (anchor.yBase + EYE_HEIGHT), standOffDist),
       nodeId: doorNodeId,
     });
 

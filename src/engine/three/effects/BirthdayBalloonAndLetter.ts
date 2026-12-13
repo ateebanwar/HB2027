@@ -26,8 +26,60 @@ export interface BirthdayBalloonAndLetterHandle {
   dispose(): void;
 }
 
-const POP_SPARKLE_COUNT = 180;
-const BALLOON_ANCHOR: readonly [number, number, number] = [0, 2.02, -3.35];
+const POP_SPARKLE_COUNT = 220;
+const BALLOON_ANCHOR: readonly [number, number, number] = [0, 2.04, -3.35];
+
+function createHeartGeometry(
+  three: ThreeNamespace,
+  targetWidth: number,
+  targetHeight: number,
+  bevelThickness: number
+): THREE.BufferGeometry {
+  const shape = new three.Shape();
+  shape.moveTo(0, -0.52);
+  shape.bezierCurveTo(0.36, -0.28, 0.72, 0.08, 0.72, 0.36);
+  shape.bezierCurveTo(0.72, 0.62, 0.46, 0.78, 0.22, 0.74);
+  shape.bezierCurveTo(0.08, 0.72, 0.02, 0.62, 0, 0.54);
+  shape.bezierCurveTo(-0.02, 0.62, -0.08, 0.72, -0.22, 0.74);
+  shape.bezierCurveTo(-0.46, 0.78, -0.72, 0.62, -0.72, 0.36);
+  shape.bezierCurveTo(-0.72, 0.08, -0.36, -0.28, 0, -0.52);
+
+  const geo = new three.ExtrudeGeometry(shape, {
+    depth: 0.16,
+    bevelEnabled: true,
+    bevelSegments: 10,
+    steps: 1,
+    bevelSize: bevelThickness,
+    bevelThickness,
+    curveSegments: 28,
+  });
+  geo.center();
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  if (bb) {
+    const curW = Math.max(0.001, bb.max.x - bb.min.x);
+    const curH = Math.max(0.001, bb.max.y - bb.min.y);
+    const curD = Math.max(0.001, bb.max.z - bb.min.z);
+    // Slightly inflate front/back depth smoothly so the heart looks plump like a mylar/latex heart balloon
+    geo.scale(targetWidth / curW, targetHeight / curH, 0.68 / curD);
+  }
+  // Subtle pneumatic puff outward near the center equator for natural 3D balloon curvature
+  const posAttr = geo.getAttribute('position');
+  if (posAttr) {
+    const hw = targetWidth * 0.52;
+    const hh = targetHeight * 0.52;
+    for (let i = 0; i < posAttr.count; i += 1) {
+      const vx = posAttr.getX(i) / hw;
+      const vy = posAttr.getY(i) / hh;
+      const vz = posAttr.getZ(i);
+      const radialPuff = Math.max(0, 1 - (vx * vx * 0.65 + vy * vy * 0.55));
+      posAttr.setZ(i, vz + Math.sign(vz || 1) * radialPuff * 0.16);
+    }
+    posAttr.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+  return geo;
+}
 
 function fractSeed(n: number): number {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
@@ -55,60 +107,60 @@ function drawHeroBalloonLabelCanvas(canvas: HTMLCanvasElement): void {
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // Subtle translucent rose-gold medallion backing so gold lettering gleams crisply
-  const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.48, w * 0.05, w * 0.5, h * 0.5, w * 0.48);
-  bgGrad.addColorStop(0, 'rgba(138, 62, 68, 0.78)');
-  bgGrad.addColorStop(0.65, 'rgba(98, 40, 48, 0.58)');
-  bgGrad.addColorStop(1, 'rgba(72, 26, 34, 0)');
+  // Translucent ruby-gold sheen radial emblem nestled seamlessly inside the crimson heart
+  const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.48, w * 0.04, w * 0.5, h * 0.5, w * 0.45);
+  bgGrad.addColorStop(0, 'rgba(130, 8, 22, 0.74)');
+  bgGrad.addColorStop(0.65, 'rgba(98, 6, 18, 0.48)');
+  bgGrad.addColorStop(1, 'rgba(72, 4, 14, 0)');
   ctx.fillStyle = bgGrad;
   ctx.beginPath();
-  ctx.arc(w * 0.5, h * 0.5, w * 0.48, 0, Math.PI * 2);
+  ctx.arc(w * 0.5, h * 0.5, w * 0.45, 0, Math.PI * 2);
   ctx.fill();
 
-  // Outer & inner calligraphic gold crest rings
-  ctx.strokeStyle = 'rgba(246, 214, 130, 0.85)';
+  // Golden double crest arc framing the calligraphy
+  ctx.strokeStyle = 'rgba(248, 214, 122, 0.85)';
   ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.arc(w * 0.5, h * 0.5, w * 0.41, 0, Math.PI * 2);
+  ctx.arc(w * 0.5, h * 0.5, w * 0.4, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(255, 240, 195, 0.55)';
+  ctx.strokeStyle = 'rgba(255, 242, 198, 0.55)';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.arc(w * 0.5, h * 0.5, w * 0.37, 0, Math.PI * 2);
+  ctx.arc(w * 0.5, h * 0.5, w * 0.365, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Top line: "Happy Birthday"
+  // Upper Line: Luminous Metallic Gold "Happy Birthday"
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgba(255, 218, 128, 0.72)';
-  ctx.shadowBlur = 18;
-  ctx.fillStyle = '#fff1c9';
-  ctx.font = 'italic 600 66px Georgia, "Times New Roman", serif';
-  ctx.fillText(BIRTHDAY_LETTER_CONTENT.balloonTopText, w * 0.5, h * 0.34);
+  ctx.shadowColor = 'rgba(255, 214, 110, 0.85)';
+  ctx.shadowBlur = 22;
+  ctx.fillStyle = '#ffe99e';
+  ctx.font = 'italic 700 72px Georgia, "Times New Roman", serif';
+  ctx.fillText(BIRTHDAY_LETTER_CONTENT.balloonTopText, w * 0.5, h * 0.33);
 
-  // Divider flourish
-  ctx.strokeStyle = 'rgba(245, 214, 132, 0.85)';
-  ctx.lineWidth = 3;
+  // Ornamental gold heart divider
+  ctx.strokeStyle = 'rgba(248, 214, 122, 0.9)';
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.moveTo(w * 0.31, h * 0.43);
-  ctx.lineTo(w * 0.69, h * 0.43);
+  ctx.moveTo(w * 0.28, h * 0.42);
+  ctx.lineTo(w * 0.72, h * 0.42);
   ctx.stroke();
 
-  // Center Hero Name in glowing Urdu Nastaleeq: "رُخسار"
-  ctx.shadowColor = 'rgba(255, 215, 110, 0.9)';
-  ctx.shadowBlur = 28;
-  ctx.fillStyle = '#ffe9a8';
+  // Center Hero Name in gleaming Liquid-Gold Urdu Nastaleeq: "رُخسار"
+  ctx.shadowColor = 'rgba(255, 218, 108, 0.95)';
+  ctx.shadowBlur = 30;
+  ctx.fillStyle = '#ffeca6';
   ctx.direction = 'rtl';
-  ctx.font = 'bold 148px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
+  ctx.font = 'bold 164px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
   ctx.fillText(BIRTHDAY_LETTER_CONTENT.balloonHeroUrduName, w * 0.5, h * 0.59);
   ctx.direction = 'ltr';
 
-  // Subtle tap hint at bottom rim
-  ctx.shadowBlur = 10;
-  ctx.fillStyle = 'rgba(255, 236, 185, 0.88)';
+  // Subtle gold tap cue at lower apex
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = 'rgba(255, 236, 178, 0.92)';
   ctx.font = '600 28px Georgia, serif';
-  ctx.fillText('TAP TO OPEN', w * 0.5, h * 0.8);
+  ctx.fillText('TAP HEART TO POP', w * 0.5, h * 0.8);
 }
 
 function drawWaxSealCanvas(canvas: HTMLCanvasElement): void {
@@ -252,6 +304,20 @@ function drawParchmentLetterPageCanvas(canvas: HTMLCanvasElement): void {
     ctx.stroke();
   }
 
+  // Vertical scallop arches along left & right borders too
+  const sideScallopSpan = h - innerPad * 2 - 36 * s;
+  const sideScallopCount = 28;
+  const sideScallopR = sideScallopSpan / (sideScallopCount * 2);
+  for (let i = 0; i < sideScallopCount; i += 1) {
+    const sy = innerPad + 18 * s + sideScallopR * (i * 2 + 1);
+    ctx.beginPath();
+    ctx.arc(innerPad + 8 * s, sy, sideScallopR, -Math.PI * 0.5, Math.PI * 0.5, false);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(w - innerPad - 8 * s, sy, sideScallopR, Math.PI * 0.5, Math.PI * 1.5, false);
+    ctx.stroke();
+  }
+
   // Corner floral medallions
   for (const [cx, cy] of [
     [innerPad, innerPad],
@@ -259,16 +325,16 @@ function drawParchmentLetterPageCanvas(canvas: HTMLCanvasElement): void {
     [innerPad, h - innerPad],
     [w - innerPad, h - innerPad],
   ] as const) {
-    drawCornerMedallion(ctx, cx, cy, 34 * s);
+    drawCornerMedallion(ctx, cx, cy, 38 * s);
   }
 
   // Embossed Crimson-and-Gold Royal Crest at top center
-  const crestY = h * 0.115;
+  const crestY = h * 0.1;
   ctx.fillStyle = '#7e1222';
   ctx.strokeStyle = '#d9ae4c';
   ctx.lineWidth = 6 * s;
   ctx.beginPath();
-  ctx.ellipse(w * 0.5, crestY, 64 * s, 44 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(w * 0.5, crestY, 68 * s, 46 * s, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
@@ -283,29 +349,29 @@ function drawParchmentLetterPageCanvas(canvas: HTMLCanvasElement): void {
   ctx.fillStyle = '#5e111d';
   ctx.shadowColor = 'rgba(212, 175, 55, 0.35)';
   ctx.shadowBlur = 14 * s;
-  ctx.font = `bold ${Math.round(126 * s)}px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif`;
-  ctx.fillText(BIRTHDAY_LETTER_CONTENT.letterTitleUrdu, w * 0.5, h * 0.225);
+  ctx.font = `bold ${Math.round(122 * s)}px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif`;
+  ctx.fillText(BIRTHDAY_LETTER_CONTENT.letterTitleUrdu, w * 0.5, h * 0.2);
 
   // Ornamental double gold divider beneath title
   ctx.shadowBlur = 0;
   ctx.strokeStyle = '#c99b38';
   ctx.lineWidth = 5 * s;
   ctx.beginPath();
-  ctx.moveTo(w * 0.18, h * 0.305);
-  ctx.lineTo(w * 0.82, h * 0.305);
+  ctx.moveTo(w * 0.18, h * 0.265);
+  ctx.lineTo(w * 0.82, h * 0.265);
   ctx.stroke();
 
   ctx.fillStyle = '#c99b38';
   ctx.beginPath();
-  ctx.arc(w * 0.5, h * 0.305, 10 * s, 0, Math.PI * 2);
+  ctx.arc(w * 0.5, h * 0.265, 11 * s, 0, Math.PI * 2);
   ctx.fill();
 
-  // Body Urdu lines wrapped cleanly in crisp large typography
+  // Body Urdu lines wrapped cleanly in crisp large typography across taller scroll area
   ctx.fillStyle = '#241710';
-  ctx.font = `600 ${Math.round(80 * s)}px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif`;
+  ctx.font = `600 ${Math.round(74 * s)}px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif`;
   const maxTextWidth = w * 0.77;
-  let cursorY = h * 0.405;
-  const lineStep = 158 * s;
+  let cursorY = h * 0.34;
+  const lineStep = 142 * s;
 
   for (const para of BIRTHDAY_LETTER_CONTENT.letterBodyLinesUrdu) {
     const wrapped = wrapUrduLine(ctx, para, maxTextWidth);
@@ -313,13 +379,13 @@ function drawParchmentLetterPageCanvas(canvas: HTMLCanvasElement): void {
       ctx.fillText(ln, w * 0.5, cursorY);
       cursorY += lineStep;
     }
-    cursorY += 28 * s;
+    cursorY += 26 * s;
   }
 
-  // Closing Urdu signature: "نیک تمناؤں کے ساتھ"
+  // Closing Urdu signature: "خلوص و دعاؤں کے ساتھ"
   ctx.fillStyle = '#755010';
-  ctx.font = `bold ${Math.round(82 * s)}px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif`;
-  ctx.fillText(BIRTHDAY_LETTER_CONTENT.letterClosingUrdu, w * 0.5, Math.max(cursorY + 34 * s, h * 0.84));
+  ctx.font = `bold ${Math.round(80 * s)}px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif`;
+  ctx.fillText(BIRTHDAY_LETTER_CONTENT.letterClosingUrdu, w * 0.5, Math.max(cursorY + 34 * s, h * 0.88));
   ctx.direction = 'ltr';
 }
 
@@ -395,23 +461,22 @@ export function createBirthdayBalloonAndLetter(
   balloonRig.visible = false;
   group.add(balloonRig);
 
-  const heroBalloonGeo = new three.SphereGeometry(0.62, 32, 24);
+  const heroBalloonGeo = createHeartGeometry(three, 1.66, 1.56, 0.22);
   const heroBalloonMat = new three.MeshPhysicalMaterial({
-    color: 0xf7b9bf,
-    metalness: 0.48,
-    roughness: 0.18,
-    emissive: 0x62242c,
-    emissiveIntensity: 0.42,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: 2.1,
+    color: 0xd91430,
+    metalness: 0.34,
+    roughness: 0.12,
+    emissive: 0x5c0814,
+    emissiveIntensity: 0.46,
+    clearcoat: 0.96,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 2.25,
   });
   const heroBalloonMesh = new three.Mesh(heroBalloonGeo, heroBalloonMat);
-  heroBalloonMesh.scale.set(1.0, 1.14, 0.94);
   heroBalloonMesh.userData.birthdayInteract = 'balloon';
   heroBalloonMesh.frustumCulled = false;
 
-  // Front Curved Spherical Label Cap (+Z equator, crisp undistorted UVs!)
+  // Front & Back Gold Calligraphy Medallion Caps hugging the glossy heart faces
   const labelCanvas =
     typeof document !== 'undefined' ? document.createElement('canvas') : null;
   if (labelCanvas) {
@@ -423,34 +488,33 @@ export function createBirthdayBalloonAndLetter(
     ? new three.CanvasTexture(labelCanvas)
     : new three.DataTexture(new Uint8Array([255, 255, 255, 0]), 1, 1, three.RGBAFormat);
   labelTex.colorSpace = three.SRGBColorSpace;
+  labelTex.anisotropy = 8;
   labelTex.needsUpdate = true;
 
-  const labelCapGeo = new three.SphereGeometry(
-    0.626,
-    24,
-    18,
-    Math.PI * 0.5 - 0.72,
-    1.44,
-    Math.PI * 0.5 - 0.52,
-    1.04
-  );
+  const labelCapGeo = new three.CircleGeometry(0.56, 40);
   const labelCapMat = new three.MeshStandardMaterial({
     map: labelTex,
     emissiveMap: labelTex,
-    emissive: 0xffe4a0,
-    emissiveIntensity: 0.65,
+    emissive: 0xffe49c,
+    emissiveIntensity: 0.72,
     transparent: true,
-    roughness: 0.25,
-    metalness: 0.28,
+    roughness: 0.22,
+    metalness: 0.32,
     depthWrite: false,
-    envMapIntensity: 1.3,
+    envMapIntensity: 1.35,
   });
   const labelCapMesh = new three.Mesh(labelCapGeo, labelCapMat);
-  labelCapMesh.scale.set(1.0, 1.14, 0.94);
+  labelCapMesh.position.set(0, 0.08, 0.495);
   labelCapMesh.userData.birthdayInteract = 'balloon';
   labelCapMesh.frustumCulled = false;
 
-  const collarGeo = new three.CylinderGeometry(0.055, 0.082, 0.06, 14);
+  const labelCapBackMesh = new three.Mesh(labelCapGeo, labelCapMat);
+  labelCapBackMesh.position.set(0, 0.08, -0.495);
+  labelCapBackMesh.rotation.y = Math.PI;
+  labelCapBackMesh.userData.birthdayInteract = 'balloon';
+  labelCapBackMesh.frustumCulled = false;
+
+  const collarGeo = new three.CylinderGeometry(0.055, 0.085, 0.065, 14);
   const goldSilkMat = new three.MeshStandardMaterial({
     color: 0xf6d578,
     metalness: 0.88,
@@ -460,42 +524,42 @@ export function createBirthdayBalloonAndLetter(
     envMapIntensity: 1.9,
   });
   const collarMesh = new three.Mesh(collarGeo, goldSilkMat);
-  collarMesh.position.set(0, -0.72, 0);
+  collarMesh.position.set(0, -0.78, 0);
 
-  const ribbonGeo = new three.CylinderGeometry(0.005, 0.007, 1.25, 6);
-  ribbonGeo.translate(0, -0.625, 0);
+  const ribbonGeo = new three.CylinderGeometry(0.0055, 0.0075, 1.32, 6);
+  ribbonGeo.translate(0, -0.66, 0);
   const heroRibbonMesh = new three.Mesh(ribbonGeo, goldSilkMat);
-  heroRibbonMesh.position.set(0, -0.74, 0);
+  heroRibbonMesh.position.set(0, -0.8, 0);
 
-  // Subtle glowing golden tap aura ring around lower equator
-  const haloRingGeo = new three.TorusGeometry(0.76, 0.014, 8, 48);
+  // Subtle glowing golden tap aura ring around lower heart waist
+  const haloRingGeo = new three.TorusGeometry(0.92, 0.015, 8, 48);
   const haloRingMat = new three.MeshStandardMaterial({
     color: 0xffe494,
     emissive: 0xf5c851,
-    emissiveIntensity: 1.35,
+    emissiveIntensity: 1.4,
     roughness: 0.2,
     metalness: 0.8,
     transparent: true,
-    opacity: 0.75,
+    opacity: 0.78,
   });
   const haloRingMesh = new three.Mesh(haloRingGeo, haloRingMat);
   haloRingMesh.rotation.x = Math.PI * 0.5;
-  haloRingMesh.position.set(0, -0.18, 0);
+  haloRingMesh.position.set(0, -0.26, 0);
 
-  // 4 smaller orbiting accent balloons
+  // 4 smaller orbiting accent heart & champagne-gold balloons
   const accentGeo = new three.SphereGeometry(0.22, 18, 14);
   const champagneBalloonMat = new three.MeshPhysicalMaterial({
     color: 0xf5d682,
     metalness: 0.78,
     roughness: 0.15,
-    clearcoat: 0.85,
+    clearcoat: 0.88,
     envMapIntensity: 2.0,
   });
   const accentSpecs = [
-    { pos: [-0.88, 0.32, -0.38], scale: 1.04, gold: true },
-    { pos: [0.88, 0.28, -0.35], scale: 0.96, gold: false },
-    { pos: [-0.62, -0.36, -0.48], scale: 0.86, gold: false },
-    { pos: [0.64, -0.32, -0.44], scale: 0.9, gold: true },
+    { pos: [-1.06, 0.38, -0.4], scale: 1.04, gold: true },
+    { pos: [1.06, 0.34, -0.36], scale: 0.96, gold: false },
+    { pos: [-0.76, -0.42, -0.5], scale: 0.86, gold: false },
+    { pos: [0.78, -0.38, -0.46], scale: 0.9, gold: true },
   ] as const;
   const accentRibbonsGeo = new three.CylinderGeometry(0.003, 0.004, 0.9, 5);
   accentRibbonsGeo.translate(0, -0.45, 0);
@@ -513,14 +577,14 @@ export function createBirthdayBalloonAndLetter(
     return ag;
   });
 
-  // Raycast hit proxy covering the hero + accent balloon cluster
+  // Raycast hit proxy covering the hero crimson heart + accent balloon cluster
   const hitProxyMat = new three.MeshBasicMaterial({
     transparent: true,
     opacity: 0.0,
     depthWrite: false,
     side: three.DoubleSide,
   });
-  const balloonHitGeo = new three.SphereGeometry(1.18, 16, 12);
+  const balloonHitGeo = new three.SphereGeometry(1.38, 16, 12);
   const balloonHitMesh = new three.Mesh(balloonHitGeo, hitProxyMat);
   balloonHitMesh.userData.birthdayInteract = 'balloon';
   balloonHitMesh.visible = false;
@@ -529,6 +593,7 @@ export function createBirthdayBalloonAndLetter(
   balloonRig.add(
     heroBalloonMesh,
     labelCapMesh,
+    labelCapBackMesh,
     collarMesh,
     heroRibbonMesh,
     haloRingMesh,
@@ -589,11 +654,11 @@ export function createBirthdayBalloonAndLetter(
   letterRoot.visible = false;
   group.add(letterRoot);
 
-  // Page & Cover Textures (High-DPI 2048px illuminated Mughal parchment)
+  // Page & Cover Textures (High-DPI 2048x2560 tall royal illuminated Mughal parchment)
   const pageCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
   if (pageCanvas) {
     pageCanvas.width = 2048;
-    pageCanvas.height = 2048;
+    pageCanvas.height = 2560;
     drawParchmentLetterPageCanvas(pageCanvas);
   }
   const pageTex: THREE.Texture = pageCanvas
@@ -709,23 +774,51 @@ export function createBirthdayBalloonAndLetter(
     envMapIntensity: 1.1,
   });
 
-  // Geometry: Center Folio Panel (0.48m x 0.38m — ~1.55x larger royal illuminated layout)
+  // Geometry: Taller Ornate Center Folio Panel (0.48m x 0.56m — royal illuminated scroll proportions)
   const folioW = 0.48;
-  const folioH = 0.38;
+  const folioH = 0.56;
   const folioThickness = 0.008;
   const centerBackingGeo = new three.BoxGeometry(folioW, folioH, folioThickness);
   const centerBackingMesh = new three.Mesh(centerBackingGeo, parchmentBackMat);
   centerBackingMesh.userData.birthdayInteract = 'letter';
 
-  const centerFaceGeo = new three.PlaneGeometry(folioW - 0.006, folioH - 0.006);
+  const centerFaceGeo = new three.PlaneGeometry(folioW - 0.008, folioH - 0.008);
   const centerFaceMesh = new three.Mesh(centerFaceGeo, letterPageMat);
   centerFaceMesh.position.z = folioThickness * 0.5 + 0.0012;
   centerFaceMesh.userData.birthdayInteract = 'letter';
 
-  // Gold edge trim around folio
-  const letterGoldEdgeGeo = new three.BoxGeometry(folioW + 0.012, folioH + 0.012, folioThickness * 0.65);
+  // Gold beveled outer edge trim + sculpted 3D corner filigree brackets
+  const letterGoldEdgeGeo = new three.BoxGeometry(folioW + 0.014, folioH + 0.014, folioThickness * 0.65);
   const letterGoldEdgeMesh = new three.Mesh(letterGoldEdgeGeo, goldSilkMat);
   letterGoldEdgeMesh.position.z = -0.001;
+
+  const cornerArmHGeo = new three.BoxGeometry(0.056, 0.011, 0.004);
+  const cornerArmVGeo = new three.BoxGeometry(0.011, 0.056, 0.004);
+  const cornerBracketsGroup = new three.Group();
+  for (const [cx, cy] of [
+    [-1, 1],
+    [1, 1],
+    [-1, -1],
+    [1, -1],
+  ] as const) {
+    const hArm = new three.Mesh(cornerArmHGeo, goldSilkMat);
+    hArm.position.set(cx * (folioW * 0.5 - 0.026), cy * (folioH * 0.5 - 0.004), folioThickness * 0.5 + 0.0025);
+    const vArm = new three.Mesh(cornerArmVGeo, goldSilkMat);
+    vArm.position.set(cx * (folioW * 0.5 - 0.004), cy * (folioH * 0.5 - 0.026), folioThickness * 0.5 + 0.0025);
+    cornerBracketsGroup.add(hArm, vArm);
+  }
+
+  // Subtle crimson silk bookmark ribbon hanging below center folio
+  const letterSilkRibbonGeo = new three.BoxGeometry(0.024, 0.088, 0.003);
+  const letterSilkRibbonMat = new three.MeshStandardMaterial({
+    color: 0x991326,
+    roughness: 0.44,
+    metalness: 0.14,
+    emissive: 0x3b050d,
+    emissiveIntensity: 0.25,
+  });
+  const letterSilkRibbonMesh = new three.Mesh(letterSilkRibbonGeo, letterSilkRibbonMat);
+  letterSilkRibbonMesh.position.set(0.09, -folioH * 0.5 - 0.036, 0.001);
 
   // Left Wing Hinge (`leftWingPivot` at x = -folioW/2, swings open leftwards)
   const wingW = folioW * 0.5;
@@ -744,7 +837,7 @@ export function createBirthdayBalloonAndLetter(
   rightWingPivot.add(rightWingMesh);
 
   // Lower L-Fold Envelope Flap (`bottomFlapPivot` at bottom edge y = -folioH/2)
-  const flapH = folioH * 0.54;
+  const flapH = folioH * 0.4;
   const bottomFlapPivot = new three.Group();
   bottomFlapPivot.position.set(0, -folioH * 0.5, folioThickness * 0.5 + 0.009);
   const flapGeo = new three.BoxGeometry(folioW, flapH, 0.005);
@@ -761,7 +854,7 @@ export function createBirthdayBalloonAndLetter(
   bottomFlapPivot.add(bottomFlapMesh, waxSealMesh);
 
   // Enlarged raycast hit proxy (1.5x+ padded bounds) around sealed floating letter
-  const letterHitGeo = new three.BoxGeometry(0.74, 0.62, 0.32);
+  const letterHitGeo = new three.BoxGeometry(0.76, 0.82, 0.32);
   const letterHitMesh = new three.Mesh(letterHitGeo, hitProxyMat);
   letterHitMesh.userData.birthdayInteract = 'letter';
   letterHitMesh.visible = false;
@@ -770,6 +863,8 @@ export function createBirthdayBalloonAndLetter(
     letterGoldEdgeMesh,
     centerBackingMesh,
     centerFaceMesh,
+    cornerBracketsGroup,
+    letterSilkRibbonMesh,
     leftWingPivot,
     rightWingPivot,
     bottomFlapPivot,
@@ -914,15 +1009,16 @@ export function createBirthdayBalloonAndLetter(
   }
 
   function computeUnfoldPlacement(camAspect: number, camFovDeg = 64): { dist: number; scale: number } {
-    const dist = 0.58;
+    const dist = 0.56;
     const fovRad = (camFovDeg * Math.PI) / 180;
     const visibleH = 2 * dist * Math.tan(fovRad * 0.5);
     const visibleW = visibleH * Math.max(0.35, camAspect);
     const unfoldedWorldW = folioW * 2;
     const unfoldedWorldH = folioH + flapH;
-    const widthTargetFraction = camAspect < 0.85 ? 0.86 : 0.62;
+    const widthTargetFraction = camAspect < 0.85 ? 0.86 : 0.56;
+    const heightTargetFraction = camAspect < 0.85 ? 0.76 : 0.8;
     const scaleByWidth = (visibleW * widthTargetFraction) / unfoldedWorldW;
-    const scaleByHeight = (visibleH * 0.72) / unfoldedWorldH;
+    const scaleByHeight = (visibleH * heightTargetFraction) / unfoldedWorldH;
     return {
       dist,
       scale: Math.max(0.28, Math.min(1.65, Math.min(scaleByWidth, scaleByHeight))),
@@ -1068,6 +1164,18 @@ export function createBirthdayBalloonAndLetter(
         setStage('letter_floating');
       }
     } else if (currentStage === 'letter_floating') {
+      if (camera) {
+        camera.getWorldPosition(camWorldPosTmp);
+        camera.getWorldDirection(camFwdTmp);
+        const hLen = Math.max(0.01, Math.hypot(camFwdTmp.x, camFwdTmp.z));
+        const targetFloatX = camWorldPosTmp.x + (camFwdTmp.x / hLen) * 1.42;
+        const targetFloatY = Math.max(1.48, Math.min(2.15, camWorldPosTmp.y - 0.03));
+        const targetFloatZ = camWorldPosTmp.z + (camFwdTmp.z / hLen) * 1.42;
+        const followLerp = 1 - Math.exp(-dt * 4.5);
+        letterFloatTargetPos.x += (targetFloatX - letterFloatTargetPos.x) * followLerp;
+        letterFloatTargetPos.y += (targetFloatY - letterFloatTargetPos.y) * followLerp;
+        letterFloatTargetPos.z += (targetFloatZ - letterFloatTargetPos.z) * followLerp;
+      }
       const floatY = Math.sin(elapsedSec * 2.2) * 0.036;
       letterRoot.position.set(
         letterFloatTargetPos.x,
@@ -1164,6 +1272,10 @@ export function createBirthdayBalloonAndLetter(
     centerBackingGeo.dispose();
     centerFaceGeo.dispose();
     letterGoldEdgeGeo.dispose();
+    cornerArmHGeo.dispose();
+    cornerArmVGeo.dispose();
+    letterSilkRibbonGeo.dispose();
+    letterSilkRibbonMat.dispose();
     wingGeo.dispose();
     flapGeo.dispose();
     waxSealGeo.dispose();
@@ -1174,7 +1286,7 @@ export function createBirthdayBalloonAndLetter(
     group,
     getInteractiveHitMeshes: () => {
       if (currentStage === 'balloon_ready') {
-        return [balloonHitMesh, heroBalloonMesh, labelCapMesh, haloRingMesh];
+        return [balloonHitMesh, heroBalloonMesh, labelCapMesh, labelCapBackMesh, haloRingMesh];
       }
       if (currentStage === 'popping' || currentStage === 'letter_floating') {
         return [letterHitMesh, centerBackingMesh, centerFaceMesh, bottomFlapMesh, waxSealMesh];

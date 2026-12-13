@@ -69,15 +69,17 @@ const CHIME_RECIPES: Record<ChimeKind, readonly ChimeStep[]> = {
     { freqHz: 783.99, delaySec: 0.16, durationSec: 0.28, peakGain: 0.05, waveform: 'triangle' },
   ],
   celebration: [
-    { freqHz: 528.0, delaySec: 0.03, durationSec: 0.2, peakGain: 0.04, waveform: 'sine' },
-    { freqHz: 660.0, delaySec: 0.09, durationSec: 0.24, peakGain: 0.042, waveform: 'sine' },
-    { freqHz: 792.0, delaySec: 0.15, durationSec: 0.28, peakGain: 0.044, waveform: 'triangle' },
-    { freqHz: 1056.0, delaySec: 0.22, durationSec: 0.36, peakGain: 0.038, waveform: 'sine' },
-    { freqHz: 1320.0, delaySec: 0.3, durationSec: 0.48, peakGain: 0.032, waveform: 'sine' },
+    { freqHz: 528.0, delaySec: 0.02, durationSec: 0.24, peakGain: 0.05, waveform: 'sine' },
+    { freqHz: 660.0, delaySec: 0.07, durationSec: 0.28, peakGain: 0.052, waveform: 'sine' },
+    { freqHz: 792.0, delaySec: 0.13, durationSec: 0.34, peakGain: 0.054, waveform: 'triangle' },
+    { freqHz: 1056.0, delaySec: 0.19, durationSec: 0.42, peakGain: 0.048, waveform: 'sine' },
+    { freqHz: 1320.0, delaySec: 0.26, durationSec: 0.56, peakGain: 0.042, waveform: 'sine' },
+    { freqHz: 1584.0, delaySec: 0.33, durationSec: 0.65, peakGain: 0.032, waveform: 'sine' },
   ],
   'balloon-pop': [
-    { freqHz: 987.77, delaySec: 0.02, durationSec: 0.14, peakGain: 0.032, waveform: 'sine' },
-    { freqHz: 1318.5, delaySec: 0.07, durationSec: 0.22, peakGain: 0.028, waveform: 'sine' },
+    { freqHz: 880.0, delaySec: 0.015, durationSec: 0.14, peakGain: 0.036, waveform: 'sine' },
+    { freqHz: 1174.66, delaySec: 0.05, durationSec: 0.2, peakGain: 0.034, waveform: 'sine' },
+    { freqHz: 1479.98, delaySec: 0.1, durationSec: 0.26, peakGain: 0.028, waveform: 'sine' },
   ],
   'letter-unfold': [
     { freqHz: 440, delaySec: 0.04, durationSec: 0.24, peakGain: 0.026, waveform: 'sine' },
@@ -475,13 +477,21 @@ export function createSynthEngine(): SynthEngine {
     if (kind === 'celebration' || kind === 'balloon-pop' || kind === 'letter-unfold') {
       const sampleRate = ctx.sampleRate || 44100;
       const isPaper = kind === 'letter-unfold';
-      const durSec = isPaper ? 0.32 : kind === 'balloon-pop' ? 0.16 : 0.22;
+      const isPop = kind === 'balloon-pop';
+      const durSec = isPaper ? 0.32 : isPop ? 0.22 : 0.28;
       const frameCount = Math.max(128, Math.floor(sampleRate * durSec));
       const noiseBuf = ctx.createBuffer(1, frameCount, sampleRate);
       const ch = noiseBuf.getChannelData(0);
       for (let i = 0; i < frameCount; i += 1) {
         const t = i / frameCount;
-        const env = isPaper ? Math.sin(t * Math.PI) * 0.55 : Math.exp(-t * (kind === 'balloon-pop' ? 22.0 : 14.0));
+        let env = isPaper ? Math.sin(t * Math.PI) * 0.55 : Math.exp(-t * (isPop ? 18.0 : 10.5));
+        if (!isPaper) {
+          // Crisp dual-stage party-popper confetti/sparkle crackle impulses
+          const crackle =
+            (Math.sin(t * 210) > 0.72 ? 0.42 : 0.0) * Math.exp(-t * 6.5) +
+            (t < 0.045 ? 0.55 : 0.0);
+          env = Math.min(1.0, env + crackle);
+        }
         ch[i] = (Math.random() * 2 - 1) * env;
       }
 
@@ -489,13 +499,16 @@ export function createSynthEngine(): SynthEngine {
       noiseSrc.buffer = noiseBuf;
       const popFilter = ctx.createBiquadFilter();
       popFilter.type = 'bandpass';
-      popFilter.Q.setValueAtTime(isPaper ? 2.2 : 1.4, baseTime);
-      popFilter.frequency.setValueAtTime(isPaper ? 1400 : kind === 'balloon-pop' ? 2400 : 1850, baseTime);
-      popFilter.frequency.exponentialRampToValueAtTime(isPaper ? 2600 : 480, baseTime + durSec * 0.85);
+      popFilter.Q.setValueAtTime(isPaper ? 2.2 : 1.15, baseTime);
+      popFilter.frequency.setValueAtTime(isPaper ? 1400 : isPop ? 2600 : 2100, baseTime);
+      popFilter.frequency.exponentialRampToValueAtTime(isPaper ? 2600 : 520, baseTime + durSec * 0.85);
 
       const popGain = ctx.createGain();
       popGain.gain.setValueAtTime(0.0001, baseTime);
-      popGain.gain.exponentialRampToValueAtTime(isPaper ? 0.045 : kind === 'balloon-pop' ? 0.2 : 0.16, baseTime + (isPaper ? 0.06 : 0.004));
+      popGain.gain.exponentialRampToValueAtTime(
+        isPaper ? 0.045 : isPop ? 0.28 : 0.24,
+        baseTime + (isPaper ? 0.06 : 0.003)
+      );
       popGain.gain.exponentialRampToValueAtTime(0.0001, baseTime + durSec);
 
       noiseSrc.connect(popFilter);
@@ -533,16 +546,16 @@ export function createSynthEngine(): SynthEngine {
         const thumpOsc = ctx.createOscillator();
         const thumpGain = ctx.createGain();
         thumpOsc.type = 'sine';
-        thumpOsc.frequency.setValueAtTime(kind === 'balloon-pop' ? 190 : 145, baseTime);
-        thumpOsc.frequency.exponentialRampToValueAtTime(44, baseTime + 0.085);
+        thumpOsc.frequency.setValueAtTime(isPop ? 210 : 170, baseTime);
+        thumpOsc.frequency.exponentialRampToValueAtTime(36, baseTime + 0.11);
         thumpGain.gain.setValueAtTime(0.0001, baseTime);
-        thumpGain.gain.exponentialRampToValueAtTime(kind === 'balloon-pop' ? 0.13 : 0.09, baseTime + 0.004);
-        thumpGain.gain.exponentialRampToValueAtTime(0.0001, baseTime + 0.1);
+        thumpGain.gain.exponentialRampToValueAtTime(isPop ? 0.24 : 0.22, baseTime + 0.004);
+        thumpGain.gain.exponentialRampToValueAtTime(0.0001, baseTime + 0.13);
         thumpOsc.connect(thumpGain);
         thumpGain.connect(bus);
-        trackVoiceNodes(thumpOsc, thumpGain, 220);
+        trackVoiceNodes(thumpOsc, thumpGain, 240);
         thumpOsc.start(baseTime);
-        thumpOsc.stop(baseTime + 0.11);
+        thumpOsc.stop(baseTime + 0.14);
       }
     }
 
