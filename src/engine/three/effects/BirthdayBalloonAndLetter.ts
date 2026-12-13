@@ -160,7 +160,7 @@ function drawHeroBalloonLabelCanvas(canvas: HTMLCanvasElement): void {
   ctx.shadowBlur = 12;
   ctx.fillStyle = 'rgba(255, 236, 178, 0.92)';
   ctx.font = '600 28px Georgia, serif';
-  ctx.fillText('TAP HEART TO POP', w * 0.5, h * 0.8);
+  ctx.fillText('TAP HEART TO POP', w * 0.5, h * 0.77);
 }
 
 function drawWaxSealCanvas(canvas: HTMLCanvasElement): void {
@@ -531,8 +531,8 @@ export function createBirthdayBalloonAndLetter(
   const heroRibbonMesh = new three.Mesh(ribbonGeo, goldSilkMat);
   heroRibbonMesh.position.set(0, -0.8, 0);
 
-  // Subtle glowing golden tap aura ring around lower heart waist
-  const haloRingGeo = new three.TorusGeometry(0.92, 0.015, 8, 48);
+  // Subtle glowing golden tap aura ring encircling lower heart base cleanly below text
+  const haloRingGeo = new three.TorusGeometry(0.5, 0.012, 8, 48);
   const haloRingMat = new three.MeshStandardMaterial({
     color: 0xffe494,
     emissive: 0xf5c851,
@@ -544,7 +544,7 @@ export function createBirthdayBalloonAndLetter(
   });
   const haloRingMesh = new three.Mesh(haloRingGeo, haloRingMat);
   haloRingMesh.rotation.x = Math.PI * 0.5;
-  haloRingMesh.position.set(0, -0.26, 0);
+  haloRingMesh.position.set(0, -0.78, 0);
 
   // 4 smaller orbiting accent heart & champagne-gold balloons
   const accentGeo = new three.SphereGeometry(0.22, 18, 14);
