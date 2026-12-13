@@ -431,7 +431,9 @@ export function createMansionTourCameraRig(
   }
 
   function toggleExteriorGate(): boolean {
-    if (insideMansion) return false;
+    if (insideMansion && (targetPosZ < portalZ - 3.5 || targetGroundY >= 0.85)) {
+      return false;
+    }
     cancelAutoWalk();
     startMainDoorTransition(!gateOpenedByTap);
     return true;
@@ -452,16 +454,7 @@ export function createMansionTourCameraRig(
   }
 
   function closeMainGateAfterThreshold(): void {
-    if (!insideMansion) return;
-    if (gateOpenedByTap || gateDoorLinearT > 0.01) {
-      gateOpenedByTap = false;
-      gateDoorLinearT = 0;
-      gateDoorFromT = 0;
-      gateDoorToT = 0;
-      gateDoorStartMs = null;
-      gateDoorOpenProgress = 0;
-      emitExteriorPhase();
-    }
+    // Phase 25 Lock: Once tapped open, the main entrance double doors MUST stay open until explicitly closed.
   }
 
   function focusDoor(anchor: MansionHallDoorSpec | null): void {

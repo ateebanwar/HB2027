@@ -19,6 +19,7 @@ export interface ExteriorPalaceHandle {
   setPortalStencilActive(active: boolean): void;
   setExteriorStenciled(enabled: boolean): void;
   setExteriorVisible(visible: boolean): void;
+  setInteriorLightAttenuation(attenuation01: number): void;
   update(elapsedSec: number): void;
   dispose(): void;
 }
@@ -216,8 +217,8 @@ function carveExteriorMainArchway(
         // Also remove hollow interior-intruding GLB backfaces inside the enclosed hall footprint
         // (completely invisible from exterior lawn, preventing backface bleed during stencil handoff).
         const insideHallCavity =
-          cz >= -16.0 &&
-          cz <= 2.35 &&
+          cz >= -16.8 &&
+          cz <= 2.48 &&
           cy >= -0.2 &&
           cy <= 9.2 &&
           Math.abs(cx) <= 11.4;
@@ -1246,6 +1247,13 @@ export async function buildExteriorPalace(
     stencilDepthClearMesh.visible = show;
   }
 
+  function setInteriorLightAttenuation(attenuation01: number): void {
+    const t = Math.max(0, Math.min(1, attenuation01));
+    extSun.intensity = 2.85 * (1 - t * 0.88);
+    extFill.intensity = 0.85 * (1 - t * 0.9);
+    extHemi.intensity = 1.05 * (1 - t * 0.86);
+  }
+
   function setExteriorVisible(visible: boolean): void {
     group.visible = visible;
     if (!visible) {
@@ -1328,6 +1336,7 @@ export async function buildExteriorPalace(
     setPortalStencilActive,
     setExteriorStenciled,
     setExteriorVisible,
+    setInteriorLightAttenuation,
     update,
     dispose,
   };

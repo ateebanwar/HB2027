@@ -241,7 +241,7 @@ export function PalaceInnerPlaceholder({
             right: 'max(4.25rem, calc(var(--safe-right) + 4.0rem))',
           }}
         >
-          <div className="qasr-neumorph inline-flex max-h-[54px] max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-full border border-[#d4af37]/35 bg-[#06131a]/75 px-3 py-1.5 backdrop-blur-md">
+          <div className="qasr-romantic-pill inline-flex max-h-[54px] max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-full px-3.5 py-1.5">
             <NastaleeqText
               as="p"
               goldGlow
@@ -280,7 +280,7 @@ export function PalaceInnerPlaceholder({
                   e.stopPropagation();
                   onCloseMemoryScroll?.();
                 }}
-                className="pointer-events-auto flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#d4af37]/40 text-sm text-[#f5d684] hover:bg-[#0e2a31]"
+                className="pointer-events-auto flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#e8b46e]/50 text-sm text-[#f5d684] hover:bg-[#4b1627]"
               >
                 ×
               </button>
@@ -299,7 +299,7 @@ export function PalaceInnerPlaceholder({
                   e.stopPropagation();
                   onUnfocusDoor();
                 }}
-                className="pointer-events-auto flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#d4af37]/40 text-sm text-[#f5d684] hover:bg-[#0e2a31]"
+                className="pointer-events-auto flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#e8b46e]/50 text-sm text-[#f5d684] hover:bg-[#4b1627]"
               >
                 ×
               </button>
@@ -324,7 +324,7 @@ export function PalaceInnerPlaceholder({
                   e.stopPropagation();
                   onStepMemoryVideoSlide?.(-1);
                 }}
-                className="pointer-events-auto qasr-neumorph flex h-[40px] cursor-pointer items-center justify-center rounded-full border border-[#f5d684]/55 bg-[#081b22]/90 px-4 text-xs font-semibold text-[#f5d684] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill-bright flex h-[40px] cursor-pointer items-center justify-center rounded-full px-4 text-xs font-semibold text-[#f5d684] active:scale-95"
               >
                 <NastaleeqText as="span" goldGlow>‹ پچھلی یاد</NastaleeqText>
               </button>
@@ -338,7 +338,7 @@ export function PalaceInnerPlaceholder({
                   e.stopPropagation();
                   onToggleMemoryVideoPlayback?.();
                 }}
-                className="pointer-events-auto qasr-neumorph flex h-[40px] cursor-pointer items-center justify-center rounded-full border border-[#d4af37]/45 bg-[#06131a]/88 px-3.5 text-xs text-[#f4efe4] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill flex h-[40px] cursor-pointer items-center justify-center rounded-full px-3.5 text-xs text-[#fff4ea] active:scale-95"
               >
                 <NastaleeqText as="span">
                   {memoryGalleryState.videoPlaying ? 'روکیں' : 'چلائیں'}
@@ -354,7 +354,7 @@ export function PalaceInnerPlaceholder({
                   e.stopPropagation();
                   onStepMemoryVideoSlide?.(1);
                 }}
-                className="pointer-events-auto qasr-neumorph flex h-[40px] cursor-pointer items-center justify-center rounded-full border border-[#f5d684]/55 bg-[#081b22]/90 px-4 text-xs font-semibold text-[#f5d684] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill-bright flex h-[40px] cursor-pointer items-center justify-center rounded-full px-4 text-xs font-semibold text-[#f5d684] active:scale-95"
               >
                 <NastaleeqText as="span" goldGlow>اگلی یاد ›</NastaleeqText>
               </button>
@@ -375,7 +375,7 @@ export function PalaceInnerPlaceholder({
                 e.stopPropagation();
                 onCloseBirthdayLetter?.();
               }}
-              className="pointer-events-auto qasr-neumorph flex h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#f5d684]/65 bg-[#081b22]/92 px-6 text-sm font-semibold text-[#f5d684] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md active:scale-95"
+              className="pointer-events-auto qasr-romantic-pill-bright flex h-[44px] cursor-pointer items-center justify-center rounded-full px-6 text-sm font-semibold text-[#f5d684] active:scale-95"
             >
               <NastaleeqText as="span" goldGlow>
                 {BIRTHDAY_LETTER_CONTENT.closeButtonLabelUrdu}
@@ -394,7 +394,7 @@ export function PalaceInnerPlaceholder({
                 e.stopPropagation();
                 onCloseMemoryScroll?.();
               }}
-              className="pointer-events-auto qasr-neumorph flex h-[42px] cursor-pointer items-center justify-center rounded-full border border-[#f5d684]/65 bg-[#081b22]/92 px-5 text-xs font-semibold text-[#f5d684] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md active:scale-95"
+              className="pointer-events-auto qasr-romantic-pill-bright flex h-[42px] cursor-pointer items-center justify-center rounded-full px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
             >
               <NastaleeqText as="span" goldGlow>اسکرول بند کریں ×</NastaleeqText>
             </button>
@@ -414,7 +414,7 @@ export function PalaceInnerPlaceholder({
                 }}
                 onPointerLeave={stopHoldWalk}
                 onPointerCancel={stopHoldWalk}
-                className="pointer-events-auto qasr-neumorph flex h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#d4af37]/35 bg-[#06131a]/75 px-3.5 text-xs text-[#f4efe4] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill flex h-[44px] cursor-pointer items-center justify-center rounded-full px-3.5 text-xs text-[#fff4ea] active:scale-95"
               >
                 <NastaleeqText as="span">پیچھے</NastaleeqText>
               </button>
@@ -432,7 +432,7 @@ export function PalaceInnerPlaceholder({
                 }}
                 onPointerLeave={stopHoldWalk}
                 onPointerCancel={stopHoldWalk}
-                className="pointer-events-auto qasr-neumorph flex h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#f5d684]/50 bg-[#0a212a]/85 px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill-bright flex h-[44px] cursor-pointer items-center justify-center rounded-full px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
               >
                 <NastaleeqText as="span" goldGlow>آگے بڑھیں</NastaleeqText>
               </button>

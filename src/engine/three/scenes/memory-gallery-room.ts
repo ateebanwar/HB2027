@@ -532,7 +532,8 @@ export function buildMemoryGalleryRoom(
   };
   pushPlanter(-5.8, -13.6);
   pushPlanter(5.8, -13.6);
-  pushPlanter(5.8, -1.1);
+  pushPlanter(-5.8, -1.35);
+  pushPlanter(5.8, -1.35);
 
   // ---------------------------------------------------------------------------
   // 12 Single-Row Eye-Level Golden Couple Frames across 3 Walls + Spotlight Bars
@@ -675,7 +676,7 @@ export function buildMemoryGalleryRoom(
       roomFloorY: worldRoomFloorY,
     });
 
-    const scrollLocalVec = new three.Vector3(0, -h * 0.5 - 0.14, 0.048).applyMatrix4(frameMat);
+    const scrollLocalVec = new three.Vector3(0, -h * 0.5 - 0.11, 0.052).applyMatrix4(frameMat);
     frameRecords.push({
       id: slot.id,
       slotIndex: i,
@@ -876,10 +877,31 @@ export function buildMemoryGalleryRoom(
     if (m) trackedGeometries.push(m.geometry);
   };
 
-  track(addMerged(wallParts, materials.suiteWallUpperMat));
-  track(addMerged(ceilingParts, materials.suiteCeilingMat));
+  // Luminous pearl-ivory & warm champagne-cream gallery walls (#faf6ee / #f6efe2) + brushed gold trims (#dbb656)
+  const memoryWallMat = new three.MeshStandardMaterial({
+    color: 0xfaf6ee,
+    map: (materials.creamMarbleWall as THREE.MeshStandardMaterial).map ?? null,
+    roughness: 0.56,
+    metalness: 0.02,
+    envMapIntensity: 0.68,
+  });
+  const memoryCeilingMat = new three.MeshStandardMaterial({
+    color: 0xfdf9f2,
+    roughness: 0.6,
+    metalness: 0.02,
+    envMapIntensity: 0.55,
+  });
+  const memoryGoldTrimMat = new three.MeshStandardMaterial({
+    color: 0xdbb656,
+    roughness: 0.24,
+    metalness: 0.88,
+    envMapIntensity: 1.65,
+  });
+
+  track(addMerged(wallParts, memoryWallMat));
+  track(addMerged(ceilingParts, memoryCeilingMat));
   track(addMerged(moldingParts, materials.ivoryMolding));
-  track(addMerged(goldTrimParts, materials.mirrorGoldBrass));
+  track(addMerged(goldTrimParts, memoryGoldTrimMat));
   track(addMerged(frameGoldParts, materials.mirrorGoldBrass));
   track(addMerged(matteBoardParts, materials.ivoryMolding));
   track(addMerged(glassParts, materials.photoFrameGlassMat));
@@ -948,17 +970,17 @@ export function buildMemoryGalleryRoom(
   roomExitHitMesh.updateMatrixWorld(true);
   wallTapHitMeshes.push(roomExitHitMesh);
 
-  // Museum Gallery Illumination (crisp museum lighting without over-blooming on portrait screens)
+  // Luminous High-Contrast Memory Gallery Illumination (physical decay = 2.0)
   const roomShadowSize = options?.shadowMapSize ?? 1024;
   vTmp.set(0, suiteH - 1.0, midZ).applyMatrix4(suiteOriginMat);
-  const roomLight = new three.PointLight(0xffe4b3, 46, 36, 1.2);
+  const roomLight = new three.PointLight(0xfff0d2, 86, 36, 2.0);
   roomLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomLight.castShadow = false;
   roomLight.shadow.mapSize.set(roomShadowSize, roomShadowSize);
 
-  const roomFillHemi = new three.HemisphereLight(0xfff9ee, 0xddd0ba, 0.95);
+  const roomFillHemi = new three.HemisphereLight(0xfffdf8, 0xe8dac2, 1.05);
   vTmp.set(-halfW * 0.45, suiteH - 1.4, -SUITE_DEPTH * 0.72).applyMatrix4(suiteOriginMat);
-  const roomAccentLight = new three.PointLight(0xffdca4, 24, 26, 1.2);
+  const roomAccentLight = new three.PointLight(0xffe6ba, 36, 26, 2.0);
   roomAccentLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomAccentLight.castShadow = false;
   const roomLightsGroup = new three.Group();
@@ -1327,6 +1349,9 @@ export function buildMemoryGalleryRoom(
     roomLight.dispose();
     roomFillHemi.dispose();
     roomAccentLight.dispose();
+    memoryWallMat.dispose();
+    memoryCeilingMat.dispose();
+    memoryGoldTrimMat.dispose();
     for (const m of artworkMaterials) {
       m.map = null;
       m.emissiveMap = null;

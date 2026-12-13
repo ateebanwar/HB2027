@@ -49,7 +49,7 @@ export function PalaceHud({
   onTeleport,
 }: PalaceHudProps) {
   const [compassOpen, setCompassOpen] = useState(false);
-  const [diwanOpen, setDiwanOpen] = useState(false);
+  void diwan;
 
   const isInsidePalace = location.level !== 'gate';
   const isAudioMuted = audioState.isMuted || audioState.status === 'muted';
@@ -78,7 +78,7 @@ export function PalaceHud({
             data-hud-back="true"
             aria-label="Step back one architectural level"
             onClick={onStepBack}
-            className="qasr-neumorph flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full text-[#f5d684] transition-transform active:scale-95"
+            className="qasr-romantic-pill flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full text-[#f5d684] transition-transform active:scale-95"
           >
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
               <path
@@ -110,14 +110,14 @@ export function PalaceHud({
           aria-pressed={!isAudioMuted && audioState.isUnlocked}
           aria-label={isAudioMuted ? 'Unmute ambient sound' : 'Toggle or mute ambient sound'}
           onClick={handleAudioToggle}
-          className={`qasr-neumorph flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full text-[#f5d684] transition-all active:scale-95 ${
+          className={`qasr-romantic-pill flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full text-[#f5d684] transition-all active:scale-95 ${
             !isAudioMuted && audioState.isUnlocked
-              ? 'ring-1 ring-[#f5d684]/55 shadow-[0_0_16px_rgba(212,175,55,0.28)]'
+              ? 'ring-1 ring-[#f5d684]/65 shadow-[0_0_18px_rgba(232,180,110,0.34)]'
               : ''
           }`}
         >
           {isAudioMuted ? (
-            <svg viewBox="0 0 24 24" className="h-5 w-5 text-[#95aeb2]" fill="none" aria-hidden="true">
+            <svg viewBox="0 0 24 24" className="h-5 w-5 text-[#e2b6be]" fill="none" aria-hidden="true">
               <path
                 d="M11 5L6 9H3V15H6L11 19V5Z"
                 stroke="currentColor"
@@ -166,66 +166,26 @@ export function PalaceHud({
             aria-label="Open Qutub-Numa Palace Compass"
             aria-expanded={compassOpen}
             onClick={() => {
-              setDiwanOpen(false);
               setCompassOpen((prev) => !prev);
             }}
-            className="qasr-neumorph flex h-[48px] w-[48px] cursor-pointer items-center justify-center rounded-full text-[#f5d684] transition-transform active:scale-95"
+            className="qasr-romantic-pill flex h-[48px] w-[48px] cursor-pointer items-center justify-center rounded-full text-[#f5d684] transition-transform active:scale-95"
           >
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.4" strokeOpacity="0.8" />
+              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.4" strokeOpacity="0.82" />
               <polygon points="12,5 14.8,12 12,10.8 9.2,12" fill="currentColor" />
-              <polygon points="12,19 14.8,12 12,13.2 9.2,12" fill="#5fa8a3" fillOpacity="0.8" />
+              <polygon points="12,19 14.8,12 12,13.2 9.2,12" fill="#e88a9a" fillOpacity="0.88" />
             </svg>
           </button>
         </div>
       )}
 
-      {/* Bottom-Right: Pocket Diwan Poetry Anthology Trigger */}
-      {isInsidePalace && (
-        <div
-          className="fixed z-30"
-          style={{
-            bottom: 'max(0.75rem, calc(var(--safe-bottom) + 0.5rem))',
-            right: 'max(0.75rem, calc(var(--safe-right) + 0.5rem))',
-          }}
-        >
-          <button
-            type="button"
-            data-hud-diwan="true"
-            aria-label={`Open Pocket Diwan (${diwan.unlockedCount} of ${diwan.targetTotalCouplets} couplets unlocked)`}
-            aria-expanded={diwanOpen}
-            onClick={() => {
-              setCompassOpen(false);
-              setDiwanOpen((prev) => !prev);
-            }}
-            className="qasr-neumorph flex min-h-[48px] min-w-[48px] cursor-pointer items-center gap-2 rounded-full px-3.5 text-sm font-medium text-[#f5d684] transition-transform active:scale-95"
-          >
-            <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" aria-hidden="true">
-              <path
-                d="M4 5.5C4 4.67 4.67 4 5.5 4H11.5V19H5.5C4.67 19 4 19.67 4 20.5V5.5Z"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              />
-              <path
-                d="M20 5.5C20 4.67 19.33 4 18.5 4H12.5V19H18.5C19.33 19 20 19.67 20 20.5V5.5Z"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              />
-            </svg>
-            <span data-hud-diwan-counter="true" className="tabular-nums text-[#f4efe4]">
-              {diwan.unlockedCount} / {diwan.targetTotalCouplets}
-            </span>
-          </button>
-        </div>
-      )}
-
-      {/* Compass Drawer */}
+      {/* Compass Drawer (bottom-right 1/45 button cleanly removed in Phase 26) */}
       {compassOpen && isInsidePalace && (
         <div
           data-compass-drawer="true"
           role="dialog"
           aria-label="Qutub-Numa Compass Navigation"
-          className="qasr-neumorph fixed inset-x-3 bottom-20 z-40 mx-auto max-h-[70dvh] w-auto max-w-md overflow-y-auto rounded-2xl p-4 text-[#f4efe4] sm:inset-x-auto sm:left-4 sm:w-[22rem]"
+          className="qasr-romantic-pill fixed inset-x-3 bottom-20 z-40 mx-auto max-h-[70dvh] w-auto max-w-md overflow-y-auto rounded-2xl p-4 text-[#fff4ea] sm:inset-x-auto sm:left-4 sm:w-[22rem]"
         >
           <div className="flex items-center justify-between border-b border-[#d4af37]/20 pb-2">
             <div>
@@ -278,57 +238,11 @@ export function PalaceHud({
                 onTeleport({ level: 'gate' });
                 setCompassOpen(false);
               }}
-              className="mt-1 flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-xl border border-[#d4af37]/30 px-3 text-xs font-medium text-[#f5d684] hover:bg-[#0e2a31]"
+              className="mt-1 flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-xl border border-[#e8b46e]/45 px-3 text-xs font-medium text-[#f5d684] hover:bg-[#491426]"
             >
               Return to Main Gate
             </button>
           </div>
-        </div>
-      )}
-
-      {/* Pocket Diwan Drawer */}
-      {diwanOpen && isInsidePalace && (
-        <div
-          data-diwan-drawer="true"
-          role="dialog"
-          aria-label="Pocket Diwan Couplet Anthology"
-          className="qasr-neumorph fixed inset-x-3 bottom-20 z-40 mx-auto max-h-[70dvh] w-auto max-w-md overflow-y-auto rounded-2xl p-4 text-[#f4efe4] sm:inset-x-auto sm:right-4 sm:w-[24rem]"
-        >
-          <div className="flex items-center justify-between border-b border-[#d4af37]/20 pb-2">
-            <div>
-              <h2 className="text-sm font-semibold text-[#f5d684]">
-                Pocket Diwan ({diwan.unlockedCount} / {diwan.targetTotalCouplets})
-              </h2>
-              <p className="text-xs text-[#95aeb2]">Collected Urdu Verse</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setDiwanOpen(false)}
-              className="min-h-[36px] min-w-[36px] cursor-pointer rounded-full border border-[#d4af37]/25 px-2 text-xs text-[#f5d684]"
-            >
-              Close
-            </button>
-          </div>
-          {diwan.entries.length === 0 ? (
-            <div className="qasr-neumorph-inset mt-3 rounded-xl p-4 text-center">
-              <NastaleeqText as="p" className="text-sm text-[#f4efe4]/90">
-                ابھی دیوان کے اوراق خاموش ہیں — ہر حجاب کھلنے پر ایک شعر رقم ہوگا
-              </NastaleeqText>
-            </div>
-          ) : (
-            <ul className="mt-3 flex flex-col gap-2">
-              {diwan.entries.map((entry) => (
-                <li key={entry.couplet.id} className="qasr-neumorph-inset rounded-xl p-3">
-                  <NastaleeqText as="p" className="text-sm text-[#f5d684]">
-                    {entry.couplet.misraFirst}
-                  </NastaleeqText>
-                  <NastaleeqText as="p" className="text-sm text-[#f4efe4]">
-                    {entry.couplet.misraSecond}
-                  </NastaleeqText>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
       )}
     </>

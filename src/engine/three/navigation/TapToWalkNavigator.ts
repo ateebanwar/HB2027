@@ -170,37 +170,43 @@ export function createTapToWalkNavigator(
   link('g-mid', 'g-center');
   link('g-center', 'g-north');
 
-  // Clear ground side passages avoiding columns (x=+-5.56, z=-7.6/-11.4/-15.2) & lounges (x=+-3.2..4.9)
-  addNode('g-w-north', -1.8, 0, -8.4, 'ground');
-  addNode('g-w-mid', -1.8, 0, -12.6, 'ground');
-  addNode('g-w-aisle-m', -6.8, 0, -10.8, 'ground');
-  addNode('g-w-aisle-s', -6.8, 0, -13.2, 'ground');
+  // Clear ground side & front-bay passages avoiding columns (x=+-5.56, z=-7.9/-12.25/-16.1) & lounges (x=+-3.2..5.0, z=-7.8..-12.2)
+  addNode('g-w-front', -3.0, 0, -0.1, 'ground');
+  addNode('g-e-front', 3.0, 0, -0.1, 'ground');
+  link('g-vestibule', 'g-w-front');
+  link('g-vestibule', 'g-e-front');
 
-  addNode('g-e-north', 1.8, 0, -10.6, 'ground');
-  addNode('g-e-south', 1.8, 0, -14.8, 'ground');
-  addNode('g-e-aisle-n', 6.8, 0, -9.8, 'ground');
-  addNode('g-e-aisle-m', 6.8, 0, -12.1, 'ground');
-  addNode('g-e-aisle-s', 6.8, 0, -14.4, 'ground');
+  addNode('g-w-north', -2.0, 0, -8.0, 'ground');
+  addNode('g-w-mid', -2.0, 0, -12.8, 'ground');
+  addNode('g-w-aisle-s', -3.75, 0, -13.6, 'ground');
+  addNode('g-w-aisle-m', -6.9, 0, -12.1, 'ground');
+
+  addNode('g-e-north', 2.0, 0, -8.0, 'ground');
+  addNode('g-e-south', 2.0, 0, -12.8, 'ground');
+  addNode('g-e-aisle-s', 3.75, 0, -13.6, 'ground');
+  addNode('g-e-aisle-n', 6.9, 0, -14.0, 'ground');
+  addNode('g-e-aisle-m', 6.9, 0, -12.1, 'ground');
 
   link('g-mid', 'g-w-north');
   link('g-center', 'g-w-mid');
   link('g-w-mid', 'g-w-aisle-s');
+  link('g-north', 'g-w-aisle-s');
   link('g-w-aisle-s', 'g-w-aisle-m');
 
-  link('g-center', 'g-e-north');
-  link('g-north', 'g-e-south');
-  link('g-e-north', 'g-e-aisle-n');
-  link('g-e-aisle-n', 'g-e-aisle-m');
+  link('g-mid', 'g-e-north');
+  link('g-center', 'g-e-south');
   link('g-e-south', 'g-e-aisle-s');
-  link('g-e-aisle-m', 'g-e-aisle-s');
+  link('g-north', 'g-e-aisle-s');
+  link('g-e-aisle-s', 'g-e-aisle-n');
+  link('g-e-aisle-n', 'g-e-aisle-m');
 
   // -------------------------------------------------------------------------
   // 3. Curved Left & Right Pearl-Marble Staircases (10 samples each, 0 -> 3.85m)
   // -------------------------------------------------------------------------
-  addNode('g-stair-lead-l', -2.1, 0, -0.9, 'ground');
-  addNode('g-stair-lead-r', 2.1, 0, -0.9, 'ground');
-  link('g-vestibule', 'g-stair-lead-l');
-  link('g-vestibule', 'g-stair-lead-r');
+  addNode('g-stair-lead-l', -2.2, 0, -4.18, 'ground');
+  addNode('g-stair-lead-r', 2.2, 0, -4.18, 'ground');
+  link('g-south', 'g-stair-lead-l');
+  link('g-south', 'g-stair-lead-r');
 
   const tmpPos = new three.Vector3();
   const stairSampleCount = 10;
@@ -224,13 +230,13 @@ export function createTapToWalkNavigator(
   // -------------------------------------------------------------------------
   // 4. Upper Mezzanine Balcony U-Corridor (y = 3.85m)
   // -------------------------------------------------------------------------
-  addNode('b-w-mid', -7.05, 3.85, -11.6, 'balcony');
-  addNode('b-w-nw', -7.05, 3.85, -15.2, 'balcony');
-  addNode('b-n-west', -3.6, 3.85, -15.2, 'balcony');
+  addNode('b-w-mid', -7.05, 3.85, -12.25, 'balcony');
+  addNode('b-w-nw', -7.05, 3.85, -15.3, 'balcony');
+  addNode('b-n-west', -3.6, 3.85, -15.3, 'balcony');
   addNode('b-clock', 0, 3.85, -14.15, 'balcony');
-  addNode('b-n-east', 3.6, 3.85, -15.2, 'balcony');
-  addNode('b-e-ne', 7.05, 3.85, -15.2, 'balcony');
-  addNode('b-e-mid', 7.05, 3.85, -11.6, 'balcony');
+  addNode('b-n-east', 3.6, 3.85, -15.3, 'balcony');
+  addNode('b-e-ne', 7.05, 3.85, -15.3, 'balcony');
+  addNode('b-e-mid', 7.05, 3.85, -12.25, 'balcony');
 
   link('b-w-nw', 'b-n-west');
   link('b-n-west', 'b-clock');
@@ -260,18 +266,17 @@ export function createTapToWalkNavigator(
     });
 
     if (anchor.actId === 'act-1') {
-      link('g-w-north', doorNodeId);
-      link(doorNodeId, 'g-w-aisle-m');
+      link('g-w-front', doorNodeId);
     } else if (anchor.actId === 'act-2') {
-      link('g-e-aisle-n', doorNodeId);
-      link(doorNodeId, 'g-e-aisle-m');
+      link('g-e-aisle-s', doorNodeId);
+      link('g-north', doorNodeId);
     } else if (anchor.actId === 'act-3') {
       link('g-north', doorNodeId);
     } else if (anchor.actId === 'act-4') {
       link('g-w-aisle-s', doorNodeId);
+      link('g-north', doorNodeId);
     } else if (anchor.actId === 'act-5') {
-      link('g-e-aisle-m', doorNodeId);
-      link(doorNodeId, 'g-e-aisle-s');
+      link('g-e-front', doorNodeId);
     } else if (anchor.actId === 'upper-1') {
       link(prevLeft, doorNodeId);
       link(doorNodeId, 'b-w-mid');

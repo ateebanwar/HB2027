@@ -414,10 +414,10 @@ export async function mountUnifiedPalaceStage(
     lease = acquireSharedRenderer(three, container, {
       antialias: spec.antialias,
       pixelRatio: appliedDpr,
-      toneMappingExposure: 1.1,
+      toneMappingExposure: 0.94,
     });
     lease.renderer.toneMapping = three.ACESFilmicToneMapping;
-    lease.renderer.toneMappingExposure = 1.1;
+    lease.renderer.toneMappingExposure = 0.94;
     lease.renderer.outputColorSpace = three.SRGBColorSpace;
     lease.renderer.shadowMap.enabled = qualityTier !== 'performance';
     lease.renderer.shadowMap.type = three.PCFSoftShadowMap;
@@ -459,9 +459,9 @@ export async function mountUnifiedPalaceStage(
 
     bloomPass = new extras.UnrealBloomPass(
       new three.Vector2(postW, postH),
-      0.18,
-      0.3,
-      0.96
+      0.28,
+      0.42,
+      0.94
     );
     bloomPass.enabled = qualityTier !== 'performance';
     outputPass = new extras.OutputPass();

@@ -76,8 +76,11 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
   group.name = 'royal-silk-scroll';
   group.visible = false;
 
-  const SCROLL_W = 1.42;
-  const SCROLL_H = 0.84;
+  const SCROLL_W = 1.44;
+  const SCROLL_H = 0.94;
+  const LOGICAL_W = 2048;
+  const LOGICAL_H = 1344;
+  const URDU_FONT_FAMILY = '"Jameel Noori Nastaleeq", "Noto Nastaliq Urdu", "Urdu Typesetting", serif';
 
   const rollerMat = new three.MeshStandardMaterial({
     color: 0x4b2919,
@@ -104,26 +107,26 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
   const canvas =
     typeof document !== 'undefined' ? document.createElement('canvas') : null;
   if (canvas) {
-    canvas.width = 1024;
-    canvas.height = 640;
+    canvas.width = 2048;
+    canvas.height = 2048;
   }
   const scrollTex: THREE.Texture = canvas
     ? new three.CanvasTexture(canvas)
-    : new three.DataTexture(new Uint8Array([249, 240, 222, 255]), 1, 1, three.RGBAFormat);
+    : new three.DataTexture(new Uint8Array([252, 249, 242, 255]), 1, 1, three.RGBAFormat);
   scrollTex.colorSpace = three.SRGBColorSpace;
   scrollTex.minFilter = three.LinearMipmapLinearFilter;
   scrollTex.magFilter = three.LinearFilter;
-  scrollTex.anisotropy = 4;
+  scrollTex.anisotropy = 8;
   scrollTex.needsUpdate = true;
 
   const parchmentMat = new three.MeshStandardMaterial({
     map: scrollTex,
     emissiveMap: scrollTex,
-    emissive: 0xfff3d8,
-    emissiveIntensity: 0.28,
-    roughness: 0.88,
-    metalness: 0.02,
-    envMapIntensity: 0.14,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.46,
+    roughness: 0.9,
+    metalness: 0.0,
+    envMapIntensity: 0.08,
   });
 
   // Top fixed wooden roller & brass finials (local y = 0)
@@ -205,10 +208,10 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
   let lastDrawnScroll = -1;
   let dirtyDraw = false;
 
-  const TEXT_AREA_TOP = 188;
-  const TEXT_AREA_BOTTOM = 580;
+  const TEXT_AREA_TOP = 365;
+  const TEXT_AREA_BOTTOM = 1245;
   const TEXT_VIEW_H = TEXT_AREA_BOTTOM - TEXT_AREA_TOP;
-  const LINE_STEP_PX = 58;
+  const LINE_STEP_PX = 92;
 
   function buildWrappedLines(content: RoyalSilkScrollContent): void {
     wrappedLines = [];
@@ -217,10 +220,11 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const maxW = 860;
+    ctx.setTransform(1, 0, 0, canvas.height / LOGICAL_H, 0, 0);
+    const maxW = LOGICAL_W - 260;
     let cursor = 0;
 
-    ctx.font = '600 34px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
+    ctx.font = `700 48px ${URDU_FONT_FAMILY}`;
     const storyParas = content.storyUrdu.split('\n');
     for (const para of storyParas) {
       const lines = wrapUrduParagraph(ctx, para, maxW);
@@ -245,7 +249,7 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
         charStart: cursor,
         charEnd: cursor,
       });
-      ctx.font = 'bold 35px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
+      ctx.font = `italic bold 52px ${URDU_FONT_FAMILY}`;
       for (const verse of content.shayariUrdu.split('\n')) {
         const lines = wrapUrduParagraph(ctx, verse, maxW);
         for (const line of lines) {
@@ -263,7 +267,7 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
     }
 
     totalChars = cursor;
-    const totalContentH = wrappedLines.length * LINE_STEP_PX + 28;
+    const totalContentH = wrappedLines.length * LINE_STEP_PX + 52;
     maxScrollPx = Math.max(0, totalContentH - TEXT_VIEW_H);
   }
 
@@ -271,87 +275,92 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
     if (!canvas || !activeContent) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const w = canvas.width;
-    const h = canvas.height;
+    const w = LOGICAL_W;
+    const h = LOGICAL_H;
+    // Uniform square scale compensation so glyphs render 1:1 on the 2048x2048 CanvasTexture
+    ctx.setTransform(1, 0, 0, canvas.height / h, 0, 0);
 
-    // Warm ivory silk-parchment gradient
-    const bg = ctx.createRadialGradient(w * 0.5, h * 0.48, 36, w * 0.5, h * 0.5, w * 0.65);
-    bg.addColorStop(0, '#fffbf2');
-    bg.addColorStop(0.65, '#f6ebd4');
-    bg.addColorStop(1, '#e6d2ae');
-    ctx.fillStyle = bg;
+    // Warm Luminous Ivory-Alabaster Parchment (#fcf9f2) with double gold border & subtle shadow
+    ctx.fillStyle = '#f5ebd6';
     ctx.fillRect(0, 0, w, h);
-
-    // Subtle double gold border & Mughal corner accents
-    ctx.strokeStyle = '#b98827';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(18, 18, w - 36, h - 36);
-    ctx.strokeStyle = 'rgba(164, 118, 32, 0.55)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(32, 32, w - 64, h - 64);
-
-    // Date capsule top right + Close pill hint top left
-    ctx.fillStyle = '#7b1424';
-    ctx.strokeStyle = '#d4af37';
-    ctx.lineWidth = 3;
+    ctx.save();
+    ctx.shadowColor = 'rgba(40, 20, 8, 0.22)';
+    ctx.shadowBlur = 24;
+    ctx.fillStyle = '#fcf9f2';
     ctx.beginPath();
-    ctx.roundRect(w - 310, 48, 250, 44, 22);
+    ctx.roundRect(42, 42, w - 84, h - 84, 24);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = '#c8982e';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(46, 46, w - 92, h - 92);
+    ctx.strokeStyle = 'rgba(182, 134, 40, 0.72)';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(70, 70, w - 140, h - 140);
+
+    // Date capsule top right in high-contrast crimson-burgundy pill
+    ctx.fillStyle = '#8a112c';
+    ctx.strokeStyle = '#e8c468';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.roundRect(w - 570, 92, 465, 82, 41);
     ctx.fill();
     ctx.stroke();
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
-    ctx.fillStyle = '#ffeab0';
-    ctx.font = 'bold 24px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
-    ctx.fillText(activeContent.dateUrdu, w - 185, 70);
+    ctx.fillStyle = '#fff8e2';
+    ctx.font = `bold 44px ${URDU_FONT_FAMILY}`;
+    ctx.fillText(activeContent.dateUrdu, w - 338, 134);
 
-    // Close badge at top-left
-    ctx.fillStyle = 'rgba(14, 42, 49, 0.14)';
-    ctx.strokeStyle = 'rgba(155, 114, 34, 0.6)';
-    ctx.lineWidth = 2;
+    // Close badge top-left in high contrast crimson ink
+    ctx.fillStyle = 'rgba(138, 17, 44, 0.1)';
+    ctx.strokeStyle = '#8a112c';
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.roundRect(56, 52, 134, 38, 19);
+    ctx.roundRect(104, 96, 250, 74, 37);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#5c3c0e';
-    ctx.font = '600 22px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
-    ctx.fillText('بند کریں ×', 123, 71);
+    ctx.fillStyle = '#8a112c';
+    ctx.font = `bold 40px ${URDU_FONT_FAMILY}`;
+    ctx.fillText('بند کریں ×', 229, 134);
 
-    // Hero Memory Title centered in rich burgundy-gold ink
-    ctx.fillStyle = '#63101d';
-    ctx.font = 'bold 46px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
-    ctx.fillText(activeContent.titleUrdu, w * 0.5, 128);
+    // Hero Memory Title centered in rich royal crimson-burgundy (#8a112c)
+    ctx.fillStyle = '#8a112c';
+    ctx.font = `bold 68px ${URDU_FONT_FAMILY}`;
+    ctx.fillText(activeContent.titleUrdu, w * 0.5, 252);
 
     // Divider line
-    ctx.strokeStyle = 'rgba(196, 146, 44, 0.8)';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#c8982e';
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(96, 168);
-    ctx.lineTo(w - 96, 168);
+    ctx.moveTo(160, 326);
+    ctx.lineTo(w - 160, 326);
     ctx.stroke();
 
-    // Clipped Auto-Scrolling Typewriter Viewport (strictly fixed compact height!)
+    // Clipped Auto-Scrolling Typewriter Viewport
     ctx.save();
     ctx.beginPath();
-    ctx.rect(56, TEXT_AREA_TOP, w - 112, TEXT_VIEW_H);
+    ctx.rect(100, TEXT_AREA_TOP, w - 200, TEXT_VIEW_H);
     ctx.clip();
 
     const charLimit = Math.floor(revealedChars);
-    let yCursor = TEXT_AREA_TOP + 34 - scrollOffsetPx;
+    let yCursor = TEXT_AREA_TOP + 62 - scrollOffsetPx;
 
     for (let i = 0; i < wrappedLines.length; i += 1) {
       const ln = wrappedLines[i]!;
       if (ln.isSpacer) {
         if (charLimit >= ln.charStart) {
-          ctx.strokeStyle = 'rgba(186, 138, 42, 0.45)';
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(138, 17, 44, 0.38)';
+          ctx.lineWidth = 3.5;
           ctx.beginPath();
-          ctx.moveTo(w * 0.3, yCursor - 8);
-          ctx.lineTo(w * 0.7, yCursor - 8);
+          ctx.moveTo(w * 0.28, yCursor - 16);
+          ctx.lineTo(w * 0.72, yCursor - 16);
           ctx.stroke();
         }
-        yCursor += LINE_STEP_PX * 0.55;
+        yCursor += LINE_STEP_PX * 0.6;
         continue;
       }
 
@@ -359,52 +368,45 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
         break;
       }
 
-      if (yCursor >= TEXT_AREA_TOP - 40 && yCursor <= TEXT_AREA_BOTTOM + 40) {
+      if (yCursor >= TEXT_AREA_TOP - 80 && yCursor <= TEXT_AREA_BOTTOM + 80) {
         const visibleCount = Math.min(ln.text.length, charLimit - ln.charStart);
         const partial =
           visibleCount >= ln.text.length ? ln.text : ln.text.slice(0, visibleCount);
-        const isCurrentlyTyping = visibleCount < ln.text.length;
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.direction = 'rtl';
         if (ln.isShayari) {
-          ctx.fillStyle = '#701222';
-          ctx.font = 'bold 34px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
+          ctx.fillStyle = '#8a112c';
+          ctx.font = `italic bold 52px ${URDU_FONT_FAMILY}`;
         } else {
-          ctx.fillStyle = '#23160e';
-          ctx.font = '600 32px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
+          ctx.fillStyle = '#170d08';
+          ctx.font = `700 48px ${URDU_FONT_FAMILY}`;
         }
-        if (isCurrentlyTyping) {
-          ctx.shadowColor = 'rgba(212, 175, 55, 0.72)';
-          ctx.shadowBlur = 10;
-        } else {
-          ctx.shadowBlur = 0;
-        }
-        ctx.fillText(partial, w * 0.5, yCursor);
         ctx.shadowBlur = 0;
+        ctx.fillText(partial, w * 0.5, yCursor);
       }
       yCursor += LINE_STEP_PX;
     }
     ctx.restore();
 
-    // Soft top & bottom parchment fade masks when scrolled so clipped lines look silky
-    if (scrollOffsetPx > 2) {
-      const topFade = ctx.createLinearGradient(0, TEXT_AREA_TOP, 0, TEXT_AREA_TOP + 34);
-      topFade.addColorStop(0, 'rgba(248, 238, 218, 0.95)');
-      topFade.addColorStop(1, 'rgba(248, 238, 218, 0)');
+    if (scrollOffsetPx > 4) {
+      const topFade = ctx.createLinearGradient(0, TEXT_AREA_TOP, 0, TEXT_AREA_TOP + 62);
+      topFade.addColorStop(0, 'rgba(252, 249, 242, 0.96)');
+      topFade.addColorStop(1, 'rgba(252, 249, 242, 0)');
       ctx.fillStyle = topFade;
-      ctx.fillRect(54, TEXT_AREA_TOP, w - 108, 34);
+      ctx.fillRect(96, TEXT_AREA_TOP, w - 192, 62);
     }
-    if (maxScrollPx - scrollOffsetPx > 2) {
-      const botFade = ctx.createLinearGradient(0, TEXT_AREA_BOTTOM - 36, 0, TEXT_AREA_BOTTOM);
-      botFade.addColorStop(0, 'rgba(246, 235, 212, 0)');
-      botFade.addColorStop(1, 'rgba(246, 235, 212, 0.94)');
+    if (maxScrollPx - scrollOffsetPx > 4) {
+      const botFade = ctx.createLinearGradient(0, TEXT_AREA_BOTTOM - 68, 0, TEXT_AREA_BOTTOM);
+      botFade.addColorStop(0, 'rgba(252, 249, 242, 0)');
+      botFade.addColorStop(1, 'rgba(252, 249, 242, 0.96)');
       ctx.fillStyle = botFade;
-      ctx.fillRect(54, TEXT_AREA_BOTTOM - 36, w - 108, 36);
+      ctx.fillRect(96, TEXT_AREA_BOTTOM - 68, w - 192, 68);
     }
 
     ctx.direction = 'ltr';
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     scrollTex.needsUpdate = true;
     lastDrawnChars = charLimit;
     lastDrawnScroll = scrollOffsetPx;
@@ -517,7 +519,7 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
         postTypePauseSec += dt;
         if (postTypePauseSec > 1.4) {
           if (scrollOffsetPx < maxScrollPx - 0.5 && loopPauseSec <= 0) {
-            scrollOffsetPx = Math.min(maxScrollPx, scrollOffsetPx + dt * 24);
+            scrollOffsetPx = Math.min(maxScrollPx, scrollOffsetPx + dt * 52);
           } else {
             loopPauseSec += dt;
             if (loopPauseSec >= 2.2) {

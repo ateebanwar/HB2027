@@ -323,8 +323,8 @@ export function buildHallClocksAndFrames(
   const clockX = 0;
   const clockY = 6.15;
   const clockZ = -16.66;
-  const groundClockX = 2.8;
-  const groundClockY = 2.25;
+  const groundClockX = 1.92;
+  const groundClockY = 2.38;
   const groundClockZ = -16.66;
 
   const bezelGeo = new three.TorusGeometry(0.86, 0.075, 10, 32);
@@ -430,7 +430,7 @@ export function buildHallClocksAndFrames(
   }
 
   mountAnalogClock('antique-analog-wall-clock', clockX, clockY, clockZ, 1.0);
-  mountAnalogClock('ground-analog-wall-clock', groundClockX, groundClockY, groundClockZ, 0.94);
+  mountAnalogClock('ground-analog-wall-clock', groundClockX, groundClockY, groundClockZ, 0.72);
 
   const mergedClockWalnutMesh = new three.Mesh(mergeStaticGeometries(three, clockWalnutParts), materials.carvedWalnut);
   const mergedClockBrassMesh = new three.Mesh(mergeStaticGeometries(three, clockBrassParts), materials.mirrorGoldBrass);
@@ -534,7 +534,7 @@ export function buildHallClocksAndFrames(
 
   const groundClockHitMesh = new three.Mesh(tapBoxGeo, wallTapHitMat);
   groundClockHitMesh.position.set(groundClockX, groundClockY, groundClockZ + 0.1);
-  groundClockHitMesh.scale.set(2.05, 2.05, 0.6);
+  groundClockHitMesh.scale.set(1.55, 1.55, 0.6);
   groundClockHitMesh.userData.tapTargetId = 'ground-clock';
   groundClockHitMesh.userData.tapKind = 'clock';
   groundClockHitMesh.updateMatrixWorld(true);
@@ -1243,18 +1243,18 @@ export function buildSingleSuiteRoom(
 
   const wallTapHitMeshes: THREE.Mesh[] = [...builtRoomFrames.hitMeshes, roomExitHitMesh];
 
-  // Bright Eye-Soothing Golden Suite Lighting (warm ivory hemisphere + crystal chandelier + corner accent)
+  // Calibrated Eye-Soothing Golden Suite Lighting (physical decay = 2.0, zero mobile glare)
   const roomShadowSize = options?.shadowMapSize ?? 1024;
   vTmp.set(0, suiteH - 1.05, midZ).applyMatrix4(suiteOriginMat);
-  const roomLight = new three.PointLight(0xffe0a6, 54, 34, 1.2);
+  const roomLight = new three.PointLight(0xffe0a6, 72, 34, 2.0);
   roomLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomLight.castShadow = false;
   roomLight.shadow.mapSize.set(roomShadowSize, roomShadowSize);
   roomLight.shadow.bias = -0.0008;
 
-  const roomFillHemi = new three.HemisphereLight(0xfff7ea, 0xd8c7ab, 0.88);
+  const roomFillHemi = new three.HemisphereLight(0xfff7ea, 0xd8c7ab, 0.85);
   vTmp.set(-halfW * 0.45, suiteH - 1.5, -SUITE_DEPTH * 0.72).applyMatrix4(suiteOriginMat);
-  const roomAccentLight = new three.PointLight(0xffdca0, 20, 22, 1.28);
+  const roomAccentLight = new three.PointLight(0xffdca0, 28, 22, 2.0);
   roomAccentLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomAccentLight.castShadow = false;
   const roomLightsGroup = new three.Group();

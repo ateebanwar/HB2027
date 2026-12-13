@@ -654,28 +654,31 @@ export function createZoneStreamManager(params: {
       if (exteriorHandle) {
         exteriorHandle.setExteriorVisible(true);
         exteriorHandle.setExteriorStenciled(false);
+        exteriorHandle.setInteriorLightAttenuation(0);
         exteriorHandle.sunLight.visible = true;
         exteriorHandle.setDoorOpenProgress(rs.doorOpenProgress);
         installExteriorColliders(exteriorHandle, rs.gateOpenedByTap);
 
         const distToGate = Math.hypot(rs.cameraX, rs.cameraZ - portalZ);
-        if (justExitedToExterior && distToGate > 8.5) {
+        if (justExitedToExterior && (distToGate > 8.5 || rs.cameraZ < portalZ + 5.8)) {
           justExitedToExterior = false;
         }
-        if ((distToGate <= 5.0 || rs.gateOpenedByTap) && !hallHandle && !hasExitedFromInterior && !justExitedToExterior) {
+        if ((distToGate <= 5.5 || rs.gateOpenedByTap) && !hallHandle && !hasExitedFromInterior && !justExitedToExterior) {
           void prewarmGrandHall().catch((err) => console.error('[ZoneStream] prewarmGrandHall failed:', err));
         }
         exteriorHandle.update(elapsedSec);
       }
 
       if (hallHandle) {
-        const portalActive = rs.doorOpenProgress > 0.005;
+        const portalActive = rs.doorOpenProgress > 0.01;
         hallHandle.group.visible = portalActive;
         hallHandle.interiorLightsGroup.visible = portalActive;
         hallHandle.setInteriorExitDoorVisible(false);
         hallHandle.setPlanarReflectionActive(false);
 
-        const useStencil = portalActive;
+        // Disable near-plane stencil cutout once camera approaches within 0.72m of portalZ
+        // so the enclosed marble vestibule & hall NEVER disappear during threshold crossing.
+        const useStencil = portalActive && rs.cameraZ > portalZ + 0.72;
         stencilActiveNow = useStencil;
         hallHandle.setStencilMasked(useStencil);
         exteriorHandle?.setPortalStencilActive(useStencil);
@@ -684,15 +687,12 @@ export function createZoneStreamManager(params: {
         }
       }
 
-      // Reverse transition completion: gently close gate once user walks down portico stairs and hibernate GRAND_HALL (<1ms)
-      if (hasExitedFromInterior && hallHandle && (rs.cameraZ >= portalZ + 7.5 || rs.groundFloorY < -1.1)) {
-        rig.closeExteriorGate();
-        if (rs.doorOpenProgress <= 0.04 || rs.cameraZ >= portalZ + 9.2 || rs.groundFloorY < -1.6) {
-          hasExitedFromInterior = false;
-          reverseExitRequested = false;
-          justExitedToExterior = true;
-          hibernateGrandHall();
-        }
+      // When user exits deep outdoors down the steps/garden, hibernate GRAND_HALL (<1ms) while keeping doors open as left
+      if (hasExitedFromInterior && hallHandle && (rs.cameraZ >= portalZ + 9.2 || rs.groundFloorY < -1.8)) {
+        hasExitedFromInterior = false;
+        reverseExitRequested = false;
+        justExitedToExterior = true;
+        hibernateGrandHall();
       } else if (hasExitedFromInterior && hallHandle && !rs.gateOpenedByTap && rs.doorOpenProgress <= 0.02 && rs.cameraZ >= portalZ + 1.5) {
         hasExitedFromInterior = false;
         reverseExitRequested = false;
@@ -715,38 +715,33 @@ export function createZoneStreamManager(params: {
       void prewarmGrandHall().catch((err) => console.error('[ZoneStream] prewarmGrandHall failed:', err));
     }
 
-    // Once inside vestibule (`rs.insideMansion` at z <= portalZ - 0.2), the camera has passed `portalZ`:
-    // unmask the Grand Hall immediately so the hall & solid vestibule render cleanly with zero stencil cutoff.
-    const waitingVestibuleClear = false;
-    if (
-      !reverseExitRequested &&
-      exteriorHandle?.group.visible &&
-      hallHandle
-    ) {
-      rig.closeMainGateAfterThreshold();
+    const keepExteriorLive =
+      activeRoomId === null &&
+      !grandHallHibernated &&
+      (rs.cameraZ >= portalZ - 2.5 || rs.doorOpenProgress > 0.01 || reverseExitRequested);
+
+    if (keepExteriorLive) {
+      if (!exteriorHandle && !exteriorLoadPromise) {
+        void prewarmExterior().catch((err) => console.error('[ZoneStream] prewarmExterior failed:', err));
+      }
+      if (exteriorHandle) {
+        exteriorHandle.setExteriorVisible(true);
+        exteriorHandle.setExteriorStenciled(false);
+        exteriorHandle.setPortalStencilActive(false);
+        const hallDim = Math.max(0, Math.min(1, (portalZ - rs.cameraZ + 0.4) / 3.2));
+        exteriorHandle.setInteriorLightAttenuation(hallDim);
+        exteriorHandle.sunLight.visible = true;
+        exteriorHandle.setDoorOpenProgress(rs.doorOpenProgress);
+        installExteriorColliders(exteriorHandle, rs.gateOpenedByTap);
+        exteriorHandle.update(elapsedSec);
+      }
+    } else if (exteriorHandle?.group.visible) {
       hibernateExterior();
     }
 
     stencilActiveNow = false;
-    let hallStencilMaskedNow = false;
-
-    if (reverseExitRequested) {
-      const lookingOutInside = rs.cameraZ < portalZ - 0.08;
-      stencilActiveNow = Boolean(hallHandle) && (rs.doorOpenProgress > 0.005 || lookingOutInside);
-      hallStencilMaskedNow = stencilActiveNow && !lookingOutInside;
-      if (exteriorHandle) {
-        exteriorHandle.setExteriorVisible(true);
-        exteriorHandle.sunLight.visible = true;
-        exteriorHandle.setDoorOpenProgress(rs.doorOpenProgress);
-        exteriorHandle.setPortalStencilActive(stencilActiveNow);
-        exteriorHandle.setExteriorStenciled(stencilActiveNow && lookingOutInside);
-        installExteriorColliders(exteriorHandle, rs.gateOpenedByTap);
-        exteriorHandle.update(elapsedSec);
-      }
-      hallHandle?.setExitDoorOpenProgress(rs.doorOpenProgress);
-    } else if (hallHandle) {
-      hallHandle.setExitDoorOpenProgress(rs.doorOpenProgress);
-    }
+    const hallStencilMaskedNow = false;
+    hallHandle?.setExitDoorOpenProgress(rs.doorOpenProgress);
 
     // Check active doorway thresholds for ROOM_1..9 entry & exit
     if (activeRoomHandle) {
@@ -838,10 +833,10 @@ export function createZoneStreamManager(params: {
       const showHall = !grandHallHibernated;
       hallHandle.group.visible = showHall;
       hallHandle.interiorLightsGroup.visible = showHall;
-      hallHandle.setInteriorExitDoorVisible(showHall && !waitingVestibuleClear && !reverseExitRequested);
+      hallHandle.setInteriorExitDoorVisible(showHall && !keepExteriorLive && !reverseExitRequested);
       hallHandle.setStencilMasked(hallStencilMaskedNow);
       hallHandle.setPlanarReflectionActive(
-        showHall && qualityTier !== 'performance' && !reverseExitRequested && !waitingVestibuleClear
+        showHall && qualityTier !== 'performance' && !reverseExitRequested
       );
       if (showHall) {
         installHallColliders(hallHandle);
@@ -856,13 +851,12 @@ export function createZoneStreamManager(params: {
     }
 
     if (scene.fog) {
-      (scene.fog as THREE.FogExp2).color.setHex(0x28211a);
-      (scene.fog as THREE.FogExp2).density = 0.0018;
+      (scene.fog as THREE.FogExp2).color.setHex(keepExteriorLive ? 0xd2cbbd : 0x3b3228);
+      (scene.fog as THREE.FogExp2).density = keepExteriorLive ? 0.0012 : 0.0015;
     }
 
-    // While exterior is visible behind portal stencil (entry or reverse exit), keep exterior sun caster state consistent
     const activeZoneKey: SpatialStreamZone =
-      waitingVestibuleClear || (reverseExitRequested && Boolean(exteriorHandle?.group.visible))
+      reverseExitRequested && Boolean(exteriorHandle?.group.visible)
         ? 'EXTERIOR_ESTATE'
         : activeRoomId ?? 'GRAND_HALL';
     const activeDoorBake = activeRoomHandle ? rig.getDoorOpenProgress(activeRoomHandle.actId) : rs.doorOpenProgress;
@@ -891,6 +885,7 @@ export function createZoneStreamManager(params: {
     if (exteriorHandle) {
       const activeExt = isExt || isStencil;
       exteriorHandle.setExteriorVisible(activeExt);
+      exteriorHandle.setInteriorLightAttenuation(isStencil ? 0.88 : 0);
       exteriorHandle.sunLight.visible = activeExt;
       exteriorHandle.sunLight.castShadow = activeExt && allowShadows;
       exteriorHandle.setDoorOpenProgress(isStencil ? 1 : 0);

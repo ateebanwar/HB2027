@@ -124,3 +124,135 @@ export async function bakeNastaleeqCalligraphyTexture(
     },
   };
 }
+
+export interface BakeDoorNameplateOptions {
+  readonly titleUrdu: string;
+  readonly subtitleEnglish: string;
+  readonly dpr?: number;
+}
+
+/**
+ * Renders a crisp high-DPI royal emerald & liquid-gold arched doorway nameplate
+ * (`1024x256` logical) with Urdu Nastaleeq primary calligraphy and subtle English subtitle.
+ */
+export async function bakeDoorNameplateTexture(
+  options: BakeDoorNameplateOptions
+): Promise<BakedCalligraphyTexture> {
+  if (typeof document === 'undefined') {
+    throw new Error('bakeDoorNameplateTexture requires a browser DOM environment.');
+  }
+  if (document.fonts?.ready) {
+    await document.fonts.ready;
+  }
+
+  const logicalWidth = 1024;
+  const logicalHeight = 256;
+  const rawDpr =
+    options.dpr ?? (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+  const dpr = Math.min(1.5, Math.max(1, Number(rawDpr.toFixed(2))));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(logicalWidth * dpr);
+  canvas.height = Math.round(logicalHeight * dpr);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Unable to acquire 2D context for door nameplate baker.');
+  }
+
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, logicalWidth, logicalHeight);
+
+  // Ornate royal emerald velvet cartouche card with rounded Mughal corners
+  const r = 34;
+  const pad = 10;
+  const bw = logicalWidth - pad * 2;
+  const bh = logicalHeight - pad * 2;
+
+  const bgGrad = ctx.createLinearGradient(0, pad, 0, pad + bh);
+  bgGrad.addColorStop(0, '#103b36');
+  bgGrad.addColorStop(0.5, '#072220');
+  bgGrad.addColorStop(1, '#041414');
+  ctx.fillStyle = bgGrad;
+  ctx.beginPath();
+  ctx.roundRect(pad, pad, bw, bh, r);
+  ctx.fill();
+
+  // Outer liquid-gold & inner rose-gold hairline borders
+  const borderGrad = ctx.createLinearGradient(0, 0, logicalWidth, logicalHeight);
+  borderGrad.addColorStop(0, '#e8c468');
+  borderGrad.addColorStop(0.5, '#fff0c0');
+  borderGrad.addColorStop(1, '#b6862c');
+  ctx.strokeStyle = borderGrad;
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.roundRect(pad, pad, bw, bh, r);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(245, 214, 132, 0.52)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(pad + 14, pad + 14, bw - 28, bh - 28, r - 10);
+  ctx.stroke();
+
+  // Side Mughal diamond rosettes
+  for (const dx of [pad + 46, logicalWidth - pad - 46]) {
+    ctx.fillStyle = '#f2cc6e';
+    ctx.beginPath();
+    ctx.moveTo(dx, logicalHeight * 0.5 - 12);
+    ctx.lineTo(dx + 12, logicalHeight * 0.5);
+    ctx.lineTo(dx, logicalHeight * 0.5 + 12);
+    ctx.lineTo(dx - 12, logicalHeight * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const fontStack = resolveUrduFontStack();
+  const metrics = computeNastaleeqMetrics(options.titleUrdu);
+
+  // Primary Urdu Nastaleeq Title
+  ctx.save();
+  ctx.direction = metrics.dir;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 72px ${fontStack}`;
+  const goldText = ctx.createLinearGradient(0, 44, 0, 146);
+  goldText.addColorStop(0, '#fff7dc');
+  goldText.addColorStop(0.55, '#f6d680');
+  goldText.addColorStop(1, '#d3a23c');
+  ctx.fillStyle = goldText;
+  ctx.shadowColor = 'rgba(245, 214, 132, 0.5)';
+  ctx.shadowBlur = 12;
+  ctx.fillText(options.titleUrdu, logicalWidth * 0.5, 98);
+  ctx.restore();
+
+  // Delicate gold separator line + clean English subtitle
+  ctx.strokeStyle = 'rgba(232, 196, 104, 0.45)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(logicalWidth * 0.25, 166);
+  ctx.lineTo(logicalWidth * 0.75, 166);
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(248, 234, 200, 0.9)';
+  ctx.font = '600 24px Georgia, "Times New Roman", serif';
+  ctx.fillText(options.subtitleEnglish.toUpperCase(), logicalWidth * 0.5, 200);
+
+  let disposed = false;
+  return {
+    canvas,
+    dataUrl: '',
+    logicalWidth,
+    logicalHeight,
+    pixelWidth: canvas.width,
+    pixelHeight: canvas.height,
+    dpr,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      canvas.width = 0;
+      canvas.height = 0;
+    },
+  };
+}

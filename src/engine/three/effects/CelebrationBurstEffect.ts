@@ -11,13 +11,13 @@ export interface CelebrationBurstHandle {
   dispose(): void;
 }
 
-const PETAL_COUNT = 1150;
-const MINI_ROSE_COUNT = 320; // Combined Layer 1 roses = 1,470 instances
-const FLOWER_COUNT = 630; // Layer 2 assorted marigold / jasmine / cherry blossoms
-const LEAF_COUNT = 950; // Layer 3 Mohabbatein golden-autumn Maple/Chinar leaves
-const GLITTER_COUNT = 1450; // Layer 4 high-reflectance sparkling glitter & confetti (Total = 4,500)
-const TOTAL_EFFECT_SEC = 19.0;
-const CANOPY_EMIT_UNTIL_SEC = 16.8;
+const PETAL_COUNT = 1650;
+const MINI_ROSE_COUNT = 450; // Combined Layer 1 roses = 2,100 instances
+const FLOWER_COUNT = 950; // Layer 2 assorted marigold / jasmine / cherry blossoms
+const LEAF_COUNT = 1350; // Layer 3 Mohabbatein golden-autumn Maple/Chinar leaves
+const GLITTER_COUNT = 2100; // Layer 4 high-reflectance sparkling glitter & confetti (Total = 6,500)
+const TOTAL_EFFECT_SEC = 25.0;
+const CANOPY_EMIT_UNTIL_SEC = 23.0;
 
 const FOYER_CANNONS: readonly (readonly [number, number, number])[] = [
   [-2.4, 4.9, -1.5],
@@ -448,8 +448,8 @@ export function createCelebrationBurstEffect(
         layer.rot[i3]! += (spinRate * 0.75 + Math.sin(ph) * spinRate * 0.55) * dt;
         layer.rot[i3 + 1]! += spinRate * dt;
         layer.rot[i3 + 2]! += spinRate * 0.62 * dt;
-      } else if (canRespawn && i % 5 !== 0) {
-        // Keep ~80% continuously showering from hall ceiling canopy for 16s; let ~20% rest on floor
+      } else if (canRespawn && i % 8 !== 0) {
+        // Keep ~88% continuously showering from hall ceiling canopy for the full 23s emission window
         spawnInCanopy(
           layer,
           i,

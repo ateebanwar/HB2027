@@ -96,7 +96,7 @@ export function SadarDarwazaShell({
         sealBridgeRef.current?.applyDroneScrollDelta(event.deltaY * 0.00085);
       }
       if (Math.abs(event.deltaX) > 0.1) {
-        sealBridgeRef.current?.applyDroneHorizontalDelta(event.deltaX * 0.00085);
+        sealBridgeRef.current?.applyFppLookDelta(-event.deltaX * 0.0022, 0);
       }
     };
 
@@ -242,7 +242,7 @@ export function SadarDarwazaShell({
               right: 'max(4.25rem, calc(var(--safe-right) + 4.0rem))',
             }}
           >
-            <div className="qasr-neumorph inline-flex max-h-[54px] max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-full border border-[#d4af37]/35 bg-[#06131a]/75 px-3 py-1.5 backdrop-blur-md">
+            <div className="qasr-romantic-pill inline-flex max-h-[54px] max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-full px-3.5 py-1.5">
               <NastaleeqText
                 as="p"
                 goldGlow
@@ -269,7 +269,7 @@ export function SadarDarwazaShell({
                   e.stopPropagation();
                   handleTapOpenGate();
                 }}
-                className="pointer-events-auto qasr-neumorph flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-[#f5d684]/60 bg-[#081a22]/86 px-5 py-1.5 text-[#f5d684] shadow-[0_0_20px_rgba(212,175,55,0.28)] transition-transform active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill-bright flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full px-5 py-1.5 text-[#f5d684] transition-transform active:scale-95"
               >
                 <NastaleeqText as="span" goldGlow className="text-sm font-bold">
                   {gateOpenedByTap ? 'دروازہ بند کریں' : 'دروازہ کھولنے کے لیے ٹیپ کریں'}
@@ -292,7 +292,7 @@ export function SadarDarwazaShell({
                 }}
                 onPointerLeave={stopHoldWalk}
                 onPointerCancel={stopHoldWalk}
-                className="pointer-events-auto qasr-neumorph flex h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#d4af37]/35 bg-[#06131a]/75 px-3.5 text-xs text-[#f4efe4] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill flex h-[44px] cursor-pointer items-center justify-center rounded-full px-3.5 text-xs text-[#fff4ea] active:scale-95"
               >
                 <NastaleeqText as="span">پیچھے</NastaleeqText>
               </button>
@@ -310,7 +310,7 @@ export function SadarDarwazaShell({
                 }}
                 onPointerLeave={stopHoldWalk}
                 onPointerCancel={stopHoldWalk}
-                className="pointer-events-auto qasr-neumorph flex h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#f5d684]/50 bg-[#0a212a]/85 px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill-bright flex h-[44px] cursor-pointer items-center justify-center rounded-full px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
               >
                 <NastaleeqText as="span" goldGlow>آگے بڑھیں</NastaleeqText>
               </button>

@@ -464,51 +464,157 @@ function PalaceStageContent() {
             data-palace-preloader="true"
             data-preload-percent={preloadProgress.percent}
             data-preload-complete={String(preloadProgress.complete)}
-            className="fixed inset-0 z-30 flex flex-col items-center justify-center px-6 text-center transition-opacity duration-350"
+            className="fixed inset-0 z-30 flex flex-col items-center justify-center overflow-hidden px-6 text-center transition-opacity duration-400"
             style={{
               opacity: preloadProgress.complete ? 0 : 1,
               pointerEvents: preloadProgress.complete ? 'none' : 'auto',
               background:
-                'radial-gradient(ellipse 120% 85% at 50% 24%, #0d2b33 0%, #06181e 50%, #030a0d 100%)',
+                'radial-gradient(ellipse 110% 85% at 50% 42%, #340b19 0%, #17040b 54%, #080205 100%)',
             }}
           >
-            <div className="w-full max-w-sm rounded-3xl border border-[#d4af37]/30 bg-[#051419]/85 px-6 py-8 shadow-[0_24px_60px_rgba(0,0,0,0.65)] backdrop-blur-md">
-              <NastaleeqText
-                as="h2"
-                goldGlow
-                className="text-2xl text-[#f5d684]"
-                style={{ lineHeight: 2.0 }}
+            {/* Subtle ambient golden heart sparkles */}
+            <div
+              className="pointer-events-none relative flex items-center justify-center"
+              style={{ width: 'min(260px, 66vw)', height: 'min(240px, 60vw)' }}
+            >
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full blur-2xl"
+                style={{
+                  background:
+                    'radial-gradient(circle, rgba(224, 52, 92, 0.36) 0%, rgba(232, 180, 110, 0.18) 48%, transparent 72%)',
+                }}
+              />
+              {[
+                { top: '6%', left: '12%', delay: '0s', size: 12 },
+                { top: '10%', right: '10%', delay: '0.7s', size: 14 },
+                { bottom: '16%', left: '8%', delay: '1.3s', size: 10 },
+                { bottom: '12%', right: '12%', delay: '0.4s', size: 11 },
+              ].map((sp, idx) => (
+                <span
+                  key={idx}
+                  aria-hidden="true"
+                  className="absolute text-[#f5d684]"
+                  style={{
+                    ...sp,
+                    fontSize: `${sp.size}px`,
+                    animation: `qasr-sparkle-float 3.2s ease-in-out ${sp.delay} infinite`,
+                    textShadow: '0 0 10px rgba(245, 214, 132, 0.8)',
+                  }}
+                >
+                  ✦
+                </span>
+              ))}
+
+              {/* 3D Glossy Crimson & Rose-Gold Heart SVG with smooth bottom-to-top liquid fill */}
+              <svg
+                viewBox="0 0 240 220"
+                className="relative h-full w-full"
+                style={{
+                  animation: 'qasr-heart-pulse 2.6s ease-in-out infinite',
+                }}
+                aria-hidden="true"
               >
-                قصرِ کائنات
-              </NastaleeqText>
+                <defs>
+                  <clipPath id="qasr-heart-clip">
+                    <path d="M120 202 C120 202 22 142 22 72 C22 36 50 14 82 14 C102 14 114 25 120 38 C126 25 138 14 158 14 C190 14 218 36 218 72 C218 142 120 202 120 202 Z" />
+                  </clipPath>
+                  <linearGradient id="qasr-heart-empty" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#3d0e1d" />
+                    <stop offset="55%" stopColor="#260711" />
+                    <stop offset="100%" stopColor="#140308" />
+                  </linearGradient>
+                  <linearGradient id="qasr-heart-liquid" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#ff6b8b" />
+                    <stop offset="35%" stopColor="#d91a46" />
+                    <stop offset="78%" stopColor="#9c0b2a" />
+                    <stop offset="100%" stopColor="#5e0518" />
+                  </linearGradient>
+                  <linearGradient id="qasr-heart-rim" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#fff0c8" />
+                    <stop offset="45%" stopColor="#e8b46e" />
+                    <stop offset="100%" stopColor="#b5763a" />
+                  </linearGradient>
+                  <radialGradient id="qasr-heart-gloss" cx="34%" cy="28%" r="48%">
+                    <stop offset="0%" stopColor="rgba(255, 240, 244, 0.52)" />
+                    <stop offset="50%" stopColor="rgba(255, 190, 206, 0.12)" />
+                    <stop offset="100%" stopColor="rgba(255, 255, 255, 0)" />
+                  </radialGradient>
+                </defs>
+
+                {/* Shadowed crimson heart core */}
+                <path
+                  d="M120 202 C120 202 22 142 22 72 C22 36 50 14 82 14 C102 14 114 25 120 38 C126 25 138 14 158 14 C190 14 218 36 218 72 C218 142 120 202 120 202 Z"
+                  fill="url(#qasr-heart-empty)"
+                />
+
+                {/* Smooth bottom-to-top liquid crimson-rose progress fill */}
+                <g clipPath="url(#qasr-heart-clip)">
+                  <rect
+                    x="0"
+                    y={204 - (preloadProgress.percent / 100) * 194}
+                    width="240"
+                    height="220"
+                    fill="url(#qasr-heart-liquid)"
+                    className="transition-[y] duration-200 ease-out"
+                  />
+                  {/* Soft glowing liquid meniscus shimmer */}
+                  <rect
+                    x="0"
+                    y={202 - (preloadProgress.percent / 100) * 194}
+                    width="240"
+                    height="6"
+                    fill="rgba(255, 224, 184, 0.65)"
+                    className="transition-[y] duration-200 ease-out"
+                  />
+                </g>
+
+                {/* Glossy 3D dome specular highlight + rose-gold rim */}
+                <path
+                  d="M120 202 C120 202 22 142 22 72 C22 36 50 14 82 14 C102 14 114 25 120 38 C126 25 138 14 158 14 C190 14 218 36 218 72 C218 142 120 202 120 202 Z"
+                  fill="url(#qasr-heart-gloss)"
+                  stroke="url(#qasr-heart-rim)"
+                  strokeWidth="4.2"
+                />
+              </svg>
+
+              {/* Glowing Liquid-Gold "رُخسار" centered cleanly inside the heart */}
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-3">
+                <NastaleeqText
+                  as="span"
+                  goldGlow
+                  className="text-4xl font-bold text-[#ffeaa8] sm:text-5xl"
+                  style={{
+                    lineHeight: 1.6,
+                    textShadow: '0 0 22px rgba(255, 226, 140, 0.85), 0 3px 10px rgba(45, 5, 16, 0.9)',
+                  }}
+                >
+                  رُخسار
+                </NastaleeqText>
+              </div>
+            </div>
+
+            {/* Romantic Urdu anticipation caption + refined rose-gold percentage pill (zero technical logs!) */}
+            <div className="mt-5 flex max-w-md flex-col items-center gap-3">
               <NastaleeqText
                 as="p"
-                className="mt-1 text-sm text-[#e8dfcc]/90"
-                style={{ lineHeight: 1.9 }}
+                goldGlow
+                data-preloader-romantic-line="true"
+                className="text-lg text-[#fce7d8] sm:text-xl"
+                style={{ lineHeight: 2.0 }}
               >
-                {preloadProgress.stageLabelUrdu}
+                {preloadProgress.percent < 35
+                  ? 'رُخسار کے لیے ایک خاص دنیا سجائی جا رہی ہے...'
+                  : preloadProgress.percent < 75
+                    ? 'قصرِ کائنات کے دروازے کھلنے ہی والے ہیں...'
+                    : 'بس چند لمحے، آپ کا سرپرائز تیار ہے...'}
               </NastaleeqText>
-              <p className="mt-2 text-xs tracking-wider text-[#d4af37]/85 uppercase">
-                {preloadProgress.stageLabel}
-              </p>
-              <div className="mt-5 h-2 w-full overflow-hidden rounded-full border border-[#d4af37]/25 bg-[#030b0e]">
-                <div
-                  data-preload-bar="true"
-                  className="h-full rounded-full transition-[width] duration-150 ease-out"
-                  style={{
-                    width: `${preloadProgress.percent}%`,
-                    background:
-                      'linear-gradient(90deg, #9f7c23 0%, #d4af37 50%, #fae39c 100%)',
-                    boxShadow: '0 0 12px rgba(245, 214, 132, 0.5)',
-                  }}
-                />
-              </div>
-              <p
+              <span
                 data-preload-pct-text="true"
-                className="mt-2.5 font-mono text-xs font-semibold tabular-nums text-[#f5d684]"
+                className="qasr-romantic-pill inline-flex min-w-[76px] items-center justify-center rounded-full px-4 py-1 font-mono text-xs font-semibold tabular-nums text-[#f5d684]"
               >
                 {preloadProgress.percent}%
-              </p>
+              </span>
             </div>
           </div>
         ) : null}

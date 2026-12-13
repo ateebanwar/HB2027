@@ -72,16 +72,69 @@ export const SUITE_WIDTH = 13.5;
 export const SUITE_DEPTH = 14.5;
 export const SUITE_HEIGHT = 5.0;
 
+export interface CurvedStairSpec {
+  readonly side: 'left' | 'right';
+  readonly centerX: number;
+  readonly centerZ: number;
+  readonly innerRadius: number;
+  readonly outerRadius: number;
+  readonly startAngle: number;
+  readonly endAngle: number;
+  readonly stepCount: number;
+  readonly bottomY: number;
+  readonly topY: number;
+}
+
+export const CURVED_STAIR_SPECS: Readonly<Record<'left' | 'right', CurvedStairSpec>> = {
+  left: {
+    side: 'left',
+    centerX: -4.0,
+    centerZ: -7.8,
+    innerRadius: 2.45,
+    outerRadius: 4.8,
+    startAngle: Math.PI * 0.5,
+    endAngle: Math.PI,
+    stepCount: 16,
+    bottomY: 0.0,
+    topY: 3.85,
+  },
+  right: {
+    side: 'right',
+    centerX: 4.0,
+    centerZ: -7.8,
+    innerRadius: 2.45,
+    outerRadius: 4.8,
+    startAngle: Math.PI * 0.5,
+    endAngle: 0.0,
+    stepCount: 16,
+    bottomY: 0.0,
+    topY: 3.85,
+  },
+};
+
+export function evaluateCurvedStairPoint(
+  spec: CurvedStairSpec,
+  u: number,
+  radius: number
+): readonly [number, number, number] {
+  const t = Math.max(0, Math.min(1, u));
+  const theta = spec.startAngle + (spec.endAngle - spec.startAngle) * t;
+  const x = spec.centerX + radius * Math.cos(theta);
+  const y = spec.bottomY + (spec.topY - spec.bottomY) * t;
+  const z = spec.centerZ + radius * Math.sin(theta);
+  return [x, y, z];
+}
+
 export const HALL_DOOR_PLACEMENTS: readonly HallDoorPlacement[] = [
-  { actId: 'act-1', roomId: 'ROOM_1', titleUrdu: 'بابِ اول — طلوعِ سحر', x: -8.8, yBase: 0.0, z: -8.4, rotY: Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
-  { actId: 'act-2', roomId: 'ROOM_2', titleUrdu: 'بابِ دوم — کہکشاں', x: 8.8, yBase: 0.0, z: -9.8, rotY: -Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
-  { actId: 'act-3', roomId: 'ROOM_3', titleUrdu: 'بابِ سوم — آئینہ خانہ', x: 0.0, yBase: 0.12, z: -16.78, rotY: 0.0, scale: 1.04, isUpperFloor: false },
-  { actId: 'act-4', roomId: 'ROOM_4', titleUrdu: 'بابِ چہارم — صدائے گمشدہ', x: -8.8, yBase: 0.0, z: -13.6, rotY: Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
-  { actId: 'act-5', roomId: 'ROOM_5', titleUrdu: 'بابِ پنجم — عرشِ نور', x: 8.8, yBase: 0.0, z: -14.4, rotY: -Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
-  { actId: 'upper-1', roomId: 'ROOM_6', titleUrdu: 'بالاخانہ — خلوتِ سحر', x: -8.8, yBase: 3.85, z: -9.6, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
-  { actId: 'upper-2', roomId: 'ROOM_7', titleUrdu: 'بالاخانہ — ایوانِ مہتاب', x: -8.8, yBase: 3.85, z: -14.0, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
-  { actId: 'upper-3', roomId: 'ROOM_8', titleUrdu: 'بالاخانہ — دیوانِ خاص', x: 8.8, yBase: 3.85, z: -9.6, rotY: -Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
-  { actId: 'upper-4', roomId: 'ROOM_9', titleUrdu: 'بالاخانہ — حجرۂ نور', x: 8.8, yBase: 3.85, z: -14.0, rotY: -Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
+  { actId: 'act-1', roomId: 'ROOM_1', titleUrdu: 'شاہی کتب خانہ', x: -8.8, yBase: 0.0, z: -0.1, rotY: Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
+  { actId: 'act-2', roomId: 'ROOM_2', titleUrdu: 'یادوں کی گیلری', x: 3.75, yBase: 0.0, z: -16.78, rotY: 0.0, scale: 0.92, isUpperFloor: false },
+  { actId: 'act-3', roomId: 'ROOM_3', titleUrdu: 'محفلِ غزل', x: 0.0, yBase: 0.0, z: -16.78, rotY: 0.0, scale: 1.0, isUpperFloor: false },
+  { actId: 'act-4', roomId: 'ROOM_4', titleUrdu: 'جشنِ سالگرہ', x: -3.75, yBase: 0.0, z: -16.78, rotY: 0.0, scale: 0.92, isUpperFloor: false },
+  { actId: 'act-5', roomId: 'ROOM_5', titleUrdu: 'ستاروں کا جہاں', x: 8.8, yBase: 0.0, z: -0.1, rotY: -Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
+  { actId: 'upper-1', roomId: 'ROOM_6', titleUrdu: 'گلشنِ گلاب', x: -8.8, yBase: 3.85, z: -10.2, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
+  { actId: 'upper-2', roomId: 'ROOM_7', titleUrdu: 'خطوں کا صندوق', x: -8.8, yBase: 3.85, z: -14.3, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
+  { actId: 'upper-3', roomId: 'ROOM_8', titleUrdu: 'شاہی سنیما', x: 8.8, yBase: 3.85, z: -10.2, rotY: -Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
+  { actId: 'upper-4', roomId: 'ROOM_9', titleUrdu: 'فانوس اور دعائیں', x: 8.8, yBase: 3.85, z: -14.3, rotY: -Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
 ];
 
 export const ROOM_ID_BY_ACT_ID: Readonly<Record<string, RoomZoneId>> = Object.fromEntries(
@@ -93,10 +146,10 @@ export const ACT_ID_BY_ROOM_ID: Readonly<Record<RoomZoneId, string>> = Object.fr
 ) as Record<RoomZoneId, string>;
 
 export const SUITE_LATERAL_OFFSETS: Readonly<Record<string, number>> = {
-  'act-1': -5.6,
-  'act-4': 5.6,
-  'act-2': 5.4,
-  'act-5': -5.4,
+  'act-1': 0,
+  'act-4': 0,
+  'act-2': 0,
+  'act-5': 0,
   'act-3': 0,
   'upper-1': -5.6,
   'upper-2': 5.6,
@@ -108,14 +161,14 @@ const GROUND_DOOR_ZS = HALL_DOOR_PLACEMENTS.filter((d) => !d.isUpperFloor).map((
 export const DOOR_DEPTH_SPREAD_Z = Math.max(...GROUND_DOOR_ZS) - Math.min(...GROUND_DOOR_ZS);
 
 export const HALL_FRAME_SPECS: readonly RoomFramePlacementSpec[] = [
-  { slotId: 'hall-entrance-left', pos: [-4.4, 1.82, 2.48], rotY: Math.PI, width: 1.48, height: 1.2, floorY: 0 },
-  { slotId: 'hall-entrance-right', pos: [4.4, 1.82, 2.48], rotY: Math.PI, width: 1.48, height: 1.2, floorY: 0 },
-  { slotId: 'hall-west-1', pos: [-8.76, 1.85, -11.0], rotY: Math.PI * 0.5, width: 1.48, height: 1.2, floorY: 0 },
-  { slotId: 'hall-west-2', pos: [-8.76, 5.45, -11.8], rotY: Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 3.85 },
-  { slotId: 'hall-east-1', pos: [8.76, 2.65, -12.1], rotY: -Math.PI * 0.5, width: 1.45, height: 1.15, floorY: 0 },
-  { slotId: 'hall-east-2', pos: [8.76, 5.45, -11.8], rotY: -Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 3.85 },
-  { slotId: 'hall-rear-left', pos: [-4.2, 1.85, -16.75], rotY: 0, width: 1.62, height: 1.28, floorY: 0 },
-  { slotId: 'hall-rear-right', pos: [5.4, 1.85, -16.75], rotY: 0, width: 1.62, height: 1.28, floorY: 0 },
+  { slotId: 'hall-entrance-left', pos: [-4.6, 1.95, 2.48], rotY: Math.PI, width: 1.48, height: 1.2, floorY: 0 },
+  { slotId: 'hall-entrance-right', pos: [4.6, 1.95, 2.48], rotY: Math.PI, width: 1.48, height: 1.2, floorY: 0 },
+  { slotId: 'hall-west-1', pos: [-8.76, 1.95, -12.1], rotY: Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 0 },
+  { slotId: 'hall-west-2', pos: [-8.76, 5.45, -12.25], rotY: Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 3.85 },
+  { slotId: 'hall-east-1', pos: [8.76, 2.75, -12.1], rotY: -Math.PI * 0.5, width: 1.45, height: 1.15, floorY: 0 },
+  { slotId: 'hall-east-2', pos: [8.76, 5.45, -12.25], rotY: -Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 3.85 },
+  { slotId: 'hall-rear-left', pos: [-6.8, 2.05, -16.75], rotY: 0, width: 1.62, height: 1.28, floorY: 0 },
+  { slotId: 'hall-rear-right', pos: [6.8, 2.05, -16.75], rotY: 0, width: 1.62, height: 1.28, floorY: 0 },
 ];
 
 export function computeHallDoorAnchors(floorOffsetY = 0): MansionHallDoorSpec[] {
@@ -196,8 +249,8 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
   const clockX = 0;
   const clockY = 6.15;
   const clockZ = -16.66;
-  const groundClockX = 2.8;
-  const groundClockY = 2.25;
+  const groundClockX = 1.92;
+  const groundClockY = 2.38;
   const groundClockZ = -16.66;
 
   targets.push({
@@ -405,10 +458,57 @@ export function evaluateDoorThreshold(
 }
 
 export function createLeftStairSpline(three: ThreeNamespace): THREE.CatmullRomCurve3 {
-  return new three.CatmullRomCurve3([
-    new three.Vector3(-3.2, 0.0, 0.35),
-    new three.Vector3(-6.0, 1.18, -1.35),
-    new three.Vector3(-7.45, 2.58, -4.45),
-    new three.Vector3(-7.45, 3.85, -7.8),
-  ]);
+  const spec = CURVED_STAIR_SPECS.left;
+  const rMid = (spec.innerRadius + spec.outerRadius) * 0.5;
+  const pts: THREE.Vector3[] = [];
+  const samples = 8;
+  for (let i = 0; i <= samples; i += 1) {
+    const [x, y, z] = evaluateCurvedStairPoint(spec, i / samples, rMid);
+    pts.push(new three.Vector3(x, y, z));
+  }
+  return new three.CatmullRomCurve3(pts);
+}
+
+/**
+ * Verifies zero geometric bounding-box intersection between all 9 arched door surrounds
+ * and both curved staircases, and ensures unobstructed pier separation.
+ */
+export function assertZeroDoorStairOverlap(three: ThreeNamespace): void {
+  const left = CURVED_STAIR_SPECS.left;
+  const right = CURVED_STAIR_SPECS.right;
+  const buildStairBox = (s: CurvedStairSpec): THREE.Box3 => {
+    const pts = [
+      evaluateCurvedStairPoint(s, 0, s.innerRadius),
+      evaluateCurvedStairPoint(s, 0, s.outerRadius),
+      evaluateCurvedStairPoint(s, 0.5, s.innerRadius),
+      evaluateCurvedStairPoint(s, 0.5, s.outerRadius),
+      evaluateCurvedStairPoint(s, 1, s.innerRadius),
+      evaluateCurvedStairPoint(s, 1, s.outerRadius),
+    ];
+    const minX = Math.min(...pts.map((p) => p[0]));
+    const maxX = Math.max(...pts.map((p) => p[0]));
+    const minZ = Math.min(...pts.map((p) => p[2]));
+    const maxZ = Math.max(...pts.map((p) => p[2]));
+    return new three.Box3(
+      new three.Vector3(minX, s.bottomY, minZ),
+      new three.Vector3(maxX, s.topY, maxZ)
+    );
+  };
+  const stairBoxes = [buildStairBox(left), buildStairBox(right)];
+  for (const door of HALL_DOOR_PLACEMENTS) {
+    const halfSpan = 1.08 * door.scale;
+    const sinR = Math.abs(Math.sin(door.rotY));
+    const cosR = Math.abs(Math.cos(door.rotY));
+    const halfX = halfSpan * cosR + 0.25 * sinR;
+    const halfZ = halfSpan * sinR + 0.25 * cosR;
+    const doorBox = new three.Box3(
+      new three.Vector3(door.x - halfX, door.yBase, door.z - halfZ),
+      new three.Vector3(door.x + halfX, door.yBase + 3.25 * door.scale, door.z + halfZ)
+    );
+    for (const sBox of stairBoxes) {
+      if (doorBox.intersectsBox(sBox)) {
+        throw new Error(`[MansionLayout] Door ${door.actId} intersects curved staircase bounds`);
+      }
+    }
+  }
 }

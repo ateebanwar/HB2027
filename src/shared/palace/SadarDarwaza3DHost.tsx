@@ -18,7 +18,9 @@ import type {
   SealProjectedOffset,
   VramSnapshot,
 } from '@core/contracts/three-stage';
+import { ROOM_THEME_BLUEPRINTS } from '@core/contracts/room-themes';
 import {
+  bakeDoorNameplateTexture,
   bakeNastaleeqCalligraphyTexture,
   type BakedCalligraphyTexture,
 } from '@shared/typography/calligraphy-baker';
@@ -74,17 +76,11 @@ export interface SadarDarwaza3DHostProps {
   readonly onExteriorPhaseChange?: CourtyardInteractionCallbacks['onExteriorPhaseChange'];
 }
 
-const WING_DOOR_PLAQUE_SPECS = [
-  { actId: 'act-1', titleUrdu: 'بابِ اول — طلوعِ سحر' },
-  { actId: 'act-2', titleUrdu: 'بابِ دوم — کہکشاں' },
-  { actId: 'act-3', titleUrdu: 'بابِ سوم — آئینہ خانہ' },
-  { actId: 'act-4', titleUrdu: 'بابِ چہارم — صدائے گمشدہ' },
-  { actId: 'act-5', titleUrdu: 'بابِ پنجم — عرشِ نور' },
-  { actId: 'upper-1', titleUrdu: 'بالاخانہ — خلوتِ سحر' },
-  { actId: 'upper-2', titleUrdu: 'بالاخانہ — ایوانِ مہتاب' },
-  { actId: 'upper-3', titleUrdu: 'بالاخانہ — دیوانِ خاص' },
-  { actId: 'upper-4', titleUrdu: 'بالاخانہ — حجرۂ نور' },
-] as const;
+const WING_DOOR_PLAQUE_SPECS = Object.values(ROOM_THEME_BLUEPRINTS).map((bp) => ({
+  actId: bp.actId,
+  titleUrdu: bp.titleUrdu,
+  subtitleEnglish: bp.titleEnglish,
+}));
 
 /**
  * Persistent pure-React Three.js stage host (zero runtime `three` imports here).
@@ -209,11 +205,9 @@ export function SadarDarwaza3DHost({
 
         const plaquesBakePromise = Promise.all(
           WING_DOOR_PLAQUE_SPECS.map((spec) =>
-            bakeNastaleeqCalligraphyTexture({
-              text: spec.titleUrdu,
-              logicalWidth: 384,
-              logicalHeight: 128,
-              fontSizePx: 32,
+            bakeDoorNameplateTexture({
+              titleUrdu: spec.titleUrdu,
+              subtitleEnglish: spec.subtitleEnglish,
               dpr: plaqueDpr,
             }).then((tex) => ({ spec, tex }))
           )
