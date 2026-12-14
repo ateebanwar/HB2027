@@ -1482,23 +1482,23 @@ export function buildMansionHall(
   obstacleColliderMesh.position.y = floorOffsetY;
   obstacleColliderMesh.updateMatrixWorld(true);
 
-  // 10. Calibrated Physical Golden Chandelier & Warm Hemisphere Lighting (decay = 2.0, zero mobile glare)
-  const hallHemi = new three.HemisphereLight(0xfff7e8, 0xd8c7ab, 0.88);
-  const frontChandelierLight = new three.PointLight(0xffcf75, 108, 36, 2.0);
-  frontChandelierLight.position.set(0, 6.45, -6.2);
+  // 10. Glare-Free Diffuse-First Golden Chandelier & Warm Hemisphere Lighting (decay = 2.0, elevated sources)
+  const hallHemi = new three.HemisphereLight(0xfff5e4, 0xd4c1a5, 1.04);
+  const frontChandelierLight = new three.PointLight(0xffdf9e, 86, 38, 2.0);
+  frontChandelierLight.position.set(0, 6.85, -6.2);
   frontChandelierLight.castShadow = false;
-  const centralChandelierSpot = new three.SpotLight(0xffe2a8, 52, 24, Math.PI * 0.45, 0.74, 2.0);
-  centralChandelierSpot.position.set(0, 6.9, -6.4);
+  const centralChandelierSpot = new three.SpotLight(0xffdf9e, 38, 26, Math.PI * 0.48, 0.82, 2.0);
+  centralChandelierSpot.position.set(0, 7.1, -6.4);
   centralChandelierSpot.target.position.set(0, 0, -6.4);
   centralChandelierSpot.castShadow = false;
   const hallShadowSize = options?.shadowMapSize ?? 1024;
   centralChandelierSpot.shadow.mapSize.set(hallShadowSize, hallShadowSize);
   centralChandelierSpot.shadow.bias = -0.0006;
-  const backHallLight = new three.PointLight(0xffcf75, 98, 34, 2.0);
-  backHallLight.position.set(0, 6.45, -13.4);
+  const backHallLight = new three.PointLight(0xffdf9e, 80, 36, 2.0);
+  backHallLight.position.set(0, 6.85, -13.4);
   backHallLight.castShadow = false;
-  const fireplacePointLight = new three.PointLight(0xffa448, 28, 14, 2.0);
-  fireplacePointLight.position.set(fpX - 0.85, 1.1, fpZ);
+  const fireplacePointLight = new three.PointLight(0xffb56b, 22, 14, 2.0);
+  fireplacePointLight.position.set(fpX - 0.85, 1.25, fpZ);
   fireplacePointLight.castShadow = false;
   interiorLightsGroup.add(
     hallHemi,

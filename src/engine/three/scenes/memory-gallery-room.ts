@@ -13,10 +13,6 @@ import type { ThreeNamespace } from '../loader';
 import type { MansionInteriorMaterialBundle } from '../materials/mansion-interior-materials';
 import type { PbrMaterialLibrary } from '../materials/PbrMaterialLibrary';
 import {
-  createRoyalSilkScroll,
-  type RoyalSilkScrollHandle,
-} from '../effects/RoyalSilkScroll';
-import {
   createCarvedDoorLeafGeometry,
   createDoorHardwareGeometry,
 } from '../utils/carved-door-geometry';
@@ -345,10 +341,16 @@ export function buildMemoryGalleryRoom(
     geometry: new three.BoxGeometry(SUITE_WIDTH, 0.16, SUITE_DEPTH),
     matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, -0.08, midZ)),
   });
-  walkableParts.push({
-    geometry: new three.BoxGeometry(SUITE_WIDTH, 0.16, SUITE_DEPTH + 0.5),
-    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, -0.08, midZ + 0.15)),
-  });
+  walkableParts.push(
+    {
+      geometry: new three.BoxGeometry(SUITE_WIDTH, 0.16, SUITE_DEPTH + 0.5),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, -0.08, midZ + 0.15)),
+    },
+    {
+      geometry: new three.BoxGeometry(2.8, 0.16, 2.2),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, doorLocalXInSuite, -0.08, 0.35)),
+    }
+  );
 
   wallParts.push(
     { geometry: frontWallGeo, matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0, -0.2)) },
@@ -412,19 +414,17 @@ export function buildMemoryGalleryRoom(
   );
 
   for (const slot of MEMORY_GALLERY_LOCAL_SLOTS) {
-    // Upper bay + lower dado gold trim centered cleanly on each frame column
-    pushGoldWallFrame(slot.lx, 2.34, slot.lz, slot.lRotY, 2.35, 2.48);
-    pushGoldWallFrame(slot.lx, 0.52, slot.lz, slot.lRotY, 2.35, 0.62);
+    // Lower dado wainscoting trim centered on each frame column (upper frame border resizes dynamically with each photo's aspect ratio)
+    pushGoldWallFrame(slot.lx, 0.52, slot.lz, slot.lRotY, slot.wallIndex === 3 ? 2.15 : 2.35, 0.62);
   }
-  // Wall 4 Video Bay sculpted gold wainscoting trims
-  pushGoldWallFrame(MEMORY_VIDEO_LOCAL_SLOT.lx, 2.48, MEMORY_VIDEO_LOCAL_SLOT.lz, MEMORY_VIDEO_LOCAL_SLOT.lRotY, 5.1, 2.74);
+  // Wall 4 lower dado wainscoting trims (upper video bay border resizes dynamically with video aspect ratio)
   pushGoldWallFrame(MEMORY_VIDEO_LOCAL_SLOT.lx, 0.52, -4.4, MEMORY_VIDEO_LOCAL_SLOT.lRotY, 2.6, 0.62);
   pushGoldWallFrame(MEMORY_VIDEO_LOCAL_SLOT.lx, 0.52, -7.25, MEMORY_VIDEO_LOCAL_SLOT.lRotY, 2.6, 0.62);
   pushGoldWallFrame(MEMORY_VIDEO_LOCAL_SLOT.lx, 0.52, -10.1, MEMORY_VIDEO_LOCAL_SLOT.lRotY, 2.6, 0.62);
 
-  // Room outer perimeter wall obstacles
-  const leftCheekW = Math.max(0.2, doorLocalXInSuite - 0.86 - -halfW);
-  const rightCheekW = Math.max(0.2, halfW - (doorLocalXInSuite + 0.86));
+  // Room outer perimeter wall obstacles (extra doorway cheek tolerance prevents snagging on backward exit)
+  const leftCheekW = Math.max(0.2, doorLocalXInSuite - 0.98 - -halfW);
+  const rightCheekW = Math.max(0.2, halfW - (doorLocalXInSuite + 0.98));
   obstacleParts.push(
     { geometry: new three.BoxGeometry(SUITE_WIDTH + 0.4, suiteH, 0.36), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH * 0.5, -SUITE_DEPTH - 0.05)) },
     { geometry: new three.BoxGeometry(0.36, suiteH, SUITE_DEPTH + 0.4), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW - 0.05, suiteH * 0.5, midZ)) },
@@ -551,6 +551,27 @@ export function buildMemoryGalleryRoom(
   highlightRimGeo.rotateZ(Math.PI * 0.25);
   const highlightMeshes = new Map<string, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }>();
 
+  // Luminous glare-free pearl-ivory & warm champagne-cream gallery walls + brushed gold trims (#dbb656)
+  const memoryWallMat = new three.MeshStandardMaterial({
+    color: 0xf6f1e8,
+    map: (materials.creamMarbleWall as THREE.MeshStandardMaterial).map ?? null,
+    roughness: 0.75,
+    metalness: 0.02,
+    envMapIntensity: 0.52,
+  });
+  const memoryCeilingMat = new three.MeshStandardMaterial({
+    color: 0xfaf5ec,
+    roughness: 0.78,
+    metalness: 0.01,
+    envMapIntensity: 0.46,
+  });
+  const memoryGoldTrimMat = new three.MeshStandardMaterial({
+    color: 0xdbb656,
+    roughness: 0.24,
+    metalness: 0.88,
+    envMapIntensity: 1.55,
+  });
+
   interface FrameRuntimeRecord {
     readonly id: string;
     readonly slotIndex: number;
@@ -561,6 +582,7 @@ export function buildMemoryGalleryRoom(
     readonly artMat: THREE.MeshStandardMaterial;
     readonly entryGetter: () => MemoryPhotoFrameEntry;
     imagePath: string;
+    aspectRatio: number;
   }
 
   const frameRecords: FrameRuntimeRecord[] = [];
@@ -568,6 +590,7 @@ export function buildMemoryGalleryRoom(
   const wallTapTargets: WallTapTargetSpec[] = [];
   const loadedTexturePaths = new Set<string>();
   const artworkMaterials: THREE.MeshStandardMaterial[] = [];
+  const frameRecById = new Map<string, FrameRuntimeRecord>();
 
   for (let i = 0; i < MEMORY_GALLERY_LOCAL_SLOTS.length; i += 1) {
     const slot = MEMORY_GALLERY_LOCAL_SLOTS[i]!;
@@ -580,8 +603,12 @@ export function buildMemoryGalleryRoom(
     const worldRotY = door.rotY + slot.lRotY;
 
     const dynamicFrameRef: { current: DynamicRoyalFrameHandle | null } = { current: null };
+    const recRef: { current: FrameRuntimeRecord | null } = { current: null };
     const artTex = pbrLib.acquireFrameTexture(initEntry.imageUrl, (natW, natH) => {
       dynamicFrameRef.current?.applyMediaDimensions(natW, natH);
+      if (recRef.current && natW > 0 && natH > 0) {
+        recRef.current.aspectRatio = natW / natH;
+      }
     });
     loadedTexturePaths.add(initEntry.imageUrl);
     const artMat = new three.MeshStandardMaterial({
@@ -610,10 +637,12 @@ export function buildMemoryGalleryRoom(
       worldRotY,
       initialW: existingDims?.width ?? slot.width,
       initialH: existingDims?.height ?? slot.height,
-      scaleFactor: 1.0,
+      scaleFactor: slot.wallIndex === 3 ? 0.9 : 1.0,
       barThickness: 0.085,
       frameDepth: 0.065,
       includeHighlightRing: true,
+      includeWallWainscotBorder: true,
+      wallBorderMat: memoryGoldTrimMat,
       highlightRingGeo: highlightRimGeo,
     });
     dynamicFrameRef.current = dynamicFrame;
@@ -634,7 +663,7 @@ export function buildMemoryGalleryRoom(
 
     const normalX = Math.sin(worldRotY);
     const normalZ = Math.cos(worldRotY);
-    const standDist = 2.02;
+    const standDist = 1.65;
     wallTapTargets.push({
       targetId: tapTargetId,
       kind: 'frame',
@@ -648,11 +677,11 @@ export function buildMemoryGalleryRoom(
       ],
       targetPos: [worldCenter.x, worldCenter.y, worldCenter.z],
       lookYawRad: Math.atan2(normalX, normalZ),
-      lookPitchRad: Math.atan2(1.44 - (worldRoomFloorY + EYE_HEIGHT_M), standDist),
+      lookPitchRad: Math.atan2(worldCenter.y - (worldRoomFloorY + EYE_HEIGHT_M), standDist),
       roomFloorY: worldRoomFloorY,
     });
 
-    frameRecords.push({
+    const record: FrameRuntimeRecord = {
       id: slot.id,
       slotIndex: i,
       tapTargetId,
@@ -662,7 +691,11 @@ export function buildMemoryGalleryRoom(
       artMat,
       entryGetter: () => flattenMemoryFrames(activeManifest)[i] ?? initEntry,
       imagePath: initEntry.imageUrl,
-    });
+      aspectRatio: existingDims && existingDims.height > 0 ? existingDims.width / existingDims.height : slot.width / slot.height,
+    };
+    recRef.current = record;
+    frameRecords.push(record);
+    frameRecById.set(slot.id, record);
   }
 
   // ---------------------------------------------------------------------------
@@ -692,6 +725,10 @@ export function buildMemoryGalleryRoom(
   const vSpotR = new three.Mesh(tapBoxGeo, materials.brushedBrass);
   const vHoodMesh = new three.Mesh(tapBoxGeo, materials.brushedBrass);
   const vGlowMesh = new three.Mesh(tapBoxGeo, materials.coveLightEmissive);
+  const vWallBorderTop = new three.Mesh(tapBoxGeo, memoryGoldTrimMat);
+  const vWallBorderBot = new three.Mesh(tapBoxGeo, memoryGoldTrimMat);
+  const vWallBorderLeft = new three.Mesh(tapBoxGeo, memoryGoldTrimMat);
+  const vWallBorderRight = new three.Mesh(tapBoxGeo, memoryGoldTrimMat);
   videoFrameGroup.add(
     vTopRail,
     vBotRail,
@@ -702,7 +739,11 @@ export function buildMemoryGalleryRoom(
     vSpotC,
     vSpotR,
     vHoodMesh,
-    vGlowMesh
+    vGlowMesh,
+    vWallBorderTop,
+    vWallBorderBot,
+    vWallBorderLeft,
+    vWallBorderRight
   );
 
   // Animated Fallback CanvasTexture + Live HTMLVideoElement + THREE.VideoTexture
@@ -770,10 +811,12 @@ export function buildMemoryGalleryRoom(
   videoFrameGroup.add(videoHitMesh);
   wallTapHitMeshes.push(videoHitMesh, prevBtnMesh, nextBtnMesh);
 
-  let currentVideoOuterH = vSlot.height;
+  let currentVideoAspect = vSlot.width / vSlot.height;
   function applyVideoDimensions(vidW: number, vidH: number): void {
     const dims = computeDynamicVideoFrameDimensions(vidW, vidH, vBorder);
-    currentVideoOuterH = dims.outerH;
+    if (vidW > 0 && vidH > 0) {
+      currentVideoAspect = vidW / vidH;
+    }
     const w = dims.outerW;
     const h = dims.outerH;
 
@@ -802,6 +845,17 @@ export function buildMemoryGalleryRoom(
     vGlowMesh.scale.set(w * 0.8, 0.03, 0.048);
     vGlowMesh.position.set(0, h * 0.5 + 0.195, 0.275);
     vGlowMesh.rotation.x = 0.34;
+
+    const vBw = w + vBorder * 2 + 0.58;
+    const vBh = h + vBorder * 2 + 0.58;
+    vWallBorderTop.scale.set(vBw, 0.04, 0.036);
+    vWallBorderTop.position.set(0, vBh * 0.5, -0.012);
+    vWallBorderBot.scale.set(vBw, 0.04, 0.036);
+    vWallBorderBot.position.set(0, -vBh * 0.5, -0.012);
+    vWallBorderLeft.scale.set(0.04, vBh, 0.036);
+    vWallBorderLeft.position.set(-vBw * 0.5, 0, -0.012);
+    vWallBorderRight.scale.set(0.04, vBh, 0.036);
+    vWallBorderRight.position.set(vBw * 0.5, 0, -0.012);
 
     videoScreenMesh.scale.set(dims.artW, dims.artH, 1);
     videoScreenMesh.position.set(0, 0, 0.032);
@@ -868,12 +922,8 @@ export function buildMemoryGalleryRoom(
     roomFloorY: worldRoomFloorY,
   });
 
-  // Shared Option-B Royal Silk Scroll mounted dynamically beneath active photo frame OR 4th-wall video frame
-  const silkScroll: RoyalSilkScrollHandle = createRoyalSilkScroll(three, options?.maxAnisotropy ?? 4);
-  group.add(silkScroll.group);
-  for (const scrollHit of silkScroll.getInteractiveHitMeshes()) {
-    wallTapHitMeshes.push(scrollHit as THREE.Mesh);
-  }
+  void (options?.maxAnisotropy ?? 4);
+  // Royal Silk Scroll completely removed in Phase 28 (replaced by Focus-Lock Floating Flip-Card UI)
 
   // Merge static gallery geometries cleanly
   const addMerged = (parts: MergeGeometryPart[], mat: THREE.Material) => {
@@ -889,27 +939,6 @@ export function buildMemoryGalleryRoom(
   const track = (m: THREE.Mesh | null) => {
     if (m) trackedGeometries.push(m.geometry);
   };
-
-  // Luminous pearl-ivory & warm champagne-cream gallery walls (#faf6ee / #f6efe2) + brushed gold trims (#dbb656)
-  const memoryWallMat = new three.MeshStandardMaterial({
-    color: 0xfaf6ee,
-    map: (materials.creamMarbleWall as THREE.MeshStandardMaterial).map ?? null,
-    roughness: 0.56,
-    metalness: 0.02,
-    envMapIntensity: 0.68,
-  });
-  const memoryCeilingMat = new three.MeshStandardMaterial({
-    color: 0xfdf9f2,
-    roughness: 0.6,
-    metalness: 0.02,
-    envMapIntensity: 0.55,
-  });
-  const memoryGoldTrimMat = new three.MeshStandardMaterial({
-    color: 0xdbb656,
-    roughness: 0.24,
-    metalness: 0.88,
-    envMapIntensity: 1.65,
-  });
 
   track(addMerged(wallParts, memoryWallMat));
   track(addMerged(ceilingParts, memoryCeilingMat));
@@ -972,6 +1001,28 @@ export function buildMemoryGalleryRoom(
   rightExitLeaf.visible = false;
   group.add(leftExitLeaf, rightExitLeaf);
 
+  // Sunlit Warm Grand Hall Vista Alcove visible through open exit doorway while GRAND_HALL is hibernated
+  const hallVistaGroup = new three.Group();
+  const hvBackWall = new three.Mesh(tapBoxGeo, materials.creamMarbleWall);
+  hvBackWall.position.set(door.x + sinD * (3.6 * ds), door.yBase + 2.0 * ds, door.z + cosD * (3.6 * ds));
+  hvBackWall.rotation.y = door.rotY;
+  hvBackWall.scale.set(4.6, 4.2, 0.14);
+  const hvFloor = new three.Mesh(tapBoxGeo, materials.inlaidFloorMarble);
+  hvFloor.position.set(door.x + sinD * (1.8 * ds), door.yBase - 0.06, door.z + cosD * (1.8 * ds));
+  hvFloor.rotation.y = door.rotY;
+  hvFloor.scale.set(4.4, 0.12, 3.8);
+  const hvLeftWall = new three.Mesh(tapBoxGeo, materials.creamMarbleWall);
+  hvLeftWall.position.set(door.x + sinD * (1.8 * ds) - cosD * 2.1, door.yBase + 2.0 * ds, door.z + cosD * (1.8 * ds) + sinD * 2.1);
+  hvLeftWall.rotation.y = door.rotY;
+  hvLeftWall.scale.set(0.14, 4.2, 3.8);
+  const hvRightWall = new three.Mesh(tapBoxGeo, materials.creamMarbleWall);
+  hvRightWall.position.set(door.x + sinD * (1.8 * ds) + cosD * 2.1, door.yBase + 2.0 * ds, door.z + cosD * (1.8 * ds) - sinD * 2.1);
+  hvRightWall.rotation.y = door.rotY;
+  hvRightWall.scale.set(0.14, 4.2, 3.8);
+  hallVistaGroup.add(hvBackWall, hvFloor, hvLeftWall, hvRightWall);
+  hallVistaGroup.visible = false;
+  group.add(hallVistaGroup);
+
   const roomExitHitMesh = new three.Mesh(tapBoxGeo, wallTapHitMat);
   roomExitHitMesh.position.set(door.x - sinD * (0.36 * ds), door.yBase + 1.65 * ds, door.z - cosD * (0.36 * ds));
   roomExitHitMesh.rotation.y = door.rotY;
@@ -980,17 +1031,17 @@ export function buildMemoryGalleryRoom(
   roomExitHitMesh.updateMatrixWorld(true);
   wallTapHitMeshes.push(roomExitHitMesh);
 
-  // Luminous High-Contrast Memory Gallery Illumination (physical decay = 2.0)
+  // Glare-Free Diffuse-First Memory Gallery Illumination (elevated, physical decay = 2.0)
   const roomShadowSize = options?.shadowMapSize ?? 1024;
-  vTmp.set(0, suiteH - 1.0, midZ).applyMatrix4(suiteOriginMat);
-  const roomLight = new three.PointLight(0xfff0d2, 86, 36, 2.0);
+  vTmp.set(0, suiteH - 0.85, midZ).applyMatrix4(suiteOriginMat);
+  const roomLight = new three.PointLight(0xffdf9e, 66, 36, 2.0);
   roomLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomLight.castShadow = false;
   roomLight.shadow.mapSize.set(roomShadowSize, roomShadowSize);
 
-  const roomFillHemi = new three.HemisphereLight(0xfffdf8, 0xe8dac2, 1.05);
-  vTmp.set(-halfW * 0.45, suiteH - 1.4, -SUITE_DEPTH * 0.72).applyMatrix4(suiteOriginMat);
-  const roomAccentLight = new three.PointLight(0xffe6ba, 36, 26, 2.0);
+  const roomFillHemi = new three.HemisphereLight(0xfff9ee, 0xe4d5bc, 1.12);
+  vTmp.set(-halfW * 0.45, suiteH - 1.15, -SUITE_DEPTH * 0.72).applyMatrix4(suiteOriginMat);
+  const roomAccentLight = new three.PointLight(0xffdf9e, 24, 26, 2.0);
   roomAccentLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomAccentLight.castShadow = false;
   const roomLightsGroup = new three.Group();
@@ -1014,7 +1065,9 @@ export function buildMemoryGalleryRoom(
 
   // Dynamic Runtime State & JSON Loading (`/data/memory-gallery.json`)
   let manifestLoaded = false;
-  let openScrollFrameId: string | null = null;
+  let focusedFrameId: string | null = null;
+  let cardFloating = false;
+  let videoReaderOpen = false;
   let nearFrameId: string | null = null;
   let nearFrameTitleUrdu: string | null = null;
 
@@ -1028,6 +1081,7 @@ export function buildMemoryGalleryRoom(
       if (entry.imageUrl !== rec.imagePath) {
         const nextTex = pbrLib.acquireFrameTexture(entry.imageUrl, (w, h) => {
           rec.dynamicFrame.applyMediaDimensions(w, h);
+          if (w > 0 && h > 0) rec.aspectRatio = w / h;
         });
         loadedTexturePaths.add(entry.imageUrl);
         rec.artMat.map = nextTex;
@@ -1036,7 +1090,10 @@ export function buildMemoryGalleryRoom(
         rec.imagePath = entry.imageUrl;
       } else {
         const d = pbrLib.getFrameDimensions(rec.imagePath);
-        if (d) rec.dynamicFrame.applyMediaDimensions(d.width, d.height);
+        if (d) {
+          rec.dynamicFrame.applyMediaDimensions(d.width, d.height);
+          if (d.height > 0) rec.aspectRatio = d.width / d.height;
+        }
       }
       const targetSpec = wallTapTargets.find((t) => t.targetId === rec.tapTargetId);
       if (targetSpec) {
@@ -1083,27 +1140,6 @@ export function buildMemoryGalleryRoom(
     }
   }
 
-  function openVideoSyncedScroll(): void {
-    const slides = activeManifest.videoSlides;
-    const slide = slides[videoSlideIndex % slides.length]!;
-    openScrollFrameId = 'video-wall';
-    const vAnchorX = videoWorldCenter.x + vNormX * 0.055;
-    const vAnchorY = videoWorldCenter.y - currentVideoOuterH * 0.5 - 0.12;
-    const vAnchorZ = videoWorldCenter.z + vNormZ * 0.055;
-    silkScroll.openForContent(
-      {
-        entryKey: `video:${slide.id}:${videoSlideIndex}`,
-        dateUrdu: slide.dateUrdu,
-        titleUrdu: slide.titleUrdu,
-        storyUrdu: slide.storyUrdu,
-        shayariUrdu: slide.shayariUrdu,
-      },
-      [vAnchorX, vAnchorY, vAnchorZ],
-      videoWorldRotY,
-      true
-    );
-  }
-
   function stepVideoSlide(delta: -1 | 1): boolean {
     const slides = activeManifest.videoSlides;
     if (slides.length === 0) return false;
@@ -1117,7 +1153,6 @@ export function buildMemoryGalleryRoom(
     }
     if (nearVideoWall || videoPlayingState) {
       startVideoPlayback(true);
-      openVideoSyncedScroll();
     }
     return true;
   }
@@ -1128,26 +1163,14 @@ export function buildMemoryGalleryRoom(
       return false;
     }
     startVideoPlayback(true);
-    openVideoSyncedScroll();
     return true;
   }
 
-  function openFrameScroll(rec: FrameRuntimeRecord): void {
-    const entry = rec.entryGetter();
-    openScrollFrameId = rec.id;
+  function openFocusFlipCard(rec: FrameRuntimeRecord): void {
+    focusedFrameId = rec.id;
+    cardFloating = true;
+    videoReaderOpen = false;
     pauseVideoPlayback();
-    silkScroll.openForContent(
-      {
-        entryKey: `frame:${entry.id}`,
-        dateUrdu: entry.dateUrdu,
-        titleUrdu: entry.titleUrdu,
-        storyUrdu: entry.storyUrdu,
-        shayariUrdu: entry.shayariUrdu,
-      },
-      rec.dynamicFrame.getScrollAnchorWorld(0.052),
-      rec.rotY,
-      false
-    );
   }
 
   function handleRoomInteract(
@@ -1157,11 +1180,6 @@ export function buildMemoryGalleryRoom(
     const action = typeof userData.memoryAction === 'string' ? userData.memoryAction : null;
     const frameId = typeof userData.memoryFrameId === 'string' ? userData.memoryFrameId : null;
 
-    if (action === 'close-scroll') {
-      openScrollFrameId = null;
-      silkScroll.close();
-      return true;
-    }
     if (action === 'video-prev') {
       stepVideoSlide(-1);
       return true;
@@ -1171,53 +1189,84 @@ export function buildMemoryGalleryRoom(
       return true;
     }
     if (action === 'video-frame-tap' || userData.tapTargetId === videoTapTargetId) {
-      startVideoPlayback(true);
-      openVideoSyncedScroll();
+      if (isAutoArrival) {
+        nearVideoWall = true;
+        startVideoPlayback(true);
+      } else {
+        toggleVideoPlayback();
+      }
       return true;
     }
     if (frameId) {
-      if (isAutoArrival) {
-        // Two-step flow: Tap from far walks to frame & highlights arrival prompt without instantly opening scroll
-        nearFrameId = frameId;
-        const rec = frameRecords.find((r) => r.id === frameId);
-        nearFrameTitleUrdu = rec?.entryGetter().titleUrdu ?? null;
-        return true;
-      }
-      const rec = frameRecords.find((r) => r.id === frameId);
+      const rec = frameRecById.get(frameId);
       if (rec) {
-        if (openScrollFrameId === rec.id && silkScroll.isOpen()) {
-          openScrollFrameId = null;
-          silkScroll.close();
-        } else {
-          openFrameScroll(rec);
-        }
+        nearFrameId = frameId;
+        nearFrameTitleUrdu = rec.entryGetter().titleUrdu;
+        openFocusFlipCard(rec);
         return true;
       }
     }
     return false;
   }
 
-  function closeActiveScroll(): boolean {
-    if (!silkScroll.isOpen()) return false;
-    openScrollFrameId = null;
-    silkScroll.close();
+  function setMemoryCardFloating(floating: boolean): boolean {
+    if (!focusedFrameId) return false;
+    cardFloating = floating;
+    return true;
+  }
+
+  function exitMemoryFocusLock(): boolean {
+    if (!focusedFrameId && !cardFloating && !videoReaderOpen) return false;
+    focusedFrameId = null;
+    cardFloating = false;
+    videoReaderOpen = false;
+    return true;
+  }
+
+  function setMemoryVideoReaderOpen(open: boolean): boolean {
+    videoReaderOpen = Boolean(open);
     return true;
   }
 
   function getMemoryHudSnapshot(): MemoryGalleryHudSnapshot {
     const slides = activeManifest.videoSlides;
     const activeSlide = slides[videoSlideIndex % Math.max(1, slides.length)];
+    const focusedRec = focusedFrameId ? frameRecById.get(focusedFrameId) ?? null : null;
+    const focusedEntry = focusedRec ? focusedRec.entryGetter() : null;
     return {
       active: true,
       roomTitleUrdu: activeManifest.roomTitleUrdu,
       nearFrameId,
       nearFrameTitleUrdu,
-      openScrollFrameId: silkScroll.isOpen() ? openScrollFrameId : null,
+      focusedFrameId,
+      cardFloating,
+      focusedFrame: focusedRec && focusedEntry
+        ? {
+            id: focusedRec.id,
+            titleUrdu: focusedEntry.titleUrdu,
+            dateUrdu: focusedEntry.dateUrdu,
+            storyUrdu: focusedEntry.storyUrdu,
+            shayariUrdu: focusedEntry.shayariUrdu,
+            imageUrl: focusedRec.imagePath,
+            aspectRatio: focusedRec.aspectRatio,
+          }
+        : null,
       nearVideoWall,
+      videoReaderOpen,
       videoPlaying: videoPlayingState,
       videoSlideIndex,
       videoSlideCount: slides.length,
       videoSlideTitleUrdu: activeSlide?.titleUrdu ?? null,
+      videoSlideDetail: activeSlide
+        ? {
+            id: activeSlide.id,
+            titleUrdu: activeSlide.titleUrdu,
+            storyUrdu: activeSlide.storyUrdu,
+            posterUrl: activeSlide.posterUrl,
+            videoUrl: activeSlide.videoUrl,
+            aspectRatio: currentVideoAspect,
+          }
+        : null,
       videoAudioDucked: videoPlayingState,
     };
   }
@@ -1231,8 +1280,9 @@ export function buildMemoryGalleryRoom(
     nearVideoWall = false;
     nearFrameId = null;
     nearFrameTitleUrdu = null;
-    openScrollFrameId = null;
-    silkScroll.close();
+    focusedFrameId = null;
+    cardFloating = false;
+    videoReaderOpen = false;
   }
 
   function update(
@@ -1251,7 +1301,7 @@ export function buildMemoryGalleryRoom(
       const dist = Math.hypot(camX - rec.worldPos[0], camZ - rec.worldPos[2]);
       const hl = highlightMeshes.get(rec.id);
       if (hl) {
-        const isLit = dist <= 2.3 || (openScrollFrameId === rec.id && silkScroll.isOpen());
+        const isLit = dist <= 2.3 || focusedFrameId === rec.id;
         const targetOp = isLit ? 0.65 + 0.25 * Math.sin(elapsedSec * 3.4) : 0;
         hl.mat.opacity += (targetOp - hl.mat.opacity) * Math.min(1, dtSec * 8);
       }
@@ -1260,22 +1310,22 @@ export function buildMemoryGalleryRoom(
         bestFrame = rec;
       }
     }
-    nearFrameId = bestFrame?.id ?? null;
-    nearFrameTitleUrdu = bestFrame ? bestFrame.entryGetter().titleUrdu : null;
+    nearFrameId = focusedFrameId ?? bestFrame?.id ?? null;
+    nearFrameTitleUrdu = focusedFrameId
+      ? frameRecById.get(focusedFrameId)?.entryGetter().titleUrdu ?? null
+      : bestFrame
+        ? bestFrame.entryGetter().titleUrdu
+        : null;
 
-    // 2. Detect Wall 4 Video Frame proximity: auto-play video & auto-unfurl synced silk scroll!
+    // 2. Detect Wall 4 Video Frame proximity: auto-play video (music ducked)
     const distToVideo = Math.hypot(camX - videoWorldCenter.x, camZ - videoWorldCenter.z);
     if (canAutoTriggerVideo && distToVideo <= 3.9 && !nearVideoWall) {
       nearVideoWall = true;
       startVideoPlayback(true);
-      openVideoSyncedScroll();
     } else if (distToVideo > 4.75 && nearVideoWall) {
       nearVideoWall = false;
+      videoReaderOpen = false;
       pauseVideoPlayback();
-      if (openScrollFrameId === 'video-wall') {
-        openScrollFrameId = null;
-        silkScroll.close();
-      }
     }
 
     // 3. Drive VideoTexture when decoded frames are ready, else render animated gold fallback reel
@@ -1313,8 +1363,6 @@ export function buildMemoryGalleryRoom(
         fallbackVideoTex.needsUpdate = true;
       }
     }
-
-    silkScroll.update(dtSec, elapsedSec);
   }
 
   function setExitDoorOpenProgress(progress: number): void {
@@ -1327,6 +1375,7 @@ export function buildMemoryGalleryRoom(
   function setExitDoorVisible(visible: boolean): void {
     leftExitLeaf.visible = visible;
     rightExitLeaf.visible = visible;
+    hallVistaGroup.visible = visible;
   }
 
   function dispose(): void {
@@ -1350,7 +1399,6 @@ export function buildMemoryGalleryRoom(
     for (const hl of highlightMeshes.values()) {
       hl.mat.dispose();
     }
-    silkScroll.dispose();
 
     for (const geo of trackedGeometries) {
       geo.dispose();
@@ -1387,17 +1435,18 @@ export function buildMemoryGalleryRoom(
     floorY: worldRoomFloorY + floorOffsetY,
     getWalkableObjects: () => [walkableMesh],
     getObstacleObjects: () => [obstacleMesh],
-    getWallTapHitMeshes: () => [...wallTapHitMeshes, ...(silkScroll.getInteractiveHitMeshes() as THREE.Mesh[])],
+    getWallTapHitMeshes: () => wallTapHitMeshes,
     getWallTapTargets: () => wallTapTargets,
     setLightsVisible,
     setExitDoorOpenProgress,
     setExitDoorVisible,
-    setScrollWarmupVisible: (visible: boolean) => silkScroll.setWarmupVisible(visible),
     update,
     handleRoomInteract,
     getMemoryHudSnapshot,
     stepVideoSlide,
-    closeActiveScroll,
+    setMemoryCardFloating,
+    exitMemoryFocusLock,
+    setMemoryVideoReaderOpen,
     toggleVideoPlayback,
     onRoomEnter,
     onRoomExit,

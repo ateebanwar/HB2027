@@ -336,10 +336,10 @@ function PalaceStageContent() {
     (next: MemoryGalleryHudSnapshot) => {
       setMemoryGalleryState(next);
       setAmbientDucking(next.active && next.videoAudioDucked ? 0.18 : 1.0);
-      if (next.openScrollFrameId && next.openScrollFrameId !== prevOpenScrollIdRef.current) {
+      if (next.focusedFrameId && next.focusedFrameId !== prevOpenScrollIdRef.current) {
         playAudioChime('letter-unfold');
       }
-      prevOpenScrollIdRef.current = next.openScrollFrameId;
+      prevOpenScrollIdRef.current = next.focusedFrameId;
     },
     [playAudioChime, setAmbientDucking]
   );
@@ -348,8 +348,16 @@ function PalaceStageContent() {
     sealBridgeRef.current?.stepMemoryVideoSlide(delta);
   }, []);
 
-  const handleCloseMemoryScroll = useCallback(() => {
-    sealBridgeRef.current?.closeMemoryScroll();
+  const handleSetMemoryCardFloating = useCallback((floating: boolean) => {
+    sealBridgeRef.current?.setMemoryCardFloating(floating);
+  }, []);
+
+  const handleExitMemoryFocusLock = useCallback(() => {
+    sealBridgeRef.current?.exitMemoryFocusLock();
+  }, []);
+
+  const handleSetMemoryVideoReaderOpen = useCallback((open: boolean) => {
+    sealBridgeRef.current?.setMemoryVideoReaderOpen(open);
   }, []);
 
   const handleToggleMemoryVideoPlayback = useCallback(() => {
@@ -664,7 +672,9 @@ function PalaceStageContent() {
             memoryGalleryState={memoryGalleryState}
             onCloseBirthdayLetter={handleCloseBirthdayLetter}
             onStepMemoryVideoSlide={handleStepMemoryVideoSlide}
-            onCloseMemoryScroll={handleCloseMemoryScroll}
+            onSetMemoryCardFloating={handleSetMemoryCardFloating}
+            onExitMemoryFocusLock={handleExitMemoryFocusLock}
+            onSetMemoryVideoReaderOpen={handleSetMemoryVideoReaderOpen}
             onToggleMemoryVideoPlayback={handleToggleMemoryVideoPlayback}
             onDroneScrollDelta={handleDroneScrollDelta}
             onDroneHorizontalDelta={handleDroneHorizontalDelta}
@@ -683,6 +693,10 @@ function PalaceStageContent() {
           acts={acts}
           diwan={diwan}
           audioState={audioState}
+          suppressTopRightAudio={Boolean(
+            memoryGalleryState?.active &&
+              (memoryGalleryState.focusedFrameId || memoryGalleryState.videoReaderOpen)
+          )}
           onUnlockAudio={unlockAudio}
           onToggleMute={setAudioMuted}
           onStepBack={handleStepBack}

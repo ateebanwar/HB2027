@@ -292,7 +292,7 @@ export function SadarDarwazaShell({
                 }}
                 onPointerLeave={stopHoldWalk}
                 onPointerCancel={stopHoldWalk}
-                className="pointer-events-auto qasr-romantic-pill flex h-[44px] cursor-pointer items-center justify-center rounded-full px-3.5 text-xs text-[#fff4ea] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill flex h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full px-4 text-xs text-[#fff4ea] active:scale-95"
               >
                 <NastaleeqText as="span">پیچھے</NastaleeqText>
               </button>
@@ -310,7 +310,7 @@ export function SadarDarwazaShell({
                 }}
                 onPointerLeave={stopHoldWalk}
                 onPointerCancel={stopHoldWalk}
-                className="pointer-events-auto qasr-romantic-pill-bright flex h-[44px] cursor-pointer items-center justify-center rounded-full px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill-bright flex h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
               >
                 <NastaleeqText as="span" goldGlow>آگے بڑھیں</NastaleeqText>
               </button>

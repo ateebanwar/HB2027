@@ -12,6 +12,7 @@ export interface MansionTourRigCallbacks {
   readonly onDoorOpenRequest?: (actId: string, opening: boolean) => void;
   readonly onExitGateOpenRequest?: () => void;
   readonly onEntranceCelebration?: () => void;
+  readonly onWallTargetArrival?: (targetId: string) => void;
   readonly onExteriorPhaseChange?: (phase: {
     readonly approachProgress: number;
     readonly gateOpenedByTap: boolean;
@@ -61,6 +62,8 @@ export interface MansionTourCameraRig {
   applyHorizontalDelta(deltaNormalized: number): void;
   applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void;
   setLookPitchTarget(pitchRad: number): void;
+  setLookTarget(yawRad: number, pitchRad: number): void;
+  openDoorIfClosed(actId: string, focusIt?: boolean): void;
   tapExteriorGate(): boolean;
   toggleExteriorGate(): boolean;
   openInteriorExitGate(): void;
@@ -92,7 +95,7 @@ const WALK_DAMPING_LAMBDA = 6.8;
 const MAX_WALK_SPEED_MPS = 16.5;
 const MAIN_DOOR_OPEN_DURATION_SEC = 1.75;
 const MAIN_DOOR_CLOSE_DURATION_SEC = 1.65;
-const INTERIOR_DOOR_DURATION_SEC = 1.35;
+const INTERIOR_DOOR_DURATION_SEC = 1.25;
 
 function computeWeightedMainDoorCurve(linearT: number, opening: boolean): number {
   const t = clamp01(linearT);
@@ -147,6 +150,7 @@ export function createMansionTourCameraRig(
   let gateDoorOpenProgress = 0;
   let entryProgress = 0;
   let insideMansion = false;
+  let pendingOutdoorGateAutoClose = false;
 
   // World-space target & smoothed physics coordinates (1 unit = 1 meter)
   let targetPosX = 0;
@@ -620,6 +624,9 @@ export function createMansionTourCameraRig(
         if (!insideMansion) {
           celebrationFiredThisVisit = false;
           floorLevel = 'exterior';
+          pendingOutdoorGateAutoClose = gateOpenedByTap;
+        } else {
+          pendingOutdoorGateAutoClose = false;
         }
         syncExteriorGateProximity();
         emitExteriorPhase();
@@ -643,6 +650,11 @@ export function createMansionTourCameraRig(
               smoothYaw = Math.PI;
               openInteriorExitGate();
             }
+          } else if (
+            walkStep.targetId &&
+            (walkStep.targetKind === 'frame' || walkStep.targetKind === 'clock')
+          ) {
+            callbacks.onWallTargetArrival?.(walkStep.targetId);
           }
         }
       }
@@ -724,6 +736,16 @@ export function createMansionTourCameraRig(
 
     if (!insideMansion) {
       syncExteriorGateProximity();
+      // Presence auto-close: once user walks >= 1.35m outside main gate onto stairs/garden, swing gate smoothly closed
+      if (
+        pendingOutdoorGateAutoClose &&
+        gateOpenedByTap &&
+        targetPosZ >= portalZ + 1.35 &&
+        Math.abs(targetPosX) <= 4.5
+      ) {
+        pendingOutdoorGateAutoClose = false;
+        closeExteriorGate();
+      }
       // Enter enclosed vestibule seamlessly right inside threshold (camZ <= portalZ - 0.20m)
       if (
         gateOpenedByTap &&
@@ -732,6 +754,7 @@ export function createMansionTourCameraRig(
         targetGroundY >= -0.45
       ) {
         insideMansion = true;
+        pendingOutdoorGateAutoClose = false;
         floorLevel = targetGroundY >= BALCONY_THRESHOLD_Y ? 'balcony' : 'ground';
         entryProgress = 1;
       }
@@ -754,6 +777,7 @@ export function createMansionTourCameraRig(
         insideMansion = false;
         hasUserWalked = true;
         celebrationFiredThisVisit = false;
+        pendingOutdoorGateAutoClose = true;
         floorLevel = 'exterior';
         syncExteriorGateProximity();
         emitExteriorPhase();
@@ -807,6 +831,12 @@ export function createMansionTourCameraRig(
     setLookPitchTarget(pitchRad: number): void {
       targetPitch = clamp(pitchRad, MIN_PITCH_RAD, MAX_PITCH_RAD);
     },
+    setLookTarget(yawRad: number, pitchRad: number): void {
+      const yawDelta = Math.atan2(Math.sin(yawRad - targetYaw), Math.cos(yawRad - targetYaw));
+      targetYaw += yawDelta;
+      targetPitch = clamp(pitchRad, MIN_PITCH_RAD, MAX_PITCH_RAD);
+    },
+    openDoorIfClosed,
     tapExteriorGate,
     toggleExteriorGate,
     openInteriorExitGate,

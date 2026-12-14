@@ -82,7 +82,9 @@ export interface MansionSingleRoomHandle {
   handleRoomInteract?(userData: Record<string, unknown>, isAutoArrival?: boolean): boolean;
   getMemoryHudSnapshot?(): MemoryGalleryHudSnapshot;
   stepVideoSlide?(delta: -1 | 1): boolean;
-  closeActiveScroll?(): boolean;
+  setMemoryCardFloating?(floating: boolean): boolean;
+  exitMemoryFocusLock?(): boolean;
+  setMemoryVideoReaderOpen?(open: boolean): boolean;
   toggleVideoPlayback?(): boolean;
   onRoomEnter?(): void;
   onRoomExit?(): void;
@@ -879,10 +881,16 @@ export function buildSingleSuiteRoom(
     geometry: new three.BoxGeometry(SUITE_WIDTH, 0.16, SUITE_DEPTH),
     matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, -0.08, midZ)),
   });
-  walkableParts.push({
-    geometry: new three.BoxGeometry(SUITE_WIDTH, 0.16, SUITE_DEPTH + 0.5),
-    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, -0.08, midZ + 0.15)),
-  });
+  walkableParts.push(
+    {
+      geometry: new three.BoxGeometry(SUITE_WIDTH, 0.16, SUITE_DEPTH + 0.5),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, -0.08, midZ + 0.15)),
+    },
+    {
+      geometry: new three.BoxGeometry(2.8, 0.16, 2.2),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, doorLocalXInSuite, -0.08, 0.35)),
+    }
+  );
 
   wallParts.push(
     { geometry: frontWallGeo, matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0, -0.2)) },
@@ -926,8 +934,8 @@ export function buildSingleSuiteRoom(
     { geometry: new three.BoxGeometry(0.14, 0.16, SUITE_DEPTH - 0.2), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.12, suiteH - 0.09, midZ)) }
   );
 
-  const leftCheekW = Math.max(0.2, doorLocalXInSuite - 0.86 - -halfW);
-  const rightCheekW = Math.max(0.2, halfW - (doorLocalXInSuite + 0.86));
+  const leftCheekW = Math.max(0.2, doorLocalXInSuite - 0.98 - -halfW);
+  const rightCheekW = Math.max(0.2, halfW - (doorLocalXInSuite + 0.98));
   obstacleParts.push(
     { geometry: new three.BoxGeometry(SUITE_WIDTH + 0.4, suiteH, 0.36), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH * 0.5, -SUITE_DEPTH - 0.05)) },
     { geometry: new three.BoxGeometry(0.36, suiteH, SUITE_DEPTH + 0.4), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW - 0.05, suiteH * 0.5, midZ)) },
@@ -1257,6 +1265,28 @@ export function buildSingleSuiteRoom(
   rightExitLeaf.visible = false;
   group.add(leftExitLeaf, rightExitLeaf);
 
+  // Sunlit Warm Grand Hall Vista Alcove visible through open room doorway when GRAND_HALL is hibernated
+  const hallVistaGroup = new three.Group();
+  const hvBackWall = new three.Mesh(tapBoxGeo, materials.creamMarbleWall);
+  hvBackWall.position.set(door.x + sinD * (3.6 * s), door.yBase + 2.0 * s, door.z + cosD * (3.6 * s));
+  hvBackWall.rotation.y = door.rotY;
+  hvBackWall.scale.set(4.6, 4.2, 0.14);
+  const hvFloor = new three.Mesh(tapBoxGeo, materials.inlaidFloorMarble);
+  hvFloor.position.set(door.x + sinD * (1.8 * s), door.yBase - 0.06, door.z + cosD * (1.8 * s));
+  hvFloor.rotation.y = door.rotY;
+  hvFloor.scale.set(4.4, 0.12, 3.8);
+  const hvLeftWall = new three.Mesh(tapBoxGeo, materials.creamMarbleWall);
+  hvLeftWall.position.set(door.x + sinD * (1.8 * s) - cosD * 2.1, door.yBase + 2.0 * s, door.z + cosD * (1.8 * s) + sinD * 2.1);
+  hvLeftWall.rotation.y = door.rotY;
+  hvLeftWall.scale.set(0.14, 4.2, 3.8);
+  const hvRightWall = new three.Mesh(tapBoxGeo, materials.creamMarbleWall);
+  hvRightWall.position.set(door.x + sinD * (1.8 * s) + cosD * 2.1, door.yBase + 2.0 * s, door.z + cosD * (1.8 * s) - sinD * 2.1);
+  hvRightWall.rotation.y = door.rotY;
+  hvRightWall.scale.set(0.14, 4.2, 3.8);
+  hallVistaGroup.add(hvBackWall, hvFloor, hvLeftWall, hvRightWall);
+  hallVistaGroup.visible = false;
+  group.add(hallVistaGroup);
+
   // Room-local Hit Meshes: interior frames + room exit door + foyer entrance tap
   const roomExitHitMesh = new three.Mesh(tapBoxGeo, wallTapHitMat);
   roomExitHitMesh.position.set(
@@ -1271,18 +1301,18 @@ export function buildSingleSuiteRoom(
 
   const wallTapHitMeshes: THREE.Mesh[] = [...builtRoomFrames.hitMeshes, roomExitHitMesh];
 
-  // Calibrated Eye-Soothing Golden Suite Lighting (physical decay = 2.0, zero mobile glare)
+  // Glare-Free Diffuse-First Golden Suite Lighting (elevated, physical decay = 2.0)
   const roomShadowSize = options?.shadowMapSize ?? 1024;
-  vTmp.set(0, suiteH - 1.05, midZ).applyMatrix4(suiteOriginMat);
-  const roomLight = new three.PointLight(0xffe0a6, 72, 34, 2.0);
+  vTmp.set(0, suiteH - 0.85, midZ).applyMatrix4(suiteOriginMat);
+  const roomLight = new three.PointLight(0xffdf9e, 62, 36, 2.0);
   roomLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomLight.castShadow = false;
   roomLight.shadow.mapSize.set(roomShadowSize, roomShadowSize);
   roomLight.shadow.bias = -0.0008;
 
-  const roomFillHemi = new three.HemisphereLight(0xfff7ea, 0xd8c7ab, 0.85);
-  vTmp.set(-halfW * 0.45, suiteH - 1.5, -SUITE_DEPTH * 0.72).applyMatrix4(suiteOriginMat);
-  const roomAccentLight = new three.PointLight(0xffdca0, 28, 22, 2.0);
+  const roomFillHemi = new three.HemisphereLight(0xfff8eb, 0xd8c7ab, 0.98);
+  vTmp.set(-halfW * 0.45, suiteH - 1.15, -SUITE_DEPTH * 0.72).applyMatrix4(suiteOriginMat);
+  const roomAccentLight = new three.PointLight(0xffdf9e, 24, 24, 2.0);
   roomAccentLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomAccentLight.castShadow = false;
   const roomLightsGroup = new three.Group();
@@ -1317,6 +1347,7 @@ export function buildSingleSuiteRoom(
   function setExitDoorVisible(visible: boolean): void {
     leftExitLeaf.visible = visible;
     rightExitLeaf.visible = visible;
+    hallVistaGroup.visible = visible;
   }
 
   function dispose(): void {

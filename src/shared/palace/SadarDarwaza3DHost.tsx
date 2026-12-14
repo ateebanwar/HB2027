@@ -41,7 +41,9 @@ export interface SealChargeBridge {
   focusWingDoor(actId: string | null): void;
   closeBirthdayLetter(): boolean;
   stepMemoryVideoSlide(delta: -1 | 1): boolean;
-  closeMemoryScroll(): boolean;
+  setMemoryCardFloating(floating: boolean): boolean;
+  exitMemoryFocusLock(): boolean;
+  setMemoryVideoReaderOpen(open: boolean): boolean;
   toggleMemoryVideoPlayback(): boolean;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;
   setAvatarState(state: AvatarCompanionState): void;
@@ -377,8 +379,14 @@ export function SadarDarwaza3DHost({
             stepMemoryVideoSlide(delta: -1 | 1) {
               return stageHandle.stepMemoryVideoSlide?.(delta) ?? false;
             },
-            closeMemoryScroll() {
-              return stageHandle.closeMemoryScroll?.() ?? false;
+            setMemoryCardFloating(floating: boolean) {
+              return stageHandle.setMemoryCardFloating?.(floating) ?? false;
+            },
+            exitMemoryFocusLock() {
+              return stageHandle.exitMemoryFocusLock?.() ?? false;
+            },
+            setMemoryVideoReaderOpen(open: boolean) {
+              return stageHandle.setMemoryVideoReaderOpen?.(open) ?? false;
             },
             toggleMemoryVideoPlayback() {
               return stageHandle.toggleMemoryVideoPlayback?.() ?? false;

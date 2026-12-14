@@ -501,30 +501,30 @@ export function createMansionInteriorMaterials(
     aniso
   );
 
-  // Bright Eye-Soothing Warm Pearl-Ivory Venetian Plaster (#f4ede0, roughness 0.62) for GRAND_HALL
+  // Bright Eye-Soothing Glare-Free Pearl-Ivory Venetian Plaster (#f4ede0, roughness 0.76, envMapIntensity 0.54) for GRAND_HALL
   const creamMarbleWall = new three.MeshStandardMaterial({
     color: 0xf4ede0,
     map: creamMarbleTex,
-    roughness: 0.62,
+    roughness: 0.76,
     metalness: 0.02,
-    envMapIntensity: 0.78,
+    envMapIntensity: 0.54,
   });
 
-  // Luminous Soft Pearl-Ivory Silk-Plaster (#f5efe4) for All 9 Rooms
+  // Luminous Soft Glare-Free Pearl-Ivory Silk-Plaster (#f5efe4) for All 9 Rooms
   const suiteWallUpperMat = new three.MeshStandardMaterial({
     color: 0xf5efe4,
     map: creamMarbleTex,
-    roughness: 0.58,
+    roughness: 0.74,
     metalness: 0.02,
-    envMapIntensity: 0.8,
+    envMapIntensity: 0.54,
   });
 
   // Bright Warm Alabaster Ceiling (#f6f1e8) for Suites
   const suiteCeilingMat = new three.MeshStandardMaterial({
     color: 0xf6f1e8,
-    roughness: 0.62,
+    roughness: 0.76,
     metalness: 0.01,
-    envMapIntensity: 0.7,
+    envMapIntensity: 0.48,
   });
 
   // Honey-Walnut Lower Wainscoting Paneling (#a47452 tonal warmth contrasting softly against ivory walls)
@@ -601,13 +601,13 @@ export function createMansionInteriorMaterials(
     emissiveIntensity: 0.18,
   });
 
-  // Luminous Polished 1024x1024 Calacatta Pearl-Ivory Marble Tile Floor (roughness 0.18, metalness 0.04)
+  // Luminous Polished 1024x1024 Calacatta Pearl-Ivory Marble Tile Floor (roughness 0.24, balanced glare-free sheen)
   const inlaidFloorMarble = new three.MeshStandardMaterial({
     color: 0xf4efe6,
     map: inlaidFloorTex,
-    roughness: 0.18,
+    roughness: 0.24,
     metalness: 0.04,
-    envMapIntensity: 1.15,
+    envMapIntensity: 0.85,
   });
 
   // Warm Honey-Walnut Hardwood Parquet Floor inside the 9 Suites

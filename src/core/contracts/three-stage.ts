@@ -164,17 +164,40 @@ export interface PalacePreloadProgress {
   readonly complete: boolean;
 }
 
+export interface MemoryActiveFrameDetail {
+  readonly id: string;
+  readonly titleUrdu: string;
+  readonly dateUrdu: string;
+  readonly storyUrdu: string;
+  readonly shayariUrdu: string;
+  readonly imageUrl: string;
+  readonly aspectRatio: number;
+}
+
+export interface MemoryVideoSlideDetail {
+  readonly id: string;
+  readonly titleUrdu: string;
+  readonly storyUrdu: string;
+  readonly posterUrl: string;
+  readonly videoUrl: string;
+  readonly aspectRatio: number;
+}
+
 export interface MemoryGalleryHudSnapshot {
   readonly active: boolean;
   readonly roomTitleUrdu: string;
   readonly nearFrameId: string | null;
   readonly nearFrameTitleUrdu: string | null;
-  readonly openScrollFrameId: string | null;
+  readonly focusedFrameId: string | null;
+  readonly cardFloating: boolean;
+  readonly focusedFrame: MemoryActiveFrameDetail | null;
   readonly nearVideoWall: boolean;
+  readonly videoReaderOpen: boolean;
   readonly videoPlaying: boolean;
   readonly videoSlideIndex: number;
   readonly videoSlideCount: number;
   readonly videoSlideTitleUrdu: string | null;
+  readonly videoSlideDetail: MemoryVideoSlideDetail | null;
   readonly videoAudioDucked: boolean;
 }
 
@@ -266,7 +289,9 @@ export interface SadarDarwaza3DHandle {
   focusWingDoor(actId: string | null): void;
   closeBirthdayLetter?(): boolean;
   stepMemoryVideoSlide?(delta: -1 | 1): boolean;
-  closeMemoryScroll?(): boolean;
+  setMemoryCardFloating?(floating: boolean): boolean;
+  exitMemoryFocusLock?(): boolean;
+  setMemoryVideoReaderOpen?(open: boolean): boolean;
   toggleMemoryVideoPlayback?(): boolean;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;
   setAvatarState(state: AvatarCompanionState): void;

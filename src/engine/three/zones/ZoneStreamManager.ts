@@ -760,7 +760,7 @@ export function createZoneStreamManager(params: {
           m.signedHallDist <= -0.65 && m.lateralDist <= 2.4 && m.sameFloorRange;
         const deepInsideRoom =
           grandHallHibernated &&
-          m.signedHallDist < 0.25 &&
+          m.signedHallDist < -0.05 &&
           m.sameFloorRange;
 
         if ((insideRoomZone || deepInsideRoom) && !roomExitDoorOpenedByTap) {
@@ -783,9 +783,8 @@ export function createZoneStreamManager(params: {
             activeRoomHandle.setLightsVisible(true);
             shadowNeedsUpdate = true;
           }
-          if (m.signedHallDist <= -1.05 && rig.getDoorOpenProgress(door.actId) > 0.05) {
-            rig.closeWingDoor(door.actId);
-          }
+          // Presence Lock: NEVER auto-close a room door while user is inside the room!
+          rig.openDoorIfClosed(door.actId, false);
           const doorProg = rig.getDoorOpenProgress(door.actId);
           activeRoomHandle.setExitDoorVisible(grandHallHibernated);
           activeRoomHandle.setExitDoorOpenProgress(doorProg);
@@ -797,18 +796,14 @@ export function createZoneStreamManager(params: {
             rs.cameraZ,
             grandHallHibernated
           );
-        } else if (wasInsideRoomActId === door.actId && m.signedHallDist >= 0.45) {
-          // Stepped back out of ROOM_X into GRAND_HALL!
+        } else if (wasInsideRoomActId === door.actId && m.signedHallDist >= -0.05) {
+          // Stepping back out into GRAND_HALL: restore Hall immediately; close door once >= 1.05m outward
           activeRoomId = null;
           grandHallHibernated = false;
-          roomExitDoorOpenedByTap = false;
-          wasInsideRoomActId = null;
-          closingExitingActId = door.actId;
           if (notifiedRoomEnterActId === door.actId) {
             notifiedRoomEnterActId = null;
           }
           activeRoomHandle.onRoomExit?.();
-
           activeRoomHandle.setLightsVisible(false);
           if (hallHandle) {
             hallHandle.group.visible = true;
@@ -818,11 +813,28 @@ export function createZoneStreamManager(params: {
             shadowNeedsUpdate = true;
           }
           activeRoomHandle.setExitDoorVisible(false);
-          rig.closeWingDoor(door.actId);
+          if (m.signedHallDist >= 1.05) {
+            roomExitDoorOpenedByTap = false;
+            wasInsideRoomActId = null;
+            closingExitingActId = door.actId;
+            rig.closeWingDoor(door.actId);
+          }
         } else if (roomExitDoorOpenedByTap) {
-          // User inside ROOM_X tapped exit door -> HALL restored, door swinging open!
+          // User inside ROOM_X tapped exit door -> HALL restored, door swinging open; wait for >= 1.05m exit
           activeRoomHandle.setLightsVisible(false);
           activeRoomHandle.setExitDoorVisible(false);
+          if (m.signedHallDist >= 1.05) {
+            activeRoomId = null;
+            grandHallHibernated = false;
+            roomExitDoorOpenedByTap = false;
+            wasInsideRoomActId = null;
+            closingExitingActId = door.actId;
+            if (notifiedRoomEnterActId === door.actId) {
+              notifiedRoomEnterActId = null;
+            }
+            activeRoomHandle.onRoomExit?.();
+            rig.closeWingDoor(door.actId);
+          }
         } else {
           activeRoomHandle.setLightsVisible(false);
         }
@@ -916,10 +928,6 @@ export function createZoneStreamManager(params: {
       room.setLightsVisible(activeRoom);
       room.setExitDoorVisible(activeRoom);
       room.roomLight.castShadow = false;
-      if (actKey === 'act-2') {
-        const maybeMem = room as MansionSingleRoomHandle & { setScrollWarmupVisible?: (v: boolean) => void };
-        maybeMem.setScrollWarmupVisible?.(activeRoom || isHall);
-      }
     }
 
     const targetNode = isExt

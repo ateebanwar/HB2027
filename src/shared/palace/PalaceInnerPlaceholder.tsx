@@ -15,6 +15,7 @@ import {
 } from '@engine/input/touch-look-joystick';
 import { chamberRegistry } from '@registry/resolver';
 import { NastaleeqText } from '@shared/typography/NastaleeqText';
+import { PalaceMemoryFlipCard } from './PalaceMemoryFlipCard';
 
 export interface PalaceInnerPlaceholderProps {
   readonly location: PalaceLocation;
@@ -24,7 +25,9 @@ export interface PalaceInnerPlaceholderProps {
   readonly memoryGalleryState?: MemoryGalleryHudSnapshot | null;
   readonly onCloseBirthdayLetter?: () => void;
   readonly onStepMemoryVideoSlide?: (delta: -1 | 1) => void;
-  readonly onCloseMemoryScroll?: () => void;
+  readonly onSetMemoryCardFloating?: (floating: boolean) => void;
+  readonly onExitMemoryFocusLock?: () => void;
+  readonly onSetMemoryVideoReaderOpen?: (open: boolean) => void;
   readonly onToggleMemoryVideoPlayback?: () => void;
   readonly onDroneScrollDelta: (deltaNormalized: number) => void;
   readonly onDroneHorizontalDelta: (deltaNormalized: number) => void;
@@ -50,7 +53,9 @@ export function PalaceInnerPlaceholder({
   memoryGalleryState = null,
   onCloseBirthdayLetter,
   onStepMemoryVideoSlide,
-  onCloseMemoryScroll,
+  onSetMemoryCardFloating,
+  onExitMemoryFocusLock,
+  onSetMemoryVideoReaderOpen,
   onToggleMemoryVideoPlayback,
   onDroneScrollDelta,
   onFppLookDelta,
@@ -63,6 +68,10 @@ export function PalaceInnerPlaceholder({
   const joystickRef = useRef<TouchLookJoystickController | null>(null);
   const twoFingerRef = useRef<number | null>(null);
   const walkHoldRafRef = useRef<number>(0);
+  const isMemoryFocusLocked = Boolean(
+    memoryGalleryState?.active &&
+      (memoryGalleryState.focusedFrameId || memoryGalleryState.videoReaderOpen)
+  );
 
   const getJoystick = (): TouchLookJoystickController => {
     if (!joystickRef.current) {
@@ -103,6 +112,7 @@ export function PalaceInnerPlaceholder({
 
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
+      if (isMemoryFocusLocked) return;
       if (Math.abs(event.deltaY) > 0.1) {
         onDroneScrollDelta(event.deltaY * 0.00085);
       }
@@ -112,6 +122,10 @@ export function PalaceInnerPlaceholder({
     };
 
     const handleTouchStart = (event: TouchEvent) => {
+      if (isMemoryFocusLocked) {
+        twoFingerRef.current = null;
+        return;
+      }
       if (event.touches.length === 2) {
         getJoystick().cancel();
         el.setAttribute('data-gesture-mode', 'idle');
@@ -122,6 +136,7 @@ export function PalaceInnerPlaceholder({
     };
 
     const handleTouchMove = (event: TouchEvent) => {
+      if (isMemoryFocusLocked) return;
       if (event.touches.length === 2 && twoFingerRef.current !== null) {
         const avgY = (event.touches[0]!.clientY + event.touches[1]!.clientY) * 0.5;
         const dy = twoFingerRef.current - avgY;
@@ -149,7 +164,7 @@ export function PalaceInnerPlaceholder({
       el.removeEventListener('touchmove', handleTouchMove);
       el.removeEventListener('touchend', handleTouchEnd);
     };
-  }, [location.level, onDroneScrollDelta, onFppLookDelta]);
+  }, [isMemoryFocusLocked, location.level, onDroneScrollDelta, onFppLookDelta]);
 
   useEffect(() => {
     if (!memoryGalleryState?.active || !memoryGalleryState.nearVideoWall) return;
@@ -174,7 +189,9 @@ export function PalaceInnerPlaceholder({
         data-birthday-stage={birthdayStage}
         data-memory-active={String(Boolean(memoryGalleryState?.active))}
         data-memory-near-frame={memoryGalleryState?.nearFrameId ?? 'none'}
-        data-memory-open-scroll={memoryGalleryState?.openScrollFrameId ?? 'none'}
+        data-memory-focus-locked={String(isMemoryFocusLocked)}
+        data-memory-focused-frame={memoryGalleryState?.focusedFrameId ?? 'none'}
+        data-memory-card-floating={String(Boolean(memoryGalleryState?.cardFloating))}
         data-memory-near-video={String(Boolean(memoryGalleryState?.nearVideoWall))}
         data-memory-video-slide={memoryGalleryState?.videoSlideIndex ?? -1}
         data-memory-video-ducked={String(Boolean(memoryGalleryState?.videoAudioDucked))}
@@ -189,7 +206,7 @@ export function PalaceInnerPlaceholder({
           } catch {}
         }}
         onPointerMove={(e) => {
-          if (twoFingerRef.current !== null) return;
+          if (twoFingerRef.current !== null || isMemoryFocusLocked) return;
           const res = getJoystick().onPointerMove(
             e.pointerId,
             e.clientX,
@@ -251,8 +268,8 @@ export function PalaceInnerPlaceholder({
               {memoryGalleryState?.active
                 ? memoryGalleryState.nearVideoWall
                   ? `${memoryGalleryState.videoSlideTitleUrdu ?? memoryGalleryState.roomTitleUrdu} (${memoryGalleryState.videoSlideIndex + 1}/${memoryGalleryState.videoSlideCount})`
-                  : memoryGalleryState.openScrollFrameId
-                    ? (memoryGalleryState.nearFrameTitleUrdu ?? memoryGalleryState.roomTitleUrdu)
+                  : memoryGalleryState.focusedFrameId
+                    ? (memoryGalleryState.focusedFrame?.titleUrdu ?? memoryGalleryState.roomTitleUrdu)
                     : memoryGalleryState.nearFrameId
                       ? 'یاد دیکھنے کے لیے تصویر پر ٹیپ کریں'
                       : `${memoryGalleryState.roomTitleUrdu} — تصویر پر ٹیپ کریں`
@@ -266,25 +283,6 @@ export function PalaceInnerPlaceholder({
                         ? BIRTHDAY_LETTER_CONTENT.letterTitleUrdu
                         : '۳۶۰° دیکھنے کو ڈریگ کریں • چلنے کو سکرول کریں'}
             </NastaleeqText>
-            {memoryGalleryState?.active && memoryGalleryState.openScrollFrameId && (
-              <button
-                type="button"
-                data-close-memory-scroll="true"
-                aria-label="Close memory scroll"
-                onPointerDown={(e) => e.stopPropagation()}
-                onPointerUp={(e) => {
-                  e.stopPropagation();
-                  onCloseMemoryScroll?.();
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onCloseMemoryScroll?.();
-                }}
-                className="pointer-events-auto flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#e8b46e]/50 text-sm text-[#f5d684] hover:bg-[#4b1627]"
-              >
-                ×
-              </button>
-            )}
             {!memoryGalleryState?.active && focusedDoor && (
               <button
                 type="button"
@@ -312,8 +310,8 @@ export function PalaceInnerPlaceholder({
           className="pointer-events-none fixed inset-x-0 flex flex-col items-center gap-2 px-4"
           style={{ bottom: 'max(0.75rem, calc(var(--safe-bottom) + 0.5rem))' }}
         >
-          {memoryGalleryState?.active && memoryGalleryState.nearVideoWall && (
-            <div className="flex items-center gap-2">
+          {memoryGalleryState?.active && memoryGalleryState.nearVideoWall && !isMemoryFocusLocked && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 data-memory-video-prev="true"
@@ -324,7 +322,7 @@ export function PalaceInnerPlaceholder({
                   e.stopPropagation();
                   onStepMemoryVideoSlide?.(-1);
                 }}
-                className="pointer-events-auto qasr-romantic-pill-bright flex h-[40px] cursor-pointer items-center justify-center rounded-full px-4 text-xs font-semibold text-[#f5d684] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill-bright flex h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full px-4 text-xs font-semibold text-[#f5d684] active:scale-95"
               >
                 <NastaleeqText as="span" goldGlow>‹ پچھلی یاد</NastaleeqText>
               </button>
@@ -338,11 +336,25 @@ export function PalaceInnerPlaceholder({
                   e.stopPropagation();
                   onToggleMemoryVideoPlayback?.();
                 }}
-                className="pointer-events-auto qasr-romantic-pill flex h-[40px] cursor-pointer items-center justify-center rounded-full px-3.5 text-xs text-[#fff4ea] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill flex h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full px-3.5 text-xs text-[#fff4ea] active:scale-95"
               >
                 <NastaleeqText as="span">
                   {memoryGalleryState.videoPlaying ? 'روکیں' : 'چلائیں'}
                 </NastaleeqText>
+              </button>
+              <button
+                type="button"
+                data-memory-video-read="true"
+                aria-label="Read video story"
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSetMemoryVideoReaderOpen?.(true);
+                }}
+                className="pointer-events-auto qasr-romantic-pill flex h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full px-3.5 text-xs text-[#f5d684] active:scale-95"
+              >
+                <NastaleeqText as="span">کہانی پڑھیں</NastaleeqText>
               </button>
               <button
                 type="button"
@@ -354,7 +366,7 @@ export function PalaceInnerPlaceholder({
                   e.stopPropagation();
                   onStepMemoryVideoSlide?.(1);
                 }}
-                className="pointer-events-auto qasr-romantic-pill-bright flex h-[40px] cursor-pointer items-center justify-center rounded-full px-4 text-xs font-semibold text-[#f5d684] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill-bright flex h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full px-4 text-xs font-semibold text-[#f5d684] active:scale-95"
               >
                 <NastaleeqText as="span" goldGlow>اگلی یاد ›</NastaleeqText>
               </button>
@@ -381,24 +393,7 @@ export function PalaceInnerPlaceholder({
                 {BIRTHDAY_LETTER_CONTENT.closeButtonLabelUrdu}
               </NastaleeqText>
             </button>
-          ) : memoryGalleryState?.active &&
-            memoryGalleryState.openScrollFrameId &&
-            !memoryGalleryState.nearVideoWall ? (
-            <button
-              type="button"
-              data-close-memory-scroll="true"
-              aria-label="Close memory scroll"
-              onPointerDown={(e) => e.stopPropagation()}
-              onPointerUp={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onCloseMemoryScroll?.();
-              }}
-              className="pointer-events-auto qasr-romantic-pill-bright flex h-[42px] cursor-pointer items-center justify-center rounded-full px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
-            >
-              <NastaleeqText as="span" goldGlow>اسکرول بند کریں ×</NastaleeqText>
-            </button>
-          ) : (
+          ) : !isMemoryFocusLocked ? (
             <>
               <button
                 type="button"
@@ -414,7 +409,7 @@ export function PalaceInnerPlaceholder({
                 }}
                 onPointerLeave={stopHoldWalk}
                 onPointerCancel={stopHoldWalk}
-                className="pointer-events-auto qasr-romantic-pill flex h-[44px] cursor-pointer items-center justify-center rounded-full px-3.5 text-xs text-[#fff4ea] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill flex h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full px-4 text-xs text-[#fff4ea] active:scale-95"
               >
                 <NastaleeqText as="span">پیچھے</NastaleeqText>
               </button>
@@ -432,14 +427,21 @@ export function PalaceInnerPlaceholder({
                 }}
                 onPointerLeave={stopHoldWalk}
                 onPointerCancel={stopHoldWalk}
-                className="pointer-events-auto qasr-romantic-pill-bright flex h-[44px] cursor-pointer items-center justify-center rounded-full px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
+                className="pointer-events-auto qasr-romantic-pill-bright flex h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full px-5 text-xs font-semibold text-[#f5d684] active:scale-95"
               >
                 <NastaleeqText as="span" goldGlow>آگے بڑھیں</NastaleeqText>
               </button>
             </>
-          )}
+          ) : null}
           </div>
         </div>
+
+        <PalaceMemoryFlipCard
+          memoryGalleryState={memoryGalleryState}
+          onSetCardFloating={(floating) => onSetMemoryCardFloating?.(floating)}
+          onExitFocusLock={() => onExitMemoryFocusLock?.()}
+          onCloseVideoReader={() => onSetMemoryVideoReaderOpen?.(false)}
+        />
       </div>
     );
   }

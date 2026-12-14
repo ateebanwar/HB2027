@@ -13,6 +13,7 @@ export interface PalaceHudProps {
   readonly acts: readonly ActDefinition[];
   readonly diwan: DiwanSnapshot;
   readonly audioState: SynthEngineSnapshot;
+  readonly suppressTopRightAudio?: boolean;
   readonly onUnlockAudio: () => Promise<unknown>;
   readonly onToggleMute: (muted: boolean) => void;
   readonly onStepBack: () => void;
@@ -43,6 +44,7 @@ export function PalaceHud({
   acts,
   diwan,
   audioState,
+  suppressTopRightAudio = false,
   onUnlockAudio,
   onToggleMute,
   onStepBack,
@@ -93,7 +95,8 @@ export function PalaceHud({
         </div>
       )}
 
-      {/* Top-Right: Audio Mute / Unlock Toggle */}
+      {/* Top-Right: Audio Mute / Unlock Toggle (hidden cleanly during Memory Focus Lock so top-right ✕ never overlaps) */}
+      {!suppressTopRightAudio && (
       <div
         className="fixed z-30 flex items-center gap-2"
         style={{
@@ -150,6 +153,7 @@ export function PalaceHud({
           )}
         </button>
       </div>
+      )}
 
       {/* Bottom-Left: Qutub-Numa Compass */}
       {isInsidePalace && (
@@ -195,7 +199,7 @@ export function PalaceHud({
             <button
               type="button"
               onClick={() => setCompassOpen(false)}
-              className="min-h-[36px] min-w-[36px] cursor-pointer rounded-full border border-[#d4af37]/25 px-2 text-xs text-[#f5d684]"
+              className="min-h-[44px] min-w-[44px] cursor-pointer rounded-full border border-[#d4af37]/25 px-3 text-xs text-[#f5d684]"
             >
               Close
             </button>

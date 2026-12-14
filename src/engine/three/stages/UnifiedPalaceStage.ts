@@ -176,17 +176,38 @@ export async function mountUnifiedPalaceStage(
     roomTitleUrdu: 'یادوں کی گیلری',
     nearFrameId: null,
     nearFrameTitleUrdu: null,
-    openScrollFrameId: null,
+    focusedFrameId: null,
+    cardFloating: false,
+    focusedFrame: null,
     nearVideoWall: false,
+    videoReaderOpen: false,
     videoPlaying: false,
     videoSlideIndex: 0,
     videoSlideCount: 3,
     videoSlideTitleUrdu: null,
+    videoSlideDetail: null,
     videoAudioDucked: false,
   };
   let lastMemHud: MemoryGalleryHudSnapshot = INACTIVE_MEMORY_HUD;
   let lastMemHudKey = '';
   let activeCourtyardCallbacks: CourtyardInteractionCallbacks | undefined = options.courtyardCallbacks;
+
+  function isMemoryFocusLocked(): boolean {
+    const hud = zoneManager?.getActiveRoomHandle()?.getMemoryHudSnapshot?.();
+    return Boolean(hud?.focusedFrameId || hud?.videoReaderOpen);
+  }
+
+  function handleWallTargetArrival(targetId: string): void {
+    const room = zoneManager?.getActiveRoomHandle();
+    const snap = zoneManager?.getSnapshot();
+    if (!room || snap?.activeRoomId !== 'ROOM_2') return;
+    if (targetId.startsWith('room-act-2-mem-')) {
+      const memId = targetId.replace('room-act-2-', '');
+      room.handleRoomInteract?.({ tapTargetId: targetId, memoryFrameId: memId }, true);
+    } else if (targetId === 'room-act-2-video') {
+      room.handleRoomInteract?.({ tapTargetId: targetId, memoryAction: 'video-frame-tap' }, true);
+    }
+  }
 
   function stepSpring(dtSec: number, targetX: number, targetY: number): void {
     if (reducedMotion) {
@@ -415,10 +436,10 @@ export async function mountUnifiedPalaceStage(
     lease = acquireSharedRenderer(three, container, {
       antialias: spec.antialias,
       pixelRatio: appliedDpr,
-      toneMappingExposure: 0.94,
+      toneMappingExposure: 0.92,
     });
     lease.renderer.toneMapping = three.ACESFilmicToneMapping;
-    lease.renderer.toneMappingExposure = 0.94;
+    lease.renderer.toneMappingExposure = 0.92;
     lease.renderer.outputColorSpace = three.SRGBColorSpace;
     // Keep shadowMap.enabled invariant from boot so Three.js NEVER recompiles USE_SHADOWMAP shaders mid-walk!
     lease.renderer.shadowMap.enabled = true;
@@ -461,9 +482,9 @@ export async function mountUnifiedPalaceStage(
 
     bloomPass = new extras.UnrealBloomPass(
       new three.Vector2(postW, postH),
-      0.28,
-      0.42,
-      0.94
+      0.24,
+      0.38,
+      0.95
     );
     bloomPass.enabled = qualityTier !== 'performance';
     outputPass = new extras.OutputPass();
@@ -541,7 +562,7 @@ export async function mountUnifiedPalaceStage(
             camera?.lookAt(roomLook.camPos[0], roomLook.camPos[1], roomLook.camPos[2]);
             camera?.updateMatrixWorld();
             renderActivePipeline(zoneKind);
-            // Sweep right & left walls inside room so RoyalSilkScroll & VideoWall render cleanly
+            // Sweep right & left walls inside room so VideoWall renders cleanly
             camera?.lookAt(roomLook.lookPos[0] + 6.5, roomLook.lookPos[1], roomLook.lookPos[2]);
             camera?.updateMatrixWorld();
             renderActivePipeline(zoneKind);
@@ -596,6 +617,7 @@ export async function mountUnifiedPalaceStage(
       onFocusedDoorChange: options.courtyardCallbacks?.onFocusedDoorChange,
       onWingDoorEnterCommit: options.courtyardCallbacks?.onWingDoorEnterCommit,
       onExteriorPhaseChange: options.courtyardCallbacks?.onExteriorPhaseChange,
+      onWallTargetArrival: handleWallTargetArrival,
       onDoorOpenRequest: (actId, opening) => {
         if (opening) {
           void zoneManager?.prewarmRoom(actId);
@@ -686,7 +708,7 @@ export async function mountUnifiedPalaceStage(
         snap.activeRoomId === 'ROOM_2' && activeRoom?.getMemoryHudSnapshot
           ? activeRoom.getMemoryHudSnapshot()
           : INACTIVE_MEMORY_HUD;
-      const nextMemKey = `${nextMemHud.active}|${nextMemHud.nearFrameId ?? ''}|${nextMemHud.openScrollFrameId ?? ''}|${nextMemHud.nearVideoWall}|${nextMemHud.videoPlaying}|${nextMemHud.videoSlideIndex}|${nextMemHud.videoAudioDucked}`;
+      const nextMemKey = `${nextMemHud.active}|${nextMemHud.nearFrameId ?? ''}|${nextMemHud.focusedFrameId ?? ''}|${nextMemHud.cardFloating}|${nextMemHud.focusedFrame?.aspectRatio.toFixed(3) ?? 0}|${nextMemHud.nearVideoWall}|${nextMemHud.videoReaderOpen}|${nextMemHud.videoPlaying}|${nextMemHud.videoSlideIndex}|${nextMemHud.videoAudioDucked}`;
       if (nextMemKey !== lastMemHudKey) {
         lastMemHudKey = nextMemKey;
         lastMemHud = nextMemHud;
@@ -765,12 +787,15 @@ export async function mountUnifiedPalaceStage(
         zoneManager?.applyWingDoorPlaques(entries);
       },
       applyDroneScrollDelta(deltaNormalized: number): void {
+        if (isMemoryFocusLocked()) return;
         rig?.applyScrollDelta(deltaNormalized);
       },
       applyDroneHorizontalDelta(deltaNormalized: number): void {
+        if (isMemoryFocusLocked()) return;
         rig?.applyHorizontalDelta(deltaNormalized);
       },
       applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void {
+        if (isMemoryFocusLocked()) return;
         rig?.applyFppLookDelta(deltaYawRad, deltaPitchRad);
       },
       tapExteriorGate(): boolean {
@@ -814,8 +839,21 @@ export async function mountUnifiedPalaceStage(
           return null;
         }
 
-        // Inside Active Room (GRAND_HALL hibernated): interact with room exit door & room photo/video walls
+        // Inside Active Room (GRAND_HALL hibernated): Focus Lock + room photo/video walls + exit door
         if (snap.activeRoomId !== null && room) {
+          const memHud = room.getMemoryHudSnapshot?.();
+          if (memHud?.focusedFrameId || memHud?.videoReaderOpen) {
+            if (memHud.focusedFrameId && !memHud.cardFloating) {
+              const roomHits = raycaster.intersectObjects(room.getWallTapHitMeshes(), false);
+              const firstHit = roomHits[0]?.object;
+              if (firstHit?.userData?.memoryFrameId === memHud.focusedFrameId) {
+                room.setMemoryCardFloating?.(true);
+                return memHud.focusedFrameId;
+              }
+            }
+            return memHud.focusedFrameId;
+          }
+
           const roomHits = raycaster.intersectObjects(room.getWallTapHitMeshes(), false);
           const firstHit = roomHits[0]?.object;
           if (!firstHit) return null;
@@ -831,7 +869,7 @@ export async function mountUnifiedPalaceStage(
             typeof firstHit.userData?.memoryAction === 'string'
               ? firstHit.userData.memoryAction
               : null;
-          if (memAction === 'close-scroll' || memAction === 'video-prev' || memAction === 'video-next') {
+          if (memAction === 'video-prev' || memAction === 'video-next') {
             if (room.handleRoomInteract?.(firstHit.userData as Record<string, unknown>, false)) {
               return memAction;
             }
@@ -850,16 +888,17 @@ export async function mountUnifiedPalaceStage(
               : Infinity;
 
             if (memAction === 'frame-tap' || memAction === 'video-frame-tap') {
-              const closeThresh = memAction === 'video-frame-tap' ? 3.9 : 2.55;
+              const closeThresh = memAction === 'video-frame-tap' ? 3.9 : 2.2;
               if (distToTarget > closeThresh) {
                 if (rig.walkToWallTarget(rawTapId)) {
-                  room.handleRoomInteract?.(firstHit.userData as Record<string, unknown>, true);
                   return rawTapId;
                 }
               } else if (
                 room.handleRoomInteract?.(firstHit.userData as Record<string, unknown>, false)
               ) {
-                rig.setLookPitchTarget(memAction === 'video-frame-tap' ? -0.04 : -0.11);
+                if (tapTarget) {
+                  rig.setLookTarget(tapTarget.lookYawRad, tapTarget.lookPitchRad);
+                }
                 return (
                   (typeof firstHit.userData?.memoryFrameId === 'string'
                     ? firstHit.userData.memoryFrameId
@@ -981,8 +1020,14 @@ export async function mountUnifiedPalaceStage(
       stepMemoryVideoSlide(delta: -1 | 1): boolean {
         return zoneManager?.getActiveRoomHandle()?.stepVideoSlide?.(delta) ?? false;
       },
-      closeMemoryScroll(): boolean {
-        return zoneManager?.getActiveRoomHandle()?.closeActiveScroll?.() ?? false;
+      setMemoryCardFloating(floating: boolean): boolean {
+        return zoneManager?.getActiveRoomHandle()?.setMemoryCardFloating?.(floating) ?? false;
+      },
+      exitMemoryFocusLock(): boolean {
+        return zoneManager?.getActiveRoomHandle()?.exitMemoryFocusLock?.() ?? false;
+      },
+      setMemoryVideoReaderOpen(open: boolean): boolean {
+        return zoneManager?.getActiveRoomHandle()?.setMemoryVideoReaderOpen?.(open) ?? false;
       },
       toggleMemoryVideoPlayback(): boolean {
         return zoneManager?.getActiveRoomHandle()?.toggleVideoPlayback?.() ?? false;
@@ -993,6 +1038,7 @@ export async function mountUnifiedPalaceStage(
           onFocusedDoorChange: callbacks.onFocusedDoorChange,
           onWingDoorEnterCommit: callbacks.onWingDoorEnterCommit,
           onExteriorPhaseChange: callbacks.onExteriorPhaseChange,
+          onWallTargetArrival: handleWallTargetArrival,
           onDoorOpenRequest: (actId, opening) => {
             if (opening) {
               void zoneManager?.prewarmRoom(actId);

@@ -6,6 +6,8 @@ export interface DynamicFrameSizeResult {
   readonly outerH: number;
   readonly artW: number;
   readonly artH: number;
+  readonly borderW: number;
+  readonly borderH: number;
   readonly orientation: 'portrait' | 'landscape' | 'square';
 }
 
@@ -65,7 +67,15 @@ export function computeDynamicPhotoFrameDimensions(
     artW = artH * aspect;
   }
 
-  return { outerW, outerH, artW, artH, orientation };
+  return {
+    outerW,
+    outerH,
+    artW,
+    artH,
+    borderW: outerW + 0.5,
+    borderH: outerH + 0.44,
+    orientation,
+  };
 }
 
 /**
@@ -108,7 +118,15 @@ export function computeDynamicVideoFrameDimensions(
     artW = artH * aspect;
   }
 
-  return { outerW, outerH, artW, artH, orientation };
+  return {
+    outerW,
+    outerH,
+    artW,
+    artH,
+    borderW: outerW + 0.5,
+    borderH: outerH + 0.44,
+    orientation,
+  };
 }
 
 /**
@@ -137,6 +155,8 @@ export function createDynamicRoyalFrame(params: {
   readonly frameDepth?: number;
   readonly includeHighlightRing?: boolean;
   readonly includeGlassPane?: boolean;
+  readonly includeWallWainscotBorder?: boolean;
+  readonly wallBorderMat?: THREE.Material;
   readonly highlightRingGeo?: THREE.BufferGeometry;
 }): DynamicRoyalFrameHandle {
   const {
@@ -159,6 +179,8 @@ export function createDynamicRoyalFrame(params: {
     frameDepth = 0.064,
     includeHighlightRing = false,
     includeGlassPane = false,
+    includeWallWainscotBorder = false,
+    wallBorderMat = goldMat,
     highlightRingGeo,
   } = params;
 
@@ -187,6 +209,11 @@ export function createDynamicRoyalFrame(params: {
 
   const glassMesh =
     includeGlassPane && glassMat ? new three.Mesh(unitPlaneGeo, glassMat) : null;
+
+  const borderTop = includeWallWainscotBorder ? new three.Mesh(unitBoxGeo, wallBorderMat) : null;
+  const borderBot = includeWallWainscotBorder ? new three.Mesh(unitBoxGeo, wallBorderMat) : null;
+  const borderLeft = includeWallWainscotBorder ? new three.Mesh(unitBoxGeo, wallBorderMat) : null;
+  const borderRight = includeWallWainscotBorder ? new three.Mesh(unitBoxGeo, wallBorderMat) : null;
 
   const artMesh = new three.Mesh(unitPlaneGeo, artMat);
 
@@ -223,6 +250,9 @@ export function createDynamicRoyalFrame(params: {
     hitMesh
   );
   if (glassMesh) group.add(glassMesh);
+  if (borderTop && borderBot && borderLeft && borderRight) {
+    group.add(borderTop, borderBot, borderLeft, borderRight);
+  }
   if (highlightMesh) group.add(highlightMesh);
 
   for (const child of group.children) {
@@ -280,7 +310,7 @@ export function createDynamicRoyalFrame(params: {
       glassMesh.position.set(0, 0, 0.044);
     }
 
-    const lampY = outerH * 0.5 + 0.14;
+    const lampY = outerH * 0.5 + 0.13;
     lampMount.scale.set(0.14, 0.05, 0.22);
     lampMount.position.set(0, lampY, 0.11);
 
@@ -299,6 +329,21 @@ export function createDynamicRoyalFrame(params: {
         1
       );
       highlightMesh.position.set(0, 0, fd + 0.008);
+    }
+
+    if (borderTop && borderBot && borderLeft && borderRight) {
+      const { borderW, borderH } = dims;
+      const trimT = 0.04;
+      const trimD = 0.036;
+      const wallFlushZ = -0.012;
+      borderTop.scale.set(borderW, trimT, trimD);
+      borderTop.position.set(0, borderH * 0.5, wallFlushZ);
+      borderBot.scale.set(borderW, trimT, trimD);
+      borderBot.position.set(0, -borderH * 0.5, wallFlushZ);
+      borderLeft.scale.set(trimT, borderH, trimD);
+      borderLeft.position.set(-borderW * 0.5, 0, wallFlushZ);
+      borderRight.scale.set(trimT, borderH, trimD);
+      borderRight.position.set(borderW * 0.5, 0, wallFlushZ);
     }
 
     hitMesh.scale.set(outerW + 0.35, outerH + 0.35, 0.55);
