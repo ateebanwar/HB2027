@@ -6,7 +6,7 @@ import type {
 import { coreEventBus } from '@core/events/bus';
 
 const SAMPLE_WINDOW = 60;
-const NOTIFY_INTERVAL_MS = 500;
+const NOTIFY_INTERVAL_MS = 1000;
 const MAX_CLAMPED_SAMPLE_DT_MS = 200;
 
 export interface FrameMonitorOptions {
@@ -54,9 +54,9 @@ export function createFrameMonitor(options?: FrameMonitorOptions): FrameMonitor 
   let highStreak = 0;
   let pausedByVisibility = false;
   let running = false;
-  let rafId = 0;
-  let lastTimestamp = 0;
   let lastNotifyTimestamp = 0;
+  let lastNotifiedFps = 60;
+  let lastNotifiedPaused = false;
 
   let currentBudget: QualityBudget = {
     ...tierToParams(currentTier),
@@ -76,26 +76,26 @@ export function createFrameMonitor(options?: FrameMonitorOptions): FrameMonitor 
   }
 
   function evaluateTier(avgFps: number, jitterMs: number): QualityBudgetTier {
-    if (sampleCount < 15) {
+    if (sampleCount < 30) {
       return currentTier;
     }
 
-    if (avgFps < 34 || jitterMs > 14) {
+    if (avgFps < 30 || jitterMs > 18) {
       lowStreak += 1;
       highStreak = 0;
-      if (lowStreak >= 12) {
+      if (lowStreak >= 45) {
         return 'performance';
       }
-    } else if (avgFps < 48 || jitterMs > 8) {
+    } else if (avgFps < 46 || jitterMs > 10) {
       lowStreak += 1;
       highStreak = 0;
-      if (lowStreak >= 12 && currentTier === 'ultra') {
+      if (lowStreak >= 45 && currentTier === 'ultra') {
         return 'balanced';
       }
-    } else if (avgFps >= 56 && jitterMs <= 5) {
+    } else if (avgFps >= 54 && jitterMs <= 6) {
       highStreak += 1;
       lowStreak = 0;
-      if (highStreak >= 30) {
+      if (highStreak >= 60) {
         if (currentTier === 'performance') return 'balanced';
         if (currentTier === 'balanced' && options?.initialPerformanceTier !== 'minimal') {
           return 'ultra';
@@ -110,6 +110,9 @@ export function createFrameMonitor(options?: FrameMonitorOptions): FrameMonitor 
   }
 
   function recordFrameDelta(rawDtMs: number): QualityBudget {
+    if (pausedByVisibility) {
+      return currentBudget;
+    }
     const dt = Math.min(MAX_CLAMPED_SAMPLE_DT_MS, Math.max(1, rawDtMs));
 
     if (sampleCount === SAMPLE_WINDOW) {
@@ -144,7 +147,17 @@ export function createFrameMonitor(options?: FrameMonitorOptions): FrameMonitor 
     };
     currentBudget = nextBudget;
 
-    if (tierChanged) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const intervalElapsed = now - lastNotifyTimestamp >= NOTIFY_INTERVAL_MS;
+    const discreteChanged =
+      tierChanged ||
+      pausedByVisibility !== lastNotifiedPaused ||
+      (intervalElapsed && Math.abs(averageFps - lastNotifiedFps) >= 2);
+
+    if (discreteChanged) {
+      lastNotifyTimestamp = now;
+      lastNotifiedFps = averageFps;
+      lastNotifiedPaused = pausedByVisibility;
       emitBudget(nextBudget);
     }
 
@@ -158,70 +171,36 @@ export function createFrameMonitor(options?: FrameMonitorOptions): FrameMonitor 
     pausedByVisibility = nowHidden;
 
     if (pausedByVisibility) {
-      if (rafId !== 0 && typeof window !== 'undefined') {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
+      lastNotifiedPaused = true;
       emitBudget({
         ...currentBudget,
         isPausedByVisibility: true,
       });
     } else {
-      lastTimestamp = performance.now();
-      lastNotifyTimestamp = lastTimestamp;
+      lastNotifyTimestamp = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      lastNotifiedPaused = false;
       emitBudget({
         ...currentBudget,
         isPausedByVisibility: false,
       });
-      scheduleTick();
     }
   };
-
-  const tick = (now: number) => {
-    rafId = 0;
-    if (!running || pausedByVisibility) return;
-
-    const dt = now - lastTimestamp;
-    lastTimestamp = now;
-    const next = recordFrameDelta(dt);
-
-    if (now - lastNotifyTimestamp >= NOTIFY_INTERVAL_MS) {
-      lastNotifyTimestamp = now;
-      emitBudget(next);
-    }
-
-    scheduleTick();
-  };
-
-  function scheduleTick(): void {
-    if (!running || pausedByVisibility || typeof window === 'undefined') return;
-    rafId = window.requestAnimationFrame(tick);
-  }
 
   function start(): void {
     if (running || typeof window === 'undefined') return;
     running = true;
     pausedByVisibility =
       typeof document !== 'undefined' && document.visibilityState === 'hidden';
-    lastTimestamp = performance.now();
-    lastNotifyTimestamp = lastTimestamp;
+    lastNotifyTimestamp = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', onVisibilityChange);
-    }
-
-    if (!pausedByVisibility) {
-      scheduleTick();
     }
   }
 
   function stop(): void {
     if (!running) return;
     running = false;
-    if (rafId !== 0 && typeof window !== 'undefined') {
-      window.cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     }

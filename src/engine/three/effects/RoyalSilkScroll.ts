@@ -71,15 +71,18 @@ function wrapUrduParagraph(
  * Features carved walnut-and-brass rollers, golden silk tassels, crisp Urdu Nastaleeq
  * typewriter reveal, and continuous smooth upward auto-scroll inside a fixed height.
  */
-export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHandle {
+export function createRoyalSilkScroll(
+  three: ThreeNamespace,
+  maxAnisotropy = 4
+): RoyalSilkScrollHandle {
   const group = new three.Group();
   group.name = 'royal-silk-scroll';
   group.visible = false;
 
   const SCROLL_W = 1.44;
-  const SCROLL_H = 0.94;
-  const LOGICAL_W = 2048;
-  const LOGICAL_H = 1344;
+  const SCROLL_H = 0.945; // Exact 1280:840 aspect ratio (1.5238:1)
+  const LOGICAL_W = 1280;
+  const LOGICAL_H = 840;
   const URDU_FONT_FAMILY = '"Jameel Noori Nastaleeq", "Noto Nastaliq Urdu", "Urdu Typesetting", serif';
 
   const rollerMat = new three.MeshStandardMaterial({
@@ -104,29 +107,115 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
     envMapIntensity: 0.4,
   });
 
+  // Static offscreen parchment cache (drawn ONCE -> single drawImage blit per dynamic frame!)
+  const cachedParchmentCanvas =
+    typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  if (cachedParchmentCanvas) {
+    cachedParchmentCanvas.width = LOGICAL_W;
+    cachedParchmentCanvas.height = LOGICAL_H;
+    const pCtx = cachedParchmentCanvas.getContext('2d');
+    if (pCtx) {
+      pCtx.fillStyle = '#f3e7cf';
+      pCtx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+      // Clean luminous ivory reading panel (#fdfaf3)
+      pCtx.fillStyle = '#fdfaf3';
+      pCtx.beginPath();
+      pCtx.roundRect(24, 24, LOGICAL_W - 48, LOGICAL_H - 48, 16);
+      pCtx.fill();
+
+      // Top & bottom subtle roller shadows
+      const topShade = pCtx.createLinearGradient(0, 24, 0, 56);
+      topShade.addColorStop(0, 'rgba(62, 34, 14, 0.16)');
+      topShade.addColorStop(1, 'rgba(62, 34, 14, 0)');
+      pCtx.fillStyle = topShade;
+      pCtx.fillRect(24, 24, LOGICAL_W - 48, 32);
+
+      const botShade = pCtx.createLinearGradient(0, LOGICAL_H - 56, 0, LOGICAL_H - 24);
+      botShade.addColorStop(0, 'rgba(62, 34, 14, 0)');
+      botShade.addColorStop(1, 'rgba(62, 34, 14, 0.16)');
+      pCtx.fillStyle = botShade;
+      pCtx.fillRect(24, LOGICAL_H - 56, LOGICAL_W - 48, 32);
+
+      // Ornate double gold Mughal borders
+      pCtx.strokeStyle = '#c8982e';
+      pCtx.lineWidth = 8;
+      pCtx.strokeRect(28, 28, LOGICAL_W - 56, LOGICAL_H - 56);
+      pCtx.strokeStyle = 'rgba(182, 134, 40, 0.72)';
+      pCtx.lineWidth = 3;
+      pCtx.strokeRect(42, 42, LOGICAL_W - 84, LOGICAL_H - 84);
+
+      // Corner floral medallions
+      for (const [cx, cy] of [
+        [44, 44],
+        [LOGICAL_W - 44, 44],
+        [44, LOGICAL_H - 44],
+        [LOGICAL_W - 44, LOGICAL_H - 44],
+      ] as const) {
+        pCtx.fillStyle = '#fdfaf3';
+        pCtx.strokeStyle = '#c8982e';
+        pCtx.lineWidth = 2.5;
+        pCtx.beginPath();
+        pCtx.arc(cx, cy, 14, 0, Math.PI * 2);
+        pCtx.fill();
+        pCtx.stroke();
+        pCtx.fillStyle = '#6e0b22';
+        pCtx.beginPath();
+        pCtx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+        pCtx.fill();
+      }
+
+      // Close badge chrome top-left
+      pCtx.fillStyle = 'rgba(110, 11, 34, 0.08)';
+      pCtx.strokeStyle = '#6e0b22';
+      pCtx.lineWidth = 2.5;
+      pCtx.beginPath();
+      pCtx.roundRect(66, 62, 168, 46, 23);
+      pCtx.fill();
+      pCtx.stroke();
+      pCtx.textAlign = 'center';
+      pCtx.textBaseline = 'middle';
+      pCtx.direction = 'rtl';
+      pCtx.fillStyle = '#6e0b22';
+      pCtx.font = `bold 24px ${URDU_FONT_FAMILY}`;
+      pCtx.fillText('بند کریں ×', 150, 86);
+      pCtx.direction = 'ltr';
+
+      // Crisp header rule
+      pCtx.strokeStyle = '#c8982e';
+      pCtx.lineWidth = 2.5;
+      pCtx.beginPath();
+      pCtx.moveTo(96, 214);
+      pCtx.lineTo(LOGICAL_W - 96, 214);
+      pCtx.stroke();
+    }
+  }
+
+  // Crisp 1280x840 CanvasTexture with ZERO mipmap regeneration blur/overhead!
   const canvas =
     typeof document !== 'undefined' ? document.createElement('canvas') : null;
   if (canvas) {
-    canvas.width = 2048;
-    canvas.height = 2048;
+    canvas.width = LOGICAL_W;
+    canvas.height = LOGICAL_H;
   }
   const scrollTex: THREE.Texture = canvas
     ? new three.CanvasTexture(canvas)
-    : new three.DataTexture(new Uint8Array([252, 249, 242, 255]), 1, 1, three.RGBAFormat);
+    : new three.DataTexture(new Uint8Array([253, 250, 243, 255]), 1, 1, three.RGBAFormat);
   scrollTex.colorSpace = three.SRGBColorSpace;
-  scrollTex.minFilter = three.LinearMipmapLinearFilter;
+  scrollTex.generateMipmaps = false;
+  scrollTex.minFilter = three.LinearFilter;
   scrollTex.magFilter = three.LinearFilter;
-  scrollTex.anisotropy = 8;
+  scrollTex.anisotropy = Math.min(4, Math.max(1, maxAnisotropy));
   scrollTex.needsUpdate = true;
 
   const parchmentMat = new three.MeshStandardMaterial({
     map: scrollTex,
     emissiveMap: scrollTex,
     emissive: 0xffffff,
-    emissiveIntensity: 0.46,
-    roughness: 0.9,
+    emissiveIntensity: 0.42,
+    roughness: 0.92,
     metalness: 0.0,
-    envMapIntensity: 0.08,
+    envMapIntensity: 0.05,
   });
 
   // Top fixed wooden roller & brass finials (local y = 0)
@@ -208,10 +297,21 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
   let lastDrawnScroll = -1;
   let dirtyDraw = false;
 
-  const TEXT_AREA_TOP = 365;
-  const TEXT_AREA_BOTTOM = 1245;
+  const TEXT_AREA_TOP = 232;
+  const TEXT_AREA_BOTTOM = 776;
   const TEXT_VIEW_H = TEXT_AREA_BOTTOM - TEXT_AREA_TOP;
-  const LINE_STEP_PX = 92;
+  const LINE_STEP_PX = 64; // ~1.8x line spacing for crisp 34px-36px RTL Urdu Nastaleeq
+  let fontsSettled = false;
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    void document.fonts.ready.then(() => {
+      fontsSettled = true;
+      if (openState && activeContent) {
+        buildWrappedLines(activeContent);
+        dirtyDraw = true;
+        redrawCanvas();
+      }
+    });
+  }
 
   function buildWrappedLines(content: RoyalSilkScrollContent): void {
     wrappedLines = [];
@@ -220,11 +320,11 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.setTransform(1, 0, 0, canvas.height / LOGICAL_H, 0, 0);
-    const maxW = LOGICAL_W - 260;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const maxW = LOGICAL_W - 180;
     let cursor = 0;
 
-    ctx.font = `700 48px ${URDU_FONT_FAMILY}`;
+    ctx.font = `700 34px ${URDU_FONT_FAMILY}`;
     const storyParas = content.storyUrdu.split('\n');
     for (const para of storyParas) {
       const lines = wrapUrduParagraph(ctx, para, maxW);
@@ -249,7 +349,7 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
         charStart: cursor,
         charEnd: cursor,
       });
-      ctx.font = `italic bold 52px ${URDU_FONT_FAMILY}`;
+      ctx.font = `bold 36px ${URDU_FONT_FAMILY}`;
       for (const verse of content.shayariUrdu.split('\n')) {
         const lines = wrapUrduParagraph(ctx, verse, maxW);
         for (const line of lines) {
@@ -267,7 +367,7 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
     }
 
     totalChars = cursor;
-    const totalContentH = wrappedLines.length * LINE_STEP_PX + 52;
+    const totalContentH = wrappedLines.length * LINE_STEP_PX + 36;
     maxScrollPx = Math.max(0, totalContentH - TEXT_VIEW_H);
   }
 
@@ -277,90 +377,53 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
     if (!ctx) return;
     const w = LOGICAL_W;
     const h = LOGICAL_H;
-    // Uniform square scale compensation so glyphs render 1:1 on the 2048x2048 CanvasTexture
-    ctx.setTransform(1, 0, 0, canvas.height / h, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    // Warm Luminous Ivory-Alabaster Parchment (#fcf9f2) with double gold border & subtle shadow
-    ctx.fillStyle = '#f5ebd6';
-    ctx.fillRect(0, 0, w, h);
-    ctx.save();
-    ctx.shadowColor = 'rgba(40, 20, 8, 0.22)';
-    ctx.shadowBlur = 24;
-    ctx.fillStyle = '#fcf9f2';
-    ctx.beginPath();
-    ctx.roundRect(42, 42, w - 84, h - 84, 24);
-    ctx.fill();
-    ctx.restore();
+    // 1. Single fast blit from static offscreen parchment cache
+    if (cachedParchmentCanvas) {
+      ctx.drawImage(cachedParchmentCanvas, 0, 0);
+    } else {
+      ctx.fillStyle = '#fdfaf3';
+      ctx.fillRect(0, 0, w, h);
+    }
 
-    ctx.strokeStyle = '#c8982e';
-    ctx.lineWidth = 14;
-    ctx.strokeRect(46, 46, w - 92, h - 92);
-    ctx.strokeStyle = 'rgba(182, 134, 40, 0.72)';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(70, 70, w - 140, h - 140);
-
-    // Date capsule top right in high-contrast crimson-burgundy pill
-    ctx.fillStyle = '#8a112c';
-    ctx.strokeStyle = '#e8c468';
-    ctx.lineWidth = 4.5;
-    ctx.beginPath();
-    ctx.roundRect(w - 570, 92, 465, 82, 41);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.textAlign = 'center';
+    // 2. Date & Title in solid, razor-sharp Deep Royal Crimson (#6e0b22, zero shadowBlur!)
+    ctx.shadowBlur = 0;
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
-    ctx.fillStyle = '#fff8e2';
-    ctx.font = `bold 44px ${URDU_FONT_FAMILY}`;
-    ctx.fillText(activeContent.dateUrdu, w - 338, 134);
 
-    // Close badge top-left in high contrast crimson ink
-    ctx.fillStyle = 'rgba(138, 17, 44, 0.1)';
-    ctx.strokeStyle = '#8a112c';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.roundRect(104, 96, 250, 74, 37);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#8a112c';
-    ctx.font = `bold 40px ${URDU_FONT_FAMILY}`;
-    ctx.fillText('بند کریں ×', 229, 134);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#6e0b22';
+    ctx.font = `bold 32px ${URDU_FONT_FAMILY}`;
+    ctx.fillText(activeContent.dateUrdu, w - 76, 86);
 
-    // Hero Memory Title centered in rich royal crimson-burgundy (#8a112c)
-    ctx.fillStyle = '#8a112c';
-    ctx.font = `bold 68px ${URDU_FONT_FAMILY}`;
-    ctx.fillText(activeContent.titleUrdu, w * 0.5, 252);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#6e0b22';
+    ctx.font = `bold 48px ${URDU_FONT_FAMILY}`;
+    ctx.fillText(activeContent.titleUrdu, w * 0.5, 162);
 
-    // Divider line
-    ctx.strokeStyle = '#c8982e';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(160, 326);
-    ctx.lineTo(w - 160, 326);
-    ctx.stroke();
-
-    // Clipped Auto-Scrolling Typewriter Viewport
+    // 3. Clipped Auto-Scrolling RTL Urdu Typewriter Viewport (right-aligned solid Ink Black #0d0604)
     ctx.save();
     ctx.beginPath();
-    ctx.rect(100, TEXT_AREA_TOP, w - 200, TEXT_VIEW_H);
+    ctx.rect(68, TEXT_AREA_TOP, w - 136, TEXT_VIEW_H);
     ctx.clip();
 
     const charLimit = Math.floor(revealedChars);
-    let yCursor = TEXT_AREA_TOP + 62 - scrollOffsetPx;
+    let yCursor = TEXT_AREA_TOP + 38 - scrollOffsetPx;
+    const textRightX = w - 92;
 
     for (let i = 0; i < wrappedLines.length; i += 1) {
       const ln = wrappedLines[i]!;
       if (ln.isSpacer) {
         if (charLimit >= ln.charStart) {
-          ctx.strokeStyle = 'rgba(138, 17, 44, 0.38)';
-          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = 'rgba(110, 11, 34, 0.34)';
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.moveTo(w * 0.28, yCursor - 16);
-          ctx.lineTo(w * 0.72, yCursor - 16);
+          ctx.moveTo(w * 0.3, yCursor - 10);
+          ctx.lineTo(w - 92, yCursor - 10);
           ctx.stroke();
         }
-        yCursor += LINE_STEP_PX * 0.6;
+        yCursor += LINE_STEP_PX * 0.58;
         continue;
       }
 
@@ -368,45 +431,40 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
         break;
       }
 
-      if (yCursor >= TEXT_AREA_TOP - 80 && yCursor <= TEXT_AREA_BOTTOM + 80) {
+      if (yCursor >= TEXT_AREA_TOP - 52 && yCursor <= TEXT_AREA_BOTTOM + 52) {
         const visibleCount = Math.min(ln.text.length, charLimit - ln.charStart);
         const partial =
           visibleCount >= ln.text.length ? ln.text : ln.text.slice(0, visibleCount);
 
-        ctx.textAlign = 'center';
+        ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
         ctx.direction = 'rtl';
-        if (ln.isShayari) {
-          ctx.fillStyle = '#8a112c';
-          ctx.font = `italic bold 52px ${URDU_FONT_FAMILY}`;
-        } else {
-          ctx.fillStyle = '#170d08';
-          ctx.font = `700 48px ${URDU_FONT_FAMILY}`;
-        }
-        ctx.shadowBlur = 0;
-        ctx.fillText(partial, w * 0.5, yCursor);
+        ctx.fillStyle = '#0d0604';
+        ctx.font = ln.isShayari
+          ? `bold 36px ${URDU_FONT_FAMILY}`
+          : `34px ${URDU_FONT_FAMILY}`;
+        ctx.fillText(partial, textRightX, yCursor);
       }
       yCursor += LINE_STEP_PX;
     }
     ctx.restore();
 
     if (scrollOffsetPx > 4) {
-      const topFade = ctx.createLinearGradient(0, TEXT_AREA_TOP, 0, TEXT_AREA_TOP + 62);
-      topFade.addColorStop(0, 'rgba(252, 249, 242, 0.96)');
-      topFade.addColorStop(1, 'rgba(252, 249, 242, 0)');
+      const topFade = ctx.createLinearGradient(0, TEXT_AREA_TOP, 0, TEXT_AREA_TOP + 34);
+      topFade.addColorStop(0, 'rgba(253, 250, 243, 0.96)');
+      topFade.addColorStop(1, 'rgba(253, 250, 243, 0)');
       ctx.fillStyle = topFade;
-      ctx.fillRect(96, TEXT_AREA_TOP, w - 192, 62);
+      ctx.fillRect(68, TEXT_AREA_TOP, w - 136, 34);
     }
     if (maxScrollPx - scrollOffsetPx > 4) {
-      const botFade = ctx.createLinearGradient(0, TEXT_AREA_BOTTOM - 68, 0, TEXT_AREA_BOTTOM);
-      botFade.addColorStop(0, 'rgba(252, 249, 242, 0)');
-      botFade.addColorStop(1, 'rgba(252, 249, 242, 0.96)');
+      const botFade = ctx.createLinearGradient(0, TEXT_AREA_BOTTOM - 38, 0, TEXT_AREA_BOTTOM);
+      botFade.addColorStop(0, 'rgba(253, 250, 243, 0)');
+      botFade.addColorStop(1, 'rgba(253, 250, 243, 0.96)');
       ctx.fillStyle = botFade;
-      ctx.fillRect(96, TEXT_AREA_BOTTOM - 68, w - 192, 68);
+      ctx.fillRect(68, TEXT_AREA_BOTTOM - 38, w - 136, 38);
     }
 
     ctx.direction = 'ltr';
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
     scrollTex.needsUpdate = true;
     lastDrawnChars = charLimit;
     lastDrawnScroll = scrollOffsetPx;
@@ -449,7 +507,19 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
       lastDrawnChars = -1;
       lastDrawnScroll = -1;
       dirtyDraw = true;
-      redrawCanvas();
+      if (fontsSettled || typeof document === 'undefined' || !document.fonts?.ready) {
+        redrawCanvas();
+      } else {
+        redrawCanvas();
+        void document.fonts.ready.then(() => {
+          fontsSettled = true;
+          if (openState && activeContent?.entryKey === content.entryKey) {
+            buildWrappedLines(activeContent);
+            dirtyDraw = true;
+            redrawCanvas();
+          }
+        });
+      }
       applyUnrollGeometry(unrollT);
     }
   }
@@ -532,8 +602,8 @@ export function createRoyalSilkScroll(three: ThreeNamespace): RoyalSilkScrollHan
       }
 
       const charDiff = Math.floor(revealedChars) !== lastDrawnChars;
-      const scrollDiff = Math.abs(scrollOffsetPx - lastDrawnScroll) >= 1.4;
-      const throttleOk = lastDrawTimeSec < 0 || elapsedSec - lastDrawTimeSec >= 0.05;
+      const scrollDiff = Math.abs(scrollOffsetPx - lastDrawnScroll) >= 2.2;
+      const throttleOk = lastDrawTimeSec < 0 || elapsedSec - lastDrawTimeSec >= 0.065;
       if ((dirtyDraw || charDiff || scrollDiff) && throttleOk) {
         lastDrawTimeSec = elapsedSec;
         redrawCanvas();

@@ -67,6 +67,7 @@ export interface SadarDarwaza3DHostProps {
   readonly onSceneReady?: (telemetry: Gate3DTelemetry) => void;
   readonly onTelemetryUpdate?: (telemetry: Gate3DTelemetry) => void;
   readonly onPreloadProgress?: (progress: PalacePreloadProgress) => void;
+  readonly onFrameDelta?: (dtMs: number) => void;
   readonly onVramDisposed?: (snapshot: VramSnapshot) => void;
   readonly onWingDoorEnterCommit?: (actId: string) => void;
   readonly onFocusedDoorChange?: (actId: string | null, titleUrdu: string | null) => void;
@@ -98,6 +99,7 @@ export function SadarDarwaza3DHost({
   onSceneReady,
   onTelemetryUpdate,
   onPreloadProgress,
+  onFrameDelta,
   onVramDisposed,
   onWingDoorEnterCommit,
   onFocusedDoorChange,
@@ -118,6 +120,7 @@ export function SadarDarwaza3DHost({
   const onSceneReadyRef = useRef(onSceneReady);
   const onTelemetryRef = useRef(onTelemetryUpdate);
   const onPreloadProgressRef = useRef(onPreloadProgress);
+  const onFrameDeltaRef = useRef(onFrameDelta);
   const onDisposedRef = useRef(onVramDisposed);
   const onWingEnterRef = useRef(onWingDoorEnterCommit);
   const onFocusedDoorRef = useRef(onFocusedDoorChange);
@@ -140,6 +143,7 @@ export function SadarDarwaza3DHost({
     onSceneReadyRef.current = onSceneReady;
     onTelemetryRef.current = onTelemetryUpdate;
     onPreloadProgressRef.current = onPreloadProgress;
+    onFrameDeltaRef.current = onFrameDelta;
     onDisposedRef.current = onVramDisposed;
     onWingEnterRef.current = onWingDoorEnterCommit;
     onFocusedDoorRef.current = onFocusedDoorChange;
@@ -172,6 +176,7 @@ export function SadarDarwaza3DHost({
     onSceneReady,
     onTelemetryUpdate,
     onPreloadProgress,
+    onFrameDelta,
     onVramDisposed,
     onWingDoorEnterCommit,
     onFocusedDoorChange,
@@ -239,8 +244,27 @@ export function SadarDarwaza3DHost({
           },
           onTelemetry: (snapshot) => {
             if (!active) return;
-            setTelemetry(snapshot);
+            setTelemetry((prev) => {
+              if (
+                prev &&
+                prev.drawCalls === snapshot.drawCalls &&
+                prev.triangles === snapshot.triangles &&
+                prev.geometries === snapshot.geometries &&
+                prev.textures === snapshot.textures &&
+                prev.qualityTier === snapshot.qualityTier &&
+                prev.appliedDpr === snapshot.appliedDpr &&
+                prev.sealTextureReady === snapshot.sealTextureReady &&
+                Math.abs(prev.doorOpenProgress - snapshot.doorOpenProgress) < 0.05
+              ) {
+                return prev;
+              }
+              return snapshot;
+            });
             onTelemetryRef.current?.(snapshot);
+          },
+          onFrameDelta: (dtMs) => {
+            if (!active) return;
+            onFrameDeltaRef.current?.(dtMs);
           },
           onPreloadProgress: (prog) => {
             if (!active) return;

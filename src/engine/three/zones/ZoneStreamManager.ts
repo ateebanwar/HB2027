@@ -49,7 +49,7 @@ export interface ZoneStreamManager {
     initialZone: 'gate' | 'courtyard',
     options?: {
       readonly warmupRenderPass?: (
-        zoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'room',
+        zoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'threshold-overlap' | 'room',
         roomLook?: { readonly camPos: readonly [number, number, number]; readonly lookPos: readonly [number, number, number] }
       ) => void;
       readonly onPreloadProgress?: (progress: PalacePreloadProgress) => void;
@@ -302,7 +302,7 @@ export function createZoneStreamManager(params: {
     exteriorHandle.setExteriorVisible(false);
     exteriorHandle.setPortalStencilActive(false);
     exteriorHandle.sunLight.visible = false;
-    exteriorHandle.sunLight.castShadow = false;
+    // Keep sunLight.castShadow invariant (true) when sunLight is hidden so Three.js never toggles NUM_DIR_LIGHT_SHADOWS defines unexpectedly
     uninstallExteriorColliders(exteriorHandle);
     shadowNeedsUpdate = true;
   }
@@ -395,28 +395,14 @@ export function createZoneStreamManager(params: {
     _doorProgressForBake: number
   ): void {
     void _doorProgressForBake;
-    const allowShadows = qualityTier !== 'performance';
-    if (!allowShadows) {
-      if (exteriorHandle) exteriorHandle.sunLight.castShadow = false;
-      if (hallHandle) hallHandle.centralChandelierLight.castShadow = false;
-      if (activeRoomHandle) activeRoomHandle.roomLight.castShadow = false;
-      renderer.shadowMap.enabled = false;
-      return;
-    }
-
+    // Maintain shadowMap.enabled = true & sunLight.castShadow = true INVARIANT across all quality tiers & zones
+    // to completely prevent runtime USE_SHADOWMAP / NUM_DIR_LIGHT_SHADOWS shader recompilations!
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = false;
 
-    // Exterior uses directional PCFSoftShadowMap; interiors use zero-cost baked contact shadow planes
-    if (zoneKey === 'EXTERIOR_ESTATE') {
-      if (exteriorHandle) exteriorHandle.sunLight.castShadow = true;
-      if (hallHandle) hallHandle.centralChandelierLight.castShadow = false;
-      if (activeRoomHandle) activeRoomHandle.roomLight.castShadow = false;
-    } else {
-      if (exteriorHandle) exteriorHandle.sunLight.castShadow = false;
-      if (hallHandle) hallHandle.centralChandelierLight.castShadow = false;
-      if (activeRoomHandle) activeRoomHandle.roomLight.castShadow = false;
-    }
+    if (exteriorHandle) exteriorHandle.sunLight.castShadow = true;
+    if (hallHandle) hallHandle.centralChandelierLight.castShadow = false;
+    if (activeRoomHandle) activeRoomHandle.roomLight.castShadow = false;
 
     if (
       zoneKey === 'EXTERIOR_ESTATE' &&
@@ -456,7 +442,7 @@ export function createZoneStreamManager(params: {
         const ext = await buildExteriorPalace(three, extMats, {
           signal: abortSignal,
           maxAnisotropy,
-          shadowMapSize: viewportW <= 768 ? 1024 : 2048,
+          shadowMapSize: 1024,
           glbArrayBuffer,
         });
         if (disposed || abortSignal?.aborted) {
@@ -470,7 +456,7 @@ export function createZoneStreamManager(params: {
         scene.add(ext.group);
         exteriorHandle = ext;
         installExteriorColliders(ext, false);
-        ext.sunLight.castShadow = qualityTier !== 'performance' && activeRoomId === null && !hallHandle?.group.visible;
+        ext.sunLight.castShadow = true;
         await compileSubtreeAsync(renderer, ext.group, camera, scene);
       } finally {
         exteriorLoadPromise = null;
@@ -499,7 +485,7 @@ export function createZoneStreamManager(params: {
           viewportWidth: viewportW,
           viewportHeight: viewportH,
           appliedDpr,
-          shadowMapSize: viewportW <= 768 ? 1024 : 2048,
+          shadowMapSize: 1024,
         });
         if (disposed || abortSignal?.aborted) {
           hall.dispose();
@@ -540,7 +526,8 @@ export function createZoneStreamManager(params: {
     if (!door) return;
     const intMats = pbrLib.acquireInteriorBundle();
     const room = buildSingleSuiteRoom(three, intMats, pbrLib, door, 0, {
-      shadowMapSize: viewportW <= 768 ? 1024 : 2048,
+      shadowMapSize: 1024,
+      maxAnisotropy,
     });
     if (disposed || abortSignal?.aborted) {
       room.dispose();
@@ -597,8 +584,8 @@ export function createZoneStreamManager(params: {
         const room = prewarmedRooms.get(actId);
         if (!room || disposed || abortSignal?.aborted || roomPrewarmTargetActId !== actId) return;
         room.group.visible = true;
-        room.setLightsVisible(true);
-        await compileSubtreeAsync(renderer, room.group, camera, scene);
+        room.setLightsVisible(grandHallHibernated);
+        await compileSubtreeAsync(renderer, room.group, camera, scene, composerTarget);
         activeRoomHandle = room;
         installRoomColliders(room);
         hallHandle?.setDoorBackingVisible(actId, false);
@@ -618,7 +605,7 @@ export function createZoneStreamManager(params: {
       grandHallHibernated = false;
       hallHandle.group.visible = true;
       hallHandle.interiorLightsGroup.visible = true;
-      hallHandle.setPlanarReflectionActive(qualityTier !== 'performance');
+      hallHandle.setPlanarReflectionActive(qualityTier !== 'performance' && viewportW > 768);
       installHallColliders(hallHandle);
       activeRoomHandle.setExitDoorVisible(false);
       shadowNeedsUpdate = true;
@@ -715,10 +702,31 @@ export function createZoneStreamManager(params: {
       void prewarmGrandHall().catch((err) => console.error('[ZoneStream] prewarmGrandHall failed:', err));
     }
 
+    // Check active doorway thresholds FIRST so entering any room hibernates EXTERIOR on the SAME frame
+    // (prevents 1-frame overlap where extSun + extFill + roomLights compile 13 throwaway shaders!).
+    let pendingRoomInside = false;
+    if (activeRoomHandle) {
+      const door = HALL_DOOR_PLACEMENTS.find((d) => d.actId === activeRoomHandle!.actId);
+      if (door) {
+        const m = evaluateDoorThreshold(door, rs.cameraX, rs.groundFloorY, rs.cameraZ);
+        const insideRoomZone =
+          m.signedHallDist <= -0.65 && m.lateralDist <= 2.4 && m.sameFloorRange;
+        const deepInsideRoom =
+          grandHallHibernated &&
+          m.signedHallDist < 0.25 &&
+          m.sameFloorRange;
+        pendingRoomInside = (insideRoomZone || deepInsideRoom) && !roomExitDoorOpenedByTap;
+      }
+    }
+
+    const nearFrontThreshold =
+      (rs.cameraZ >= portalZ - 4.8 && Math.abs(rs.cameraX) <= 4.6) || reverseExitRequested;
     const keepExteriorLive =
+      !pendingRoomInside &&
       activeRoomId === null &&
       !grandHallHibernated &&
-      (rs.cameraZ >= portalZ - 2.5 || rs.doorOpenProgress > 0.01 || reverseExitRequested);
+      !activeRoomHandle &&
+      nearFrontThreshold;
 
     if (keepExteriorLive) {
       if (!exteriorHandle && !exteriorLoadPromise) {
@@ -805,7 +813,7 @@ export function createZoneStreamManager(params: {
           if (hallHandle) {
             hallHandle.group.visible = true;
             hallHandle.interiorLightsGroup.visible = true;
-            hallHandle.setPlanarReflectionActive(qualityTier !== 'performance');
+            hallHandle.setPlanarReflectionActive(qualityTier !== 'performance' && viewportW > 768);
             installHallColliders(hallHandle);
             shadowNeedsUpdate = true;
           }
@@ -836,7 +844,7 @@ export function createZoneStreamManager(params: {
       hallHandle.setInteriorExitDoorVisible(showHall && !keepExteriorLive && !reverseExitRequested);
       hallHandle.setStencilMasked(hallStencilMaskedNow);
       hallHandle.setPlanarReflectionActive(
-        showHall && qualityTier !== 'performance' && !reverseExitRequested
+        showHall && qualityTier !== 'performance' && viewportW > 768 && !reverseExitRequested
       );
       if (showHall) {
         installHallColliders(hallHandle);
@@ -865,67 +873,71 @@ export function createZoneStreamManager(params: {
   }
 
   async function warmupSingleZoneShaders(
-    zone: 'exterior' | 'hall' | 'portal-stencil' | string,
+    zone: 'exterior' | 'hall' | 'portal-stencil' | 'threshold-overlap' | string,
     warmupRenderPass: (
-      zoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'room',
+      zoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'threshold-overlap' | 'room',
       roomLook?: { readonly camPos: readonly [number, number, number]; readonly lookPos: readonly [number, number, number] }
     ) => void
   ): Promise<void> {
     if (disposed || abortSignal?.aborted) return;
 
-    // Keep renderer.shadowMap.enabled IDENTICAL across every warmup & runtime pass so Three.js never recompiles shaders on shadowMap state changes
-    const allowShadows = qualityTier !== 'performance';
-    renderer.shadowMap.enabled = allowShadows;
+    // Keep renderer.shadowMap.enabled & sunLight.castShadow INVARIANT across every pass so Three.js NEVER recompiles USE_SHADOWMAP shaders
+    renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = false;
 
     const isExt = zone === 'exterior';
     const isHall = zone === 'hall';
     const isStencil = zone === 'portal-stencil';
+    const isOverlap = zone === 'threshold-overlap';
 
     if (exteriorHandle) {
-      const activeExt = isExt || isStencil;
+      const activeExt = isExt || isStencil || isOverlap;
       exteriorHandle.setExteriorVisible(activeExt);
-      exteriorHandle.setInteriorLightAttenuation(isStencil ? 0.88 : 0);
+      exteriorHandle.setInteriorLightAttenuation(isStencil || isOverlap ? 0.88 : 0);
       exteriorHandle.sunLight.visible = activeExt;
-      exteriorHandle.sunLight.castShadow = activeExt && allowShadows;
-      exteriorHandle.setDoorOpenProgress(isStencil ? 1 : 0);
+      exteriorHandle.sunLight.castShadow = true;
+      exteriorHandle.setDoorOpenProgress(isStencil || isOverlap ? 1 : 0);
       exteriorHandle.setPortalStencilActive(isStencil);
     }
     if (hallHandle) {
-      const activeHall = isHall || isStencil;
+      const activeHall = isHall || isStencil || isOverlap;
       hallHandle.group.visible = activeHall;
       hallHandle.interiorLightsGroup.visible = activeHall;
       hallHandle.centralChandelierLight.castShadow = false;
       hallHandle.setStencilMasked(isStencil);
       hallHandle.setInteriorExitDoorVisible(isHall);
-      hallHandle.setCelebrationWarmupVisible(isHall);
-      hallHandle.setPlanarReflectionActive(isHall);
+      hallHandle.setCelebrationWarmupVisible(activeHall);
+      hallHandle.setPlanarReflectionActive(activeHall && viewportW > 768);
     }
     for (const [actKey, room] of prewarmedRooms.entries()) {
       const activeRoom = zone === actKey;
-      // Also keep act-1 geometry visible (with its lights OFF) during 'hall' warmup so suite materials compile for GRAND_HALL light counts!
-      room.group.visible = activeRoom || (isHall && actKey === 'act-1');
+      // Warm ROOM_2 (act-2) both with GRAND_HALL lights (lights OFF) AND standalone (lights ON) so door opening never recompiles!
+      room.group.visible = activeRoom || (isHall && (actKey === 'act-2' || actKey === 'act-1'));
       room.setLightsVisible(activeRoom);
       room.setExitDoorVisible(activeRoom);
       room.roomLight.castShadow = false;
+      if (actKey === 'act-2') {
+        const maybeMem = room as MansionSingleRoomHandle & { setScrollWarmupVisible?: (v: boolean) => void };
+        maybeMem.setScrollWarmupVisible?.(activeRoom || isHall);
+      }
     }
 
     const targetNode = isExt
       ? exteriorHandle?.group
       : isHall
         ? hallHandle?.group
-        : isStencil
+        : isStencil || isOverlap
           ? scene
           : prewarmedRooms.get(zone)?.group;
     if (!targetNode) return;
 
     scene.updateMatrixWorld(true);
-    if ((isExt || isStencil) && allowShadows) {
+    if (isExt || isStencil || isOverlap) {
       renderer.shadowMap.needsUpdate = true;
     }
 
     let roomLook: { readonly camPos: readonly [number, number, number]; readonly lookPos: readonly [number, number, number] } | undefined;
-    if (!isExt && !isHall && !isStencil && hallHandle) {
+    if (!isExt && !isHall && !isStencil && !isOverlap && hallHandle) {
       const suite = hallHandle.getSuiteNavDescriptors().find((s) => s.actId === zone);
       const activeRoom = prewarmedRooms.get(zone);
       if (suite && activeRoom) {
@@ -935,10 +947,9 @@ export function createZoneStreamManager(params: {
         };
       }
     }
-    const zoneKind = isExt ? 'exterior' : isHall ? 'hall' : isStencil ? 'portal-stencil' : 'room';
+    const zoneKind = isExt ? 'exterior' : isHall ? 'hall' : isStencil ? 'portal-stencil' : isOverlap ? 'threshold-overlap' : 'room';
     const useComposerTarget = !isStencil ? composerTarget : null;
-    if (isHall) {
-      // Ensure avatarRig becomes visible BEFORE compileSubtreeAsync('hall')
+    if (isHall || isOverlap) {
       warmupRenderPass(zoneKind, roomLook);
     }
     await compileSubtreeAsync(renderer, scene, camera, scene, useComposerTarget);
@@ -964,7 +975,7 @@ export function createZoneStreamManager(params: {
         hallHandle.interiorLightsGroup.visible = true;
         hallHandle.setInteriorExitDoorVisible(true);
         hallHandle.setStencilMasked(false);
-        hallHandle.setPlanarReflectionActive(qualityTier !== 'performance');
+        hallHandle.setPlanarReflectionActive(qualityTier !== 'performance' && viewportW > 768);
         installHallColliders(hallHandle);
       }
       enforceSingleShadowCaster('GRAND_HALL', 0);
@@ -973,6 +984,7 @@ export function createZoneStreamManager(params: {
       if (exteriorHandle) {
         exteriorHandle.setExteriorVisible(true);
         exteriorHandle.sunLight.visible = true;
+        exteriorHandle.sunLight.castShadow = true;
         exteriorHandle.setDoorOpenProgress(0);
         exteriorHandle.setPortalStencilActive(false);
         installExteriorColliders(exteriorHandle, false);
@@ -985,7 +997,7 @@ export function createZoneStreamManager(params: {
     initialZone: 'gate' | 'courtyard',
     options?: {
       readonly warmupRenderPass?: (
-        zoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'room',
+        zoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'threshold-overlap' | 'room',
         roomLook?: { readonly camPos: readonly [number, number, number]; readonly lookPos: readonly [number, number, number] }
       ) => void;
       readonly onPreloadProgress?: (progress: PalacePreloadProgress) => void;
@@ -997,7 +1009,7 @@ export function createZoneStreamManager(params: {
       prewarmGrandHall,
       prewarmSingleRoom,
       warmupSingleZoneShaders,
-      prebindFrameImage: (imgPath, img) => pbrLib.prebindFrameImage(imgPath, img),
+      prebindFrameImage: (imgPath, img, nw, nh) => pbrLib.prebindFrameImage(imgPath, img, nw, nh),
       restoreZoneForStart,
     };
 

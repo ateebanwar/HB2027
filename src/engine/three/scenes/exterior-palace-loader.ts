@@ -912,12 +912,12 @@ export async function buildExteriorPalace(
   extStairGroup.add(stLimestoneMesh, stMarbleMesh, stBrassMesh, extBalInstanced);
   group.add(extStairGroup);
 
-  // Invisible walkable threshold slab connecting top GLB step sill to interior floor (Y = 0.0m)
+  // Invisible walkable threshold slab connecting top GLB step sill to interior floor (Y = 0.0m) without scanning 59k GLB tris per frame
   const thresholdBridgeMat = new three.MeshBasicMaterial();
-  const thresholdBridgeGeo = new three.PlaneGeometry(4.4, 2.2);
+  const thresholdBridgeGeo = new three.PlaneGeometry(9.6, 5.4);
   const porchBridgeMesh = new three.Mesh(thresholdBridgeGeo, thresholdBridgeMat);
   porchBridgeMesh.rotation.x = -Math.PI * 0.5;
-  porchBridgeMesh.position.set(0, 0.0, portalZ + 0.35);
+  porchBridgeMesh.position.set(0, 0.0, portalZ + 1.85);
   porchBridgeMesh.visible = false;
   porchBridgeMesh.updateMatrixWorld(true);
 
@@ -1329,7 +1329,7 @@ export async function buildExteriorPalace(
     portalZ,
     groundForecourtY,
     carvedTriangleCount,
-    getWalkableObjects: () => [groundMesh, exteriorStairsWalkableMesh, gltfScene, porchBridgeMesh],
+    getWalkableObjects: () => [groundMesh, exteriorStairsWalkableMesh, porchBridgeMesh],
     getClosedDoorBlocker: () => closedDoorBlockerMesh,
     getGateHitMeshes: () => [gateHitMesh],
     setDoorOpenProgress,

@@ -1,5 +1,10 @@
 import type * as THREE from 'three';
-import { PALACE_PHOTO_FRAME_MANIFEST } from '@core/contracts/photo-frames';
+import {
+  DEFAULT_HALL_FRAMES_MANIFEST,
+  normalizeHallFramesManifest,
+  type HallFrameManifestEntry,
+  type HallFramesManifest,
+} from '@core/contracts/hall-frames';
 import { getRoomThemeBlueprint } from '@core/contracts/room-themes';
 import type { MemoryGalleryHudSnapshot } from '@core/contracts/three-stage';
 import type { ThreeNamespace } from '../loader';
@@ -10,6 +15,7 @@ import {
   createDoorHardwareGeometry,
 } from '../utils/carved-door-geometry';
 import { mergeStaticGeometries, type MergeGeometryPart } from '../utils/geometry-merge';
+import { createDynamicRoyalFrame, type DynamicRoyalFrameHandle } from './dynamic-royal-frame';
 import { buildMemoryGalleryRoom } from './memory-gallery-room';
 import {
   EYE_HEIGHT_M,
@@ -174,87 +180,90 @@ function createClockDialCanvas(): HTMLCanvasElement | null {
   return canvas;
 }
 
+interface BuiltFrameRecord {
+  readonly spec: RoomFramePlacementSpec;
+  readonly frameHandle: DynamicRoyalFrameHandle;
+  readonly artMat: THREE.MeshStandardMaterial;
+  readonly tapTarget: WallTapTargetSpec;
+  imagePath: string;
+}
+
 interface BuiltFramesGroup {
-  readonly goldParts: MergeGeometryPart[];
-  readonly matParts: MergeGeometryPart[];
-  readonly glowParts: MergeGeometryPart[];
-  readonly glassParts: MergeGeometryPart[];
-  readonly artMeshes: THREE.Mesh[];
+  readonly frameRecords: BuiltFrameRecord[];
+  readonly frameGroups: THREE.Group[];
   readonly artworkMaterials: THREE.MeshStandardMaterial[];
-  readonly loadedPaths: string[];
+  readonly loadedPaths: Set<string>;
   readonly hitMeshes: THREE.Mesh[];
   readonly tapTargets: WallTapTargetSpec[];
 }
 
 function appendPhotoFrames(
   three: ThreeNamespace,
+  materials: MansionInteriorMaterialBundle,
   pbrLib: PbrMaterialLibrary,
   specs: readonly RoomFramePlacementSpec[],
   artQuadGeo: THREE.BufferGeometry,
   tapBoxGeo: THREE.BufferGeometry,
-  wallTapHitMat: THREE.Material
+  wallTapHitMat: THREE.Material,
+  manifest: HallFramesManifest = DEFAULT_HALL_FRAMES_MANIFEST
 ): BuiltFramesGroup {
-  const manifestMap = new Map(PALACE_PHOTO_FRAME_MANIFEST.map((m) => [m.slotId, m]));
-  const goldParts: MergeGeometryPart[] = [];
-  const matParts: MergeGeometryPart[] = [];
-  const glowParts: MergeGeometryPart[] = [];
-  const glassParts: MergeGeometryPart[] = [];
-  const artMeshes: THREE.Mesh[] = [];
+  const manifestMap = new Map<string, HallFrameManifestEntry>(
+    manifest.frames.map((m) => [m.slotId, m])
+  );
+  const frameRecords: BuiltFrameRecord[] = [];
+  const frameGroups: THREE.Group[] = [];
   const artworkMaterials: THREE.MeshStandardMaterial[] = [];
-  const loadedPaths: string[] = [];
+  const loadedPaths = new Set<string>();
   const hitMeshes: THREE.Mesh[] = [];
   const tapTargets: WallTapTargetSpec[] = [];
 
   for (const spec of specs) {
     const manifestEntry = manifestMap.get(spec.slotId);
-    const imgPath = manifestEntry?.imagePath ?? '/images/frames/frame-01.png';
-    const matM = composeMat(three, spec.pos[0], spec.pos[1], spec.pos[2], spec.rotY);
+    const imgPath = manifestEntry?.imagePath ?? '/images/frames/frame-01.jpg';
+    loadedPaths.add(imgPath);
 
-    const outerW = spec.width;
-    const outerH = spec.height;
-    const barT = 0.085;
-    const depth = 0.06;
-
-    goldParts.push(
-      { geometry: new three.BoxGeometry(outerW, barT, depth), matrix: matM.clone().multiply(composeMat(three, 0, outerH * 0.5 - barT * 0.5, 0.03)) },
-      { geometry: new three.BoxGeometry(outerW, barT, depth), matrix: matM.clone().multiply(composeMat(three, 0, -outerH * 0.5 + barT * 0.5, 0.03)) },
-      { geometry: new three.BoxGeometry(barT, outerH, depth), matrix: matM.clone().multiply(composeMat(three, -outerW * 0.5 + barT * 0.5, 0, 0.03)) },
-      { geometry: new three.BoxGeometry(barT, outerH, depth), matrix: matM.clone().multiply(composeMat(three, outerW * 0.5 - barT * 0.5, 0, 0.03)) },
-      { geometry: new three.BoxGeometry(outerW - barT * 1.4, 0.028, depth + 0.015), matrix: matM.clone().multiply(composeMat(three, 0, outerH * 0.5 - barT * 1.02, 0.035)) },
-      { geometry: new three.BoxGeometry(outerW - barT * 1.4, 0.028, depth + 0.015), matrix: matM.clone().multiply(composeMat(three, 0, -outerH * 0.5 + barT * 1.02, 0.035)) },
-      { geometry: new three.BoxGeometry(outerW * 0.44, 0.035, 0.16), matrix: matM.clone().multiply(composeMat(three, 0, outerH * 0.5 + 0.06, 0.09)) }
-    );
-    glassParts.push({
-      geometry: new three.PlaneGeometry(outerW - barT * 2.1, outerH - barT * 2.1),
-      matrix: matM.clone().multiply(composeMat(three, 0, 0, 0.048)),
+    // Invariant shader permutation (map + emissiveMap) shared across Hall & ALL Rooms (0 runtime shader recompiles!)
+    const frameRef: { current: DynamicRoyalFrameHandle | null } = { current: null };
+    const artTex = pbrLib.acquireFrameTexture(imgPath, (natW, natH) => {
+      frameRef.current?.applyMediaDimensions(natW, natH);
     });
-    glowParts.push({
-      geometry: new three.BoxGeometry(outerW * 0.36, 0.018, 0.04),
-      matrix: matM.clone().multiply(composeMat(three, 0, outerH * 0.5 + 0.04, 0.12)),
-    });
-    matParts.push({
-      geometry: new three.BoxGeometry(outerW - barT * 1.6, outerH - barT * 1.6, 0.025),
-      matrix: matM.clone().multiply(composeMat(three, 0, 0, 0.016)),
-    });
-
-    const artTex = pbrLib.acquireFrameTexture(imgPath);
-    loadedPaths.push(imgPath);
-
     const artMat = new three.MeshStandardMaterial({
       map: artTex,
-      roughness: 0.42,
+      emissiveMap: artTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.14,
+      roughness: 0.55,
       metalness: 0.02,
-      envMapIntensity: 0.35,
+      envMapIntensity: 0.25,
     });
     artworkMaterials.push(artMat);
 
-    const artMesh = new three.Mesh(artQuadGeo, artMat);
-    artMesh.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
-    artMesh.rotation.y = spec.rotY;
-    artMesh.translateZ(0.034);
-    artMesh.scale.set(outerW - barT * 2.5, outerH - barT * 2.5, 1);
-    artMesh.frustumCulled = false;
-    artMeshes.push(artMesh);
+    const existingDims = pbrLib.getFrameDimensions(imgPath);
+    const scaleFactor = spec.actId ? 1.0 : Math.max(0.84, Math.min(1.06, spec.width / 1.56));
+    const frameHandle = createDynamicRoyalFrame({
+      three,
+      unitBoxGeo: tapBoxGeo,
+      unitPlaneGeo: artQuadGeo,
+      goldMat: materials.mirrorGoldBrass,
+      matteMat: materials.ivoryMolding,
+      brassMat: materials.brushedBrass,
+      glowMat: materials.coveLightEmissive,
+      glassMat: materials.photoFrameGlassMat,
+      artMat,
+      hitMat: wallTapHitMat,
+      worldCenter: spec.pos,
+      worldRotY: spec.rotY,
+      initialW: existingDims?.width ?? spec.width,
+      initialH: existingDims?.height ?? spec.height,
+      scaleFactor,
+      includeGlassPane: true,
+    });
+    frameRef.current = frameHandle;
+    frameGroups.push(frameHandle.group);
+
+    frameHandle.hitMesh.userData.tapTargetId = spec.slotId;
+    frameHandle.hitMesh.userData.tapKind = 'frame';
+    hitMeshes.push(frameHandle.hitMesh);
 
     const normalX = Math.sin(spec.rotY);
     const normalZ = Math.cos(spec.rotY);
@@ -264,16 +273,7 @@ function appendPhotoFrames(
     const lookYaw = Math.atan2(normalX, normalZ);
     const lookPitch = Math.atan2(spec.pos[1] - (spec.floorY + EYE_HEIGHT_M), standDist);
 
-    const frameHitMesh = new three.Mesh(tapBoxGeo, wallTapHitMat);
-    frameHitMesh.position.set(spec.pos[0] + normalX * 0.08, spec.pos[1], spec.pos[2] + normalZ * 0.08);
-    frameHitMesh.rotation.y = spec.rotY;
-    frameHitMesh.scale.set(outerW + 0.35, outerH + 0.35, 0.32);
-    frameHitMesh.userData.tapTargetId = spec.slotId;
-    frameHitMesh.userData.tapKind = 'frame';
-    frameHitMesh.updateMatrixWorld(true);
-    hitMeshes.push(frameHitMesh);
-
-    tapTargets.push({
+    const tapTarget: WallTapTargetSpec = {
       targetId: spec.slotId,
       kind: 'frame',
       actId: spec.actId,
@@ -284,20 +284,52 @@ function appendPhotoFrames(
       lookYawRad: lookYaw,
       lookPitchRad: lookPitch,
       roomFloorY: spec.actId ? spec.floorY : undefined,
+    };
+    tapTargets.push(tapTarget);
+
+    frameRecords.push({
+      spec,
+      frameHandle,
+      artMat,
+      tapTarget,
+      imagePath: imgPath,
     });
   }
 
   return {
-    goldParts,
-    matParts,
-    glowParts,
-    glassParts,
-    artMeshes,
+    frameRecords,
+    frameGroups,
     artworkMaterials,
     loadedPaths,
     hitMeshes,
     tapTargets,
   };
+}
+
+function applyHallManifestUpdates(
+  built: BuiltFramesGroup,
+  manifest: HallFramesManifest,
+  pbrLib: PbrMaterialLibrary
+): void {
+  const bySlot = new Map(manifest.frames.map((f) => [f.slotId, f]));
+  for (const rec of built.frameRecords) {
+    const entry = bySlot.get(rec.spec.slotId);
+    if (!entry) continue;
+    (rec.tapTarget as { titleUrdu: string }).titleUrdu = entry.title;
+    if (entry.imagePath !== rec.imagePath) {
+      const nextTex = pbrLib.acquireFrameTexture(entry.imagePath, (w, h) => {
+        rec.frameHandle.applyMediaDimensions(w, h);
+      });
+      built.loadedPaths.add(entry.imagePath);
+      rec.artMat.map = nextTex;
+      rec.artMat.emissiveMap = nextTex;
+      rec.artMat.needsUpdate = true;
+      rec.imagePath = entry.imagePath;
+    } else {
+      const d = pbrLib.getFrameDimensions(rec.imagePath);
+      if (d) rec.frameHandle.applyMediaDimensions(d.width, d.height);
+    }
+  }
 }
 
 /**
@@ -490,37 +522,27 @@ export function buildHallClocksAndFrames(
 
   const builtHallFrames = appendPhotoFrames(
     three,
+    materials,
     pbrLib,
     HALL_FRAME_SPECS,
     artQuadGeo,
     tapBoxGeo,
     wallTapHitMat
   );
-  for (const artMesh of builtHallFrames.artMeshes) {
-    group.add(artMesh);
+  for (const fg of builtHallFrames.frameGroups) {
+    group.add(fg);
   }
-
-  const allFramesGoldMesh = new three.Mesh(
-    mergeStaticGeometries(three, builtHallFrames.goldParts),
-    materials.mirrorGoldBrass
-  );
-  const allFramesMatMesh = new three.Mesh(
-    mergeStaticGeometries(three, builtHallFrames.matParts),
-    materials.ivoryMolding
-  );
-  const allFramesGlowMesh = new three.Mesh(
-    mergeStaticGeometries(three, builtHallFrames.glowParts),
-    materials.coveLightEmissive
-  );
-  const allFramesGlassMesh = new three.Mesh(
-    mergeStaticGeometries(three, builtHallFrames.glassParts),
-    materials.photoFrameGlassMat
-  );
-  allFramesGoldMesh.frustumCulled = false;
-  allFramesMatMesh.frustumCulled = false;
-  allFramesGlowMesh.frustumCulled = false;
-  allFramesGlassMesh.frustumCulled = false;
-  group.add(allFramesGoldMesh, allFramesMatMesh, allFramesGlowMesh, allFramesGlassMesh);
+  let hallManifestDisposed = false;
+  if (typeof fetch === 'function') {
+    void fetch('/data/hall-frames.json', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json && !hallManifestDisposed) {
+          applyHallManifestUpdates(builtHallFrames, normalizeHallFramesManifest(json), pbrLib);
+        }
+      })
+      .catch(() => {});
+  }
 
   const wallTapHitMeshes: THREE.Mesh[] = [...builtHallFrames.hitMeshes];
 
@@ -610,6 +632,7 @@ export function buildHallClocksAndFrames(
   }
 
   function dispose(): void {
+    hallManifestDisposed = true;
     bezelGeo.dispose();
     innerRimGeo.dispose();
     clockBackGeo.dispose();
@@ -635,12 +658,9 @@ export function buildHallClocksAndFrames(
     artQuadGeo.dispose();
     tapBoxGeo.dispose();
     wallTapHitMat.dispose();
-    allFramesGoldMesh.geometry.dispose();
-    allFramesMatMesh.geometry.dispose();
-    allFramesGlowMesh.geometry.dispose();
-    allFramesGlassMesh.geometry.dispose();
     for (const m of builtHallFrames.artworkMaterials) {
       m.map = null;
+      m.emissiveMap = null;
       m.dispose();
     }
     for (const imgPath of builtHallFrames.loadedPaths) {
@@ -676,7 +696,7 @@ export function buildSingleSuiteRoom(
   pbrLib: PbrMaterialLibrary,
   door: HallDoorPlacement,
   floorOffsetY = 0,
-  options?: { readonly shadowMapSize?: number }
+  options?: { readonly shadowMapSize?: number; readonly maxAnisotropy?: number }
 ): MansionSingleRoomHandle {
   if (door.roomId === 'ROOM_2') {
     return buildMemoryGalleryRoom(three, materials, pbrLib, door, floorOffsetY, options);
@@ -1101,6 +1121,7 @@ export function buildSingleSuiteRoom(
   const wallTapHitMat = new three.MeshBasicMaterial();
   const builtRoomFrames = appendPhotoFrames(
     three,
+    materials,
     pbrLib,
     roomFrameSpecs,
     artQuadGeo,
@@ -1108,7 +1129,7 @@ export function buildSingleSuiteRoom(
     wallTapHitMat
   );
 
-  // Combine frames & suite static meshes cleanly by material so draw calls stay <= 24!
+  // Combine suite static meshes cleanly by material so draw calls stay <= 24!
   const addMergedIfNonEmpty = (parts: MergeGeometryPart[], mat: THREE.Material) => {
     if (parts.length === 0) return null;
     const mesh = new three.Mesh(mergeStaticGeometries(three, parts), mat);
@@ -1141,13 +1162,20 @@ export function buildSingleSuiteRoom(
   trackMesh(addMergedIfNonEmpty(coveParts, materials.coveLightEmissive));
   trackMesh(addMergedIfNonEmpty(crystalParts, materials.chandelierCrystal));
   trackMesh(addMergedIfNonEmpty(palmParts, materials.palmFoliageMat));
-  trackMesh(addMergedIfNonEmpty(builtRoomFrames.goldParts, materials.mirrorGoldBrass));
-  trackMesh(addMergedIfNonEmpty(builtRoomFrames.matParts, materials.ivoryMolding));
-  trackMesh(addMergedIfNonEmpty(builtRoomFrames.glowParts, materials.coveLightEmissive));
-  trackMesh(addMergedIfNonEmpty(builtRoomFrames.glassParts, materials.photoFrameGlassMat));
 
-  for (const artMesh of builtRoomFrames.artMeshes) {
-    group.add(artMesh);
+  for (const fg of builtRoomFrames.frameGroups) {
+    group.add(fg);
+  }
+  let roomManifestDisposed = false;
+  if (typeof fetch === 'function') {
+    void fetch('/data/hall-frames.json', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json && !roomManifestDisposed) {
+          applyHallManifestUpdates(builtRoomFrames, normalizeHallFramesManifest(json), pbrLib);
+        }
+      })
+      .catch(() => {});
   }
 
   // Room-local Contact Shadows under furniture & planters (MultiplyBlending)
@@ -1292,6 +1320,7 @@ export function buildSingleSuiteRoom(
   }
 
   function dispose(): void {
+    roomManifestDisposed = true;
     for (const geo of trackedGeometries) {
       geo.dispose();
     }
@@ -1308,6 +1337,7 @@ export function buildSingleSuiteRoom(
     roomAccentLight.dispose();
     for (const m of builtRoomFrames.artworkMaterials) {
       m.map = null;
+      m.emissiveMap = null;
       m.dispose();
     }
     for (const imgPath of builtRoomFrames.loadedPaths) {

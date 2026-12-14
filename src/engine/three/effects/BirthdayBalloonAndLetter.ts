@@ -1104,7 +1104,8 @@ export function createBirthdayBalloonAndLetter(
     if (visible) {
       balloonRig.position.set(BALLOON_ANCHOR[0], 2.02, BALLOON_ANCHOR[2]);
       letterRoot.position.set(0, 1.62, -2.5);
-      applyFoldProgress(0.8);
+      // Use u=0.10 so ribbon bow, ruby-gold heart clasp, orbit sparkles/petals, and open letter wings are ALL visible during shader warmup!
+      applyFoldProgress(0.1);
       seedPopBurst(new three.Vector3(0, 2.02, -3.35));
       popBurstActive = false;
     }

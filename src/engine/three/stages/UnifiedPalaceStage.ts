@@ -75,6 +75,7 @@ export interface MountUnifiedPalaceStageOptions {
   readonly signal?: AbortSignal;
   readonly onReady?: (telemetry: Gate3DTelemetry) => void;
   readonly onTelemetry?: (telemetry: Gate3DTelemetry) => void;
+  readonly onFrameDelta?: (dtMs: number) => void;
   readonly onPreloadProgress?: (progress: PalacePreloadProgress) => void;
   readonly onSealScreenOffset?: (offset: SealProjectedOffset) => void;
   readonly courtyardCallbacks?: CourtyardInteractionCallbacks;
@@ -210,7 +211,7 @@ export async function mountUnifiedPalaceStage(
     }
   }
 
-  function renderActivePipeline(overrideZoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'room'): void {
+  function renderActivePipeline(overrideZoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'threshold-overlap' | 'room'): void {
     if (!lease || !scene || !camera) return;
     const stencilNow =
       overrideZoneKind === 'portal-stencil' ||
@@ -419,7 +420,8 @@ export async function mountUnifiedPalaceStage(
     lease.renderer.toneMapping = three.ACESFilmicToneMapping;
     lease.renderer.toneMappingExposure = 0.94;
     lease.renderer.outputColorSpace = three.SRGBColorSpace;
-    lease.renderer.shadowMap.enabled = qualityTier !== 'performance';
+    // Keep shadowMap.enabled invariant from boot so Three.js NEVER recompiles USE_SHADOWMAP shaders mid-walk!
+    lease.renderer.shadowMap.enabled = true;
     lease.renderer.shadowMap.type = three.PCFSoftShadowMap;
     lease.renderer.shadowMap.autoUpdate = false;
     lease.renderer.shadowMap.needsUpdate = true;
@@ -503,7 +505,7 @@ export async function mountUnifiedPalaceStage(
     camera.updateMatrixWorld();
     await zoneManager.initForZone(activeZone === 'courtyard' ? 'courtyard' : 'gate', {
       warmupRenderPass: (zoneKind, roomLook) => {
-        if (zoneKind === 'hall' || zoneKind === 'portal-stencil') {
+        if (zoneKind === 'hall' || zoneKind === 'portal-stencil' || zoneKind === 'threshold-overlap') {
           camera?.position.set(0, 1.65, zoneKind === 'portal-stencil' ? 5.2 : -1.5);
           camera?.lookAt(0, 1.65, -10.0);
           camera?.updateMatrixWorld();
@@ -511,16 +513,23 @@ export async function mountUnifiedPalaceStage(
           avatarRig?.setState('entrance_welcome');
           avatarRig?.update(0.016);
           renderActivePipeline(zoneKind);
-          if (zoneKind === 'hall') {
+          if (zoneKind === 'hall' || zoneKind === 'threshold-overlap') {
             camera?.position.set(0, 1.65, -4.5);
             camera?.lookAt(0, 1.65, 3.0);
+            camera?.updateMatrixWorld();
+            renderActivePipeline(zoneKind);
+          }
+          if (zoneKind === 'hall') {
+            // Also sweep side galleries & rear doors so all hall & suite materials compile cleanly
+            camera?.position.set(0, 1.65, -10.5);
+            camera?.lookAt(3.75, 1.65, -16.78);
             camera?.updateMatrixWorld();
             renderActivePipeline(zoneKind);
           }
           return;
         }
         if (zoneKind === 'room') {
-          avatarRig?.syncForZone('ROOM_1');
+          avatarRig?.syncForZone('ROOM_2');
           avatarRig?.setState('entrance_welcome');
           avatarRig?.update(0.016);
           if (roomLook) {
@@ -530,6 +539,13 @@ export async function mountUnifiedPalaceStage(
             renderActivePipeline(zoneKind);
             camera?.position.set(roomLook.lookPos[0], roomLook.lookPos[1], roomLook.lookPos[2]);
             camera?.lookAt(roomLook.camPos[0], roomLook.camPos[1], roomLook.camPos[2]);
+            camera?.updateMatrixWorld();
+            renderActivePipeline(zoneKind);
+            // Sweep right & left walls inside room so RoyalSilkScroll & VideoWall render cleanly
+            camera?.lookAt(roomLook.lookPos[0] + 6.5, roomLook.lookPos[1], roomLook.lookPos[2]);
+            camera?.updateMatrixWorld();
+            renderActivePipeline(zoneKind);
+            camera?.lookAt(roomLook.lookPos[0] - 6.5, roomLook.lookPos[1], roomLook.lookPos[2]);
             camera?.updateMatrixWorld();
             renderActivePipeline(zoneKind);
             return;
@@ -621,6 +637,7 @@ export async function mountUnifiedPalaceStage(
     options.onReady?.(readyTelemetry);
 
     let lastTelemetryPushMs = 0;
+    let lastPushedKey = '';
     unregisterRaf = sandbox.registerRaf((dtMs, elapsedMs) => {
       if (disposed || !lease || !scene || !camera || !rig || !zoneManager || lease.isReleased()) {
         return;
@@ -628,6 +645,8 @@ export async function mountUnifiedPalaceStage(
       if (lease.getContextLostCount() > lease.getContextRestoredCount()) {
         return;
       }
+
+      options.onFrameDelta?.(dtMs);
 
       const elapsedSec = elapsedMs * 0.001;
       const dtSec = dtMs * 0.001;
@@ -680,9 +699,14 @@ export async function mountUnifiedPalaceStage(
         options.onSealScreenOffset({ offsetX: 0, offsetY: 0, scale: 1 });
       }
 
-      if (elapsedMs - lastTelemetryPushMs >= 450) {
+      if (elapsedMs - lastTelemetryPushMs >= 1000) {
         lastTelemetryPushMs = elapsedMs;
-        options.onTelemetry?.(captureTelemetry());
+        const tel = captureTelemetry();
+        const key = `${tel.drawCalls}|${tel.triangles}|${tel.geometries}|${tel.textures}|${tel.qualityTier}|${Math.round(tel.doorOpenProgress * 20)}`;
+        if (key !== lastPushedKey) {
+          lastPushedKey = key;
+          options.onTelemetry?.(tel);
+        }
       }
     }, 'zone-streamed-mansion-loop');
 

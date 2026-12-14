@@ -21,8 +21,17 @@ export interface PbrMaterialLibrary {
   releaseExteriorMaterials(): void;
   acquireInteriorBundle(): MansionInteriorMaterialBundle;
   releaseInteriorBundle(): void;
-  acquireFrameTexture(imagePath: string): THREE.Texture;
-  prebindFrameImage(imagePath: string, image: HTMLImageElement): THREE.Texture;
+  acquireFrameTexture(
+    imagePath: string,
+    onLoaded?: (naturalWidth: number, naturalHeight: number) => void
+  ): THREE.Texture;
+  prebindFrameImage(
+    imagePath: string,
+    image: HTMLImageElement | HTMLCanvasElement,
+    naturalWidth?: number,
+    naturalHeight?: number
+  ): THREE.Texture;
+  getFrameDimensions(imagePath: string): { readonly width: number; readonly height: number } | null;
   releaseFrameTexture(imagePath: string): void;
   getInteriorBundleIfLoaded(): MansionInteriorMaterialBundle | null;
   populateProtectedSet(seen: Set<unknown>): void;
@@ -61,6 +70,34 @@ function makeExtTex(
  * - GRAND_HALL & ROOM_1..9 share a single procedural MansionInteriorMaterialBundle (zero duplicate 2K canvases).
  * - Room & hall photo-frame PNG textures are lazy-loaded & ref-counted per image path.
  */
+function capImageForGpuTexture(
+  image: HTMLImageElement | HTMLCanvasElement,
+  maxDim = 1024
+): HTMLImageElement | HTMLCanvasElement {
+  if (typeof HTMLCanvasElement !== 'undefined' && image instanceof HTMLCanvasElement) {
+    if (image.width <= maxDim && image.height <= maxDim) {
+      return image;
+    }
+  }
+  const nw = Number((image as HTMLImageElement).naturalWidth || image.width || 0);
+  const nh = Number((image as HTMLImageElement).naturalHeight || image.height || 0);
+  if (nw <= 0 || nh <= 0 || (nw <= maxDim && nh <= maxDim) || typeof document === 'undefined') {
+    return image;
+  }
+  const scale = maxDim / Math.max(nw, nh);
+  const tw = Math.max(2, Math.round(nw * scale));
+  const th = Math.max(2, Math.round(nh * scale));
+  const c = document.createElement('canvas');
+  c.width = tw;
+  c.height = th;
+  const ctx = c.getContext('2d');
+  if (!ctx) return image;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, 0, 0, tw, th);
+  return c;
+}
+
 export function createPbrMaterialLibrary(
   three: ThreeNamespace,
   qualityTier: ThreeQualityTier,
@@ -78,12 +115,17 @@ export function createPbrMaterialLibrary(
   const texLoader = new three.TextureLoader();
   const frameTexEntries = new Map<
     string,
-    { readonly tex: THREE.Texture; refs: number }
+    {
+      readonly tex: THREE.Texture;
+      refs: number;
+      dims: { readonly width: number; readonly height: number } | null;
+      readonly listeners: Set<(w: number, h: number) => void>;
+    }
   >();
 
   function buildExteriorSubset(): ExteriorMaterialSubset {
     const texSize = qualityTier === 'performance' ? 128 : 256;
-    const limestoneSize = qualityTier === 'performance' ? 1024 : 2048;
+    const limestoneSize = 512;
 
     const creamMarbleTex = makeExtTex(
       three,
@@ -336,35 +378,94 @@ export function createPbrMaterialLibrary(
         interiorBundle = null;
       }
     },
-    acquireFrameTexture(imagePath: string): THREE.Texture {
+    acquireFrameTexture(
+      imagePath: string,
+      onLoaded?: (naturalWidth: number, naturalHeight: number) => void
+    ): THREE.Texture {
       const existing = frameTexEntries.get(imagePath);
       if (existing) {
         existing.refs += 1;
+        if (onLoaded) {
+          if (existing.dims) {
+            onLoaded(existing.dims.width, existing.dims.height);
+          } else {
+            existing.listeners.add(onLoaded);
+          }
+        }
         return existing.tex;
       }
-      const tex = texLoader.load(imagePath);
+      const listeners = new Set<(w: number, h: number) => void>();
+      if (onLoaded) listeners.add(onLoaded);
+      const entry = {
+        tex: null as unknown as THREE.Texture,
+        refs: 1,
+        dims: null as { readonly width: number; readonly height: number } | null,
+        listeners,
+      };
+      const tex = texLoader.load(imagePath, (loaded) => {
+        const img = loaded.image as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number } | undefined;
+        const w = Number(img?.naturalWidth ?? img?.width ?? 0);
+        const h = Number(img?.naturalHeight ?? img?.height ?? 0);
+        if (w > 1024 || h > 1024) {
+          (loaded as THREE.Texture & { image: TexImageSource }).image = capImageForGpuTexture(
+            loaded.image as HTMLImageElement,
+            1024
+          );
+          loaded.needsUpdate = true;
+        }
+        if (w > 0 && h > 0) {
+          entry.dims = { width: w, height: h };
+          for (const cb of entry.listeners) {
+            cb(w, h);
+          }
+          entry.listeners.clear();
+        }
+      });
       tex.colorSpace = three.SRGBColorSpace;
       tex.anisotropy = aniso;
+      tex.generateMipmaps = true;
       tex.minFilter = three.LinearMipmapLinearFilter;
       tex.magFilter = three.LinearFilter;
-      frameTexEntries.set(imagePath, { tex, refs: 1 });
+      (entry as { tex: THREE.Texture }).tex = tex;
+      frameTexEntries.set(imagePath, entry);
       return tex;
     },
-    prebindFrameImage(imagePath: string, image: HTMLImageElement): THREE.Texture {
+    prebindFrameImage(
+      imagePath: string,
+      image: HTMLImageElement | HTMLCanvasElement,
+      naturalWidth?: number,
+      naturalHeight?: number
+    ): THREE.Texture {
+      const w = Number(naturalWidth ?? (image as HTMLImageElement).naturalWidth ?? image.width ?? 0);
+      const h = Number(naturalHeight ?? (image as HTMLImageElement).naturalHeight ?? image.height ?? 0);
+      const dims = w > 0 && h > 0 ? { width: w, height: h } : null;
+      const gpuSource = capImageForGpuTexture(image, 1024);
       const existing = frameTexEntries.get(imagePath);
       if (existing) {
-        existing.tex.image = image;
+        (existing.tex as THREE.Texture & { image: TexImageSource }).image = gpuSource;
+        existing.tex.generateMipmaps = true;
         existing.tex.needsUpdate = true;
+        if (dims) {
+          existing.dims = dims;
+          for (const cb of existing.listeners) {
+            cb(dims.width, dims.height);
+          }
+          existing.listeners.clear();
+        }
         return existing.tex;
       }
-      const tex = new three.Texture(image);
+      const tex = new three.Texture(gpuSource as unknown as HTMLImageElement);
       tex.colorSpace = three.SRGBColorSpace;
       tex.anisotropy = aniso;
+      tex.generateMipmaps = true;
       tex.minFilter = three.LinearMipmapLinearFilter;
       tex.magFilter = three.LinearFilter;
       tex.needsUpdate = true;
-      frameTexEntries.set(imagePath, { tex, refs: 1 });
+      frameTexEntries.set(imagePath, { tex, refs: 1, dims, listeners: new Set() });
       return tex;
+    },
+    getFrameDimensions(imagePath: string): { readonly width: number; readonly height: number } | null {
+      return frameTexEntries.get(imagePath)?.dims ?? null;
     },
     releaseFrameTexture(imagePath: string): void {
       const existing = frameTexEntries.get(imagePath);

@@ -442,13 +442,14 @@ export function buildMansionHall(
   const obstacleColliderParts: MergeGeometryPart[] = [];
   const contactShadows: ContactShadowSpec[] = [];
 
-  // 1. Luminous Polished Calacatta Pearl-Ivory Floor + 0.5x Planar Reflection + Persian Carpets (~17.6m x 19.5m compact hall)
+  // 1. Luminous Polished Calacatta Pearl-Ivory Floor + 0.35x Planar Reflection (desktop only; mobile relies on marble clearcoat + IBL)
   const floorLength = 20.0;
   const floorCenterZ = -7.1;
   const floorGeo = new three.PlaneGeometry(18, floorLength, 1, 1);
   let reflectorGeo: THREE.PlaneGeometry | null = null;
-  const initReflScale = initW <= 768 ? 0.35 : 0.5;
-  const reflectorMesh = options?.Reflector
+  const enableDesktopReflector = Boolean(options?.Reflector) && initW > 768;
+  const initReflScale = 0.35;
+  const reflectorMesh = enableDesktopReflector && options?.Reflector
     ? (() => {
         reflectorGeo = new three.PlaneGeometry(18, floorLength);
         const refl = new options.Reflector(reflectorGeo, {

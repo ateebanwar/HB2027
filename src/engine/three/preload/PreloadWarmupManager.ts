@@ -1,25 +1,35 @@
 import type * as THREE from 'three';
 import {
+  DEFAULT_HALL_FRAMES_MANIFEST,
+  normalizeHallFramesManifest,
+  type HallFramesManifest,
+} from '@core/contracts/hall-frames';
+import {
   DEFAULT_MEMORY_GALLERY_MANIFEST,
   flattenMemoryFrames,
+  normalizeMemoryGalleryManifest,
+  type MemoryGalleryManifest,
 } from '@core/contracts/memory-gallery';
-import { PALACE_PHOTO_FRAME_MANIFEST } from '@core/contracts/photo-frames';
 import type { PalacePreloadProgress } from '@core/contracts/three-stage';
-import { HALL_DOOR_PLACEMENTS } from '../scenes/mansion-layout';
-import { fetchCachedArrayBuffer, fetchCachedDecodedImage } from './asset-cache';
+import { fetchCachedArrayBuffer, fetchCachedFrameSource } from './asset-cache';
 
 export interface PreloadWarmupTarget {
   prewarmExterior(glbArrayBuffer?: ArrayBuffer): Promise<void>;
   prewarmGrandHall(): Promise<void>;
   prewarmSingleRoom(actId: string): Promise<void>;
   warmupSingleZoneShaders(
-    zone: 'exterior' | 'hall' | 'portal-stencil' | string,
+    zone: 'exterior' | 'hall' | 'portal-stencil' | 'threshold-overlap' | string,
     warmupRenderPass: (
-      zoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'room',
+      zoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'threshold-overlap' | 'room',
       roomLook?: { readonly camPos: readonly [number, number, number]; readonly lookPos: readonly [number, number, number] }
     ) => void
   ): Promise<void>;
-  prebindFrameImage(imagePath: string, image: HTMLImageElement): void;
+  prebindFrameImage(
+    imagePath: string,
+    image: HTMLImageElement | HTMLCanvasElement,
+    naturalWidth?: number,
+    naturalHeight?: number
+  ): void;
   restoreZoneForStart(initialZone: 'gate' | 'courtyard'): void;
 }
 
@@ -71,7 +81,7 @@ export async function runPalaceStartupPreloadWarmup(params: {
   readonly target: PreloadWarmupTarget;
   readonly initialZone: 'gate' | 'courtyard';
   readonly warmupRenderPass: (
-    zoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'room',
+    zoneKind?: 'exterior' | 'hall' | 'portal-stencil' | 'threshold-overlap' | 'room',
     roomLook?: { readonly camPos: readonly [number, number, number]; readonly lookPos: readonly [number, number, number] }
   ) => void;
   readonly onProgress?: (progress: PalacePreloadProgress) => void;
@@ -123,39 +133,68 @@ export async function runPalaceStartupPreloadWarmup(params: {
   await nextYieldFrame();
   checkAborted();
 
-  // Stage 2 (34% -> 76%): Cache/decode all 12 artwork PNGs + construct GRAND_HALL + ROOM_1..9
+  // Stage 2 (34% -> 76%): Load JSON manifests, cache/decode artwork PNGs + construct GRAND_HALL + ROOM_2 upfront
+  // (Remaining suites ROOM_1, ROOM_3..9 share compiled PbrMaterialLibrary & invariant light rig on first door tap)
   emit(
     36,
     'Preparing Royal Interiors & Artwork',
     'اندرونی محلات اور نقوش تیار ہو رہے ہیں',
     false
   );
-  const framePaths = [
-    ...PALACE_PHOTO_FRAME_MANIFEST.map((f) => f.imagePath),
-    ...flattenMemoryFrames(DEFAULT_MEMORY_GALLERY_MANIFEST).map((f) => f.imageUrl),
-  ];
-  for (let i = 0; i < framePaths.length; i += 1) {
-    checkAborted();
-    const imgPath = framePaths[i]!;
-    const decoded = await fetchCachedDecodedImage(imgPath, signal).catch(() => null);
-    if (decoded) {
-      target.prebindFrameImage(imgPath, decoded);
-    }
-    const pct = 36 + ((i + 1) / Math.max(1, framePaths.length)) * 16;
-    emit(
-      pct,
-      'Preparing Royal Interiors & Artwork',
-      'اندرونی محلات اور نقوش تیار ہو رہے ہیں',
-      false
-    );
-    if ((i & 1) === 1) {
-      await nextYieldFrame();
-    }
+
+  let hallManifest: HallFramesManifest = DEFAULT_HALL_FRAMES_MANIFEST;
+  let memoryManifest: MemoryGalleryManifest = DEFAULT_MEMORY_GALLERY_MANIFEST;
+  if (typeof fetch === 'function') {
+    const [hallJson, memJson] = await Promise.all([
+      fetch('/data/hall-frames.json', { cache: 'no-store', signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch('/data/memory-gallery.json', { cache: 'no-store', signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ]);
+    if (hallJson) hallManifest = normalizeHallFramesManifest(hallJson);
+    if (memJson) memoryManifest = normalizeMemoryGalleryManifest(memJson);
   }
+
+  const uniquePaths = Array.from(
+    new Set([
+      ...hallManifest.frames.map((f) => f.imagePath),
+      ...flattenMemoryFrames(memoryManifest).map((f) => f.imageUrl),
+    ])
+  );
+  let completedCount = 0;
+  let nextIndex = 0;
+  const concurrency = Math.min(4, Math.max(1, uniquePaths.length));
+  const worker = async (): Promise<void> => {
+    while (true) {
+      checkAborted();
+      const current = nextIndex;
+      if (current >= uniquePaths.length) return;
+      nextIndex += 1;
+      const imgPath = uniquePaths[current]!;
+      const decoded = await fetchCachedFrameSource(imgPath, 1024, signal).catch(() => null);
+      if (decoded) {
+        target.prebindFrameImage(imgPath, decoded.source, decoded.naturalWidth, decoded.naturalHeight);
+      }
+      completedCount += 1;
+      const pct = 36 + (completedCount / Math.max(1, uniquePaths.length)) * 20;
+      emit(
+        pct,
+        'Preparing Royal Interiors & Artwork',
+        'اندرونی محلات اور نقوش تیار ہو رہے ہیں',
+        false
+      );
+      if ((completedCount & 1) === 0) {
+        await nextYieldFrame();
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
   await target.prewarmGrandHall();
   emit(
-    58,
+    64,
     'Preparing Royal Interiors & Artwork',
     'اندرونی محلات اور نقوش تیار ہو رہے ہیں',
     false
@@ -163,47 +202,43 @@ export async function runPalaceStartupPreloadWarmup(params: {
   await nextYieldFrame();
   checkAborted();
 
-  for (let i = 0; i < HALL_DOOR_PLACEMENTS.length; i += 1) {
-    checkAborted();
-    const door = HALL_DOOR_PLACEMENTS[i]!;
-    await target.prewarmSingleRoom(door.actId);
-    const pct = 59 + ((i + 1) / HALL_DOOR_PLACEMENTS.length) * 17;
-    emit(
-      pct,
-      'Preparing Royal Interiors & Artwork',
-      'اندرونی محلات اور نقوش تیار ہو رہے ہیں',
-      false
-    );
-    await nextYieldFrame();
-  }
+  await target.prewarmSingleRoom('act-2');
+  emit(
+    76,
+    'Preparing Royal Interiors & Artwork',
+    'اندرونی محلات اور نقوش تیار ہو رہے ہیں',
+    false
+  );
+  await nextYieldFrame();
+  checkAborted();
 
-  // Stage 3 (76% -> 100%): Compile exact runtime per-zone shader variants + stencil portal transition + all 9 rooms
+  // Stage 3 (76% -> 100%): Compile exact runtime per-zone shader variants + overlap threshold + ROOM_2 standalone
   emit(78, 'Warming Up GPU Shaders', 'گرافکس شیڈرز تیار کیے جا رہے ہیں', false);
   await nextYieldFrame();
   checkAborted();
 
   await target.warmupSingleZoneShaders('exterior', warmupRenderPass);
-  emit(82, 'Warming Up GPU Shaders', 'گرافکس شیڈرز تیار کیے جا رہے ہیں', false);
-  await nextYieldFrame();
-  checkAborted();
-
-  await target.warmupSingleZoneShaders('hall', warmupRenderPass);
-  emit(87, 'Warming Up GPU Shaders', 'گرافکس شیڈرز تیار کیے جا رہے ہیں', false);
+  emit(83, 'Warming Up GPU Shaders', 'گرافکس شیڈرز تیار کیے جا رہے ہیں', false);
   await nextYieldFrame();
   checkAborted();
 
   await target.warmupSingleZoneShaders('portal-stencil', warmupRenderPass);
-  emit(90, 'Warming Up GPU Shaders', 'گرافکس شیڈرز تیار کیے جا رہے ہیں', false);
+  emit(88, 'Warming Up GPU Shaders', 'گرافکس شیڈرز تیار کیے جا رہے ہیں', false);
   await nextYieldFrame();
   checkAborted();
 
-  // Warm up all 9 rooms so shared 3-light shader + every frame PNG uploads upfront cleanly
-  for (let i = 0; i < HALL_DOOR_PLACEMENTS.length; i += 1) {
-    checkAborted();
-    await target.warmupSingleZoneShaders(HALL_DOOR_PLACEMENTS[i]!.actId, warmupRenderPass);
-    const pct = 91 + ((i + 1) / HALL_DOOR_PLACEMENTS.length) * 8;
-    emit(pct, 'Warming Up GPU Shaders', 'گرافکس شیڈرز تیار کیے جا رہے ہیں', false);
-  }
+  await target.warmupSingleZoneShaders('threshold-overlap', warmupRenderPass);
+  emit(92, 'Warming Up GPU Shaders', 'گرافکس شیڈرز تیار کیے جا رہے ہیں', false);
+  await nextYieldFrame();
+  checkAborted();
+
+  await target.warmupSingleZoneShaders('hall', warmupRenderPass);
+  emit(96, 'Warming Up GPU Shaders', 'گرافکس شیڈرز تیار کیے جا رہے ہیں', false);
+  await nextYieldFrame();
+  checkAborted();
+
+  await target.warmupSingleZoneShaders('act-2', warmupRenderPass);
+  emit(99, 'Warming Up GPU Shaders', 'گرافکس شیڈرز تیار کیے جا رہے ہیں', false);
   await nextYieldFrame();
   checkAborted();
 

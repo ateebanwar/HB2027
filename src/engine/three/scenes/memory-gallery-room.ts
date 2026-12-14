@@ -22,6 +22,11 @@ import {
 } from '../utils/carved-door-geometry';
 import { mergeStaticGeometries, type MergeGeometryPart } from '../utils/geometry-merge';
 import {
+  computeDynamicVideoFrameDimensions,
+  createDynamicRoyalFrame,
+  type DynamicRoyalFrameHandle,
+} from './dynamic-royal-frame';
+import {
   EYE_HEIGHT_M,
   SUITE_DEPTH,
   SUITE_HEIGHT,
@@ -202,8 +207,8 @@ export function buildMemoryGalleryRoom(
   pbrLib: PbrMaterialLibrary,
   door: HallDoorPlacement,
   floorOffsetY = 0,
-  options?: { readonly shadowMapSize?: number }
-): MansionSingleRoomHandle {
+  options?: { readonly shadowMapSize?: number; readonly maxAnisotropy?: number }
+): MansionSingleRoomHandle & { setScrollWarmupVisible?: (visible: boolean) => void } {
   const group = new three.Group();
   group.name = `mansion-suite-${door.roomId}`;
   group.position.y = floorOffsetY;
@@ -251,8 +256,6 @@ export function buildMemoryGalleryRoom(
   const coveParts: MergeGeometryPart[] = [];
   const crystalParts: MergeGeometryPart[] = [];
   const palmParts: MergeGeometryPart[] = [];
-  const matteBoardParts: MergeGeometryPart[] = [];
-  const glassParts: MergeGeometryPart[] = [];
   const walkableParts: MergeGeometryPart[] = [];
   const obstacleParts: MergeGeometryPart[] = [];
   const shadowSpecs: {
@@ -544,8 +547,8 @@ export function buildMemoryGalleryRoom(
   const artQuadGeo = new three.PlaneGeometry(1, 1);
   const tapBoxGeo = new three.BoxGeometry(1, 1, 1);
   const wallTapHitMat = new three.MeshBasicMaterial();
-  const frameGoldParts: MergeGeometryPart[] = [];
-  const highlightRimGeo = new three.RingGeometry(0.7, 0.78, 4);
+  const highlightRimGeo = new three.RingGeometry(0.495, 0.525, 4);
+  highlightRimGeo.rotateZ(Math.PI * 0.25);
   const highlightMeshes = new Map<string, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }>();
 
   interface FrameRuntimeRecord {
@@ -554,7 +557,7 @@ export function buildMemoryGalleryRoom(
     readonly tapTargetId: string;
     readonly worldPos: readonly [number, number, number];
     readonly rotY: number;
-    readonly scrollAnchorPos: readonly [number, number, number];
+    readonly dynamicFrame: DynamicRoyalFrameHandle;
     readonly artMat: THREE.MeshStandardMaterial;
     readonly entryGetter: () => MemoryPhotoFrameEntry;
     imagePath: string;
@@ -575,37 +578,11 @@ export function buildMemoryGalleryRoom(
 
     const worldCenter = new three.Vector3(0, 0, 0).applyMatrix4(frameMat);
     const worldRotY = door.rotY + slot.lRotY;
-    const w = slot.width;
-    const h = slot.height;
-    const frameThick = 0.085;
-    const frameDepth = 0.065;
 
-    // Ornate carved outer gold border (4 rails)
-    frameGoldParts.push(
-      { geometry: new three.BoxGeometry(w + frameThick * 2, frameThick, frameDepth), matrix: frameMat.clone().multiply(composeMat(three, 0, h * 0.5 + frameThick * 0.5, frameDepth * 0.5)) },
-      { geometry: new three.BoxGeometry(w + frameThick * 2, frameThick, frameDepth), matrix: frameMat.clone().multiply(composeMat(three, 0, -h * 0.5 - frameThick * 0.5, frameDepth * 0.5)) },
-      { geometry: new three.BoxGeometry(frameThick, h, frameDepth), matrix: frameMat.clone().multiply(composeMat(three, -w * 0.5 - frameThick * 0.5, 0, frameDepth * 0.5)) },
-      { geometry: new three.BoxGeometry(frameThick, h, frameDepth), matrix: frameMat.clone().multiply(composeMat(three, w * 0.5 + frameThick * 0.5, 0, frameDepth * 0.5)) }
-    );
-
-    // Ornate brass museum picture-light directly above frame
-    brassParts.push(
-      { geometry: new three.BoxGeometry(0.14, 0.055, 0.24), matrix: frameMat.clone().multiply(composeMat(three, 0, h * 0.5 + 0.2, 0.12)) },
-      { geometry: new three.BoxGeometry(w * 0.7, 0.048, 0.075), matrix: frameMat.clone().multiply(composeMat(three, 0, h * 0.5 + 0.19, 0.25, 0, 0.34)) }
-    );
-    coveParts.push({
-      geometry: new three.BoxGeometry(w * 0.64, 0.025, 0.042),
-      matrix: frameMat.clone().multiply(composeMat(three, 0, h * 0.5 + 0.165, 0.245, 0, 0.34)),
+    const dynamicFrameRef: { current: DynamicRoyalFrameHandle | null } = { current: null };
+    const artTex = pbrLib.acquireFrameTexture(initEntry.imageUrl, (natW, natH) => {
+      dynamicFrameRef.current?.applyMediaDimensions(natW, natH);
     });
-
-    // Museum matte-varnish inset (no milky reflective glass glare over artwork)
-    matteBoardParts.push({
-      geometry: new three.BoxGeometry(w, h, 0.016),
-      matrix: frameMat.clone().multiply(composeMat(three, 0, 0, 0.01)),
-    });
-
-    // Artwork Quad Material (rich vivid museum contrast under picture lights)
-    const artTex = pbrLib.acquireFrameTexture(initEntry.imageUrl);
     loadedTexturePaths.add(initEntry.imageUrl);
     const artMat = new three.MeshStandardMaterial({
       map: artTex,
@@ -618,43 +595,42 @@ export function buildMemoryGalleryRoom(
     });
     artworkMaterials.push(artMat);
 
-    const artMesh = new three.Mesh(artQuadGeo, artMat);
-    const q = new three.Quaternion().setFromEuler(new three.Euler(0, worldRotY, 0, 'YXZ'));
-    artMesh.position.set(0, 0, 0.022).applyQuaternion(q).add(worldCenter);
-    artMesh.rotation.y = worldRotY;
-    artMesh.scale.set(w - 0.12, h - 0.12, 1);
-    artMesh.frustumCulled = false;
-    group.add(artMesh);
-
-    // Subtle warm golden proximity highlight ring around outer border
-    const hlMat = new three.MeshBasicMaterial({
-      color: 0xffdf7a,
-      transparent: true,
-      opacity: 0.0,
-      side: three.DoubleSide,
-      depthWrite: false,
+    const existingDims = pbrLib.getFrameDimensions(initEntry.imageUrl);
+    const dynamicFrame = createDynamicRoyalFrame({
+      three,
+      unitBoxGeo: tapBoxGeo,
+      unitPlaneGeo: artQuadGeo,
+      goldMat: materials.mirrorGoldBrass,
+      matteMat: materials.ivoryMolding,
+      brassMat: materials.brushedBrass,
+      glowMat: materials.coveLightEmissive,
+      artMat,
+      hitMat: wallTapHitMat,
+      worldCenter: [worldCenter.x, worldCenter.y, worldCenter.z],
+      worldRotY,
+      initialW: existingDims?.width ?? slot.width,
+      initialH: existingDims?.height ?? slot.height,
+      scaleFactor: 1.0,
+      barThickness: 0.085,
+      frameDepth: 0.065,
+      includeHighlightRing: true,
+      highlightRingGeo: highlightRimGeo,
     });
-    const hlGeom = new three.RingGeometry(0.495, 0.525, 4);
-    hlGeom.rotateZ(Math.PI * 0.25);
-    const hlMesh = new three.Mesh(hlGeom, hlMat);
-    hlMesh.position.set(0, 0, 0.072).applyQuaternion(q).add(worldCenter);
-    hlMesh.rotation.y = worldRotY;
-    hlMesh.scale.set((w + frameThick * 2.15) * Math.SQRT2, (h + frameThick * 2.15) * Math.SQRT2, 1);
-    hlMesh.frustumCulled = false;
-    highlightMeshes.set(slot.id, { mesh: hlMesh, mat: hlMat });
-    group.add(hlMesh);
+    dynamicFrameRef.current = dynamicFrame;
+    group.add(dynamicFrame.group);
+
+    if (dynamicFrame.highlightMesh && dynamicFrame.highlightMat) {
+      highlightMeshes.set(slot.id, {
+        mesh: dynamicFrame.highlightMesh,
+        mat: dynamicFrame.highlightMat,
+      });
+    }
 
     const tapTargetId = `room-${door.actId}-${slot.id}`;
-    const hitMesh = new three.Mesh(tapBoxGeo, wallTapHitMat);
-    hitMesh.position.copy(worldCenter);
-    hitMesh.rotation.y = worldRotY;
-    hitMesh.scale.set(w + 0.35, h + 0.35, 0.55);
-    hitMesh.visible = false;
-    hitMesh.userData.tapTargetId = tapTargetId;
-    hitMesh.userData.memoryFrameId = slot.id;
-    hitMesh.userData.memoryAction = 'frame-tap';
-    hitMesh.updateMatrixWorld(true);
-    wallTapHitMeshes.push(hitMesh);
+    dynamicFrame.hitMesh.userData.tapTargetId = tapTargetId;
+    dynamicFrame.hitMesh.userData.memoryFrameId = slot.id;
+    dynamicFrame.hitMesh.userData.memoryAction = 'frame-tap';
+    wallTapHitMeshes.push(dynamicFrame.hitMesh);
 
     const normalX = Math.sin(worldRotY);
     const normalZ = Math.cos(worldRotY);
@@ -676,14 +652,13 @@ export function buildMemoryGalleryRoom(
       roomFloorY: worldRoomFloorY,
     });
 
-    const scrollLocalVec = new three.Vector3(0, -h * 0.5 - 0.11, 0.052).applyMatrix4(frameMat);
     frameRecords.push({
       id: slot.id,
       slotIndex: i,
       tapTargetId,
       worldPos: [worldCenter.x, worldCenter.y, worldCenter.z],
       rotY: worldRotY,
-      scrollAnchorPos: [scrollLocalVec.x, scrollLocalVec.y, scrollLocalVec.z],
+      dynamicFrame,
       artMat,
       entryGetter: () => flattenMemoryFrames(activeManifest)[i] ?? initEntry,
       imagePath: initEntry.imageUrl,
@@ -691,7 +666,7 @@ export function buildMemoryGalleryRoom(
   }
 
   // ---------------------------------------------------------------------------
-  // Wall 4 Monumental 3D Carved-Gold Video Frame (THREE.VideoTexture + Fallback)
+  // Wall 4 Monumental 3D Carved-Gold Dynamic Video Frame (THREE.VideoTexture + Fallback)
   // ---------------------------------------------------------------------------
   const vSlot = MEMORY_VIDEO_LOCAL_SLOT;
   const videoMatMatrix = suiteOriginMat
@@ -699,32 +674,36 @@ export function buildMemoryGalleryRoom(
     .multiply(composeMat(three, vSlot.lx, vSlot.ly, vSlot.lz, vSlot.lRotY));
   const videoWorldCenter = new three.Vector3(0, 0, 0).applyMatrix4(videoMatMatrix);
   const videoWorldRotY = door.rotY + vSlot.lRotY;
-  const vw = vSlot.width;
-  const vh = vSlot.height;
   const vBorder = 0.12;
   const vDepth = 0.1;
 
-  frameGoldParts.push(
-    { geometry: new three.BoxGeometry(vw + vBorder * 2, vBorder, vDepth), matrix: videoMatMatrix.clone().multiply(composeMat(three, 0, vh * 0.5 + vBorder * 0.5, vDepth * 0.5)) },
-    { geometry: new three.BoxGeometry(vw + vBorder * 2, vBorder, vDepth), matrix: videoMatMatrix.clone().multiply(composeMat(three, 0, -vh * 0.5 - vBorder * 0.5, vDepth * 0.5)) },
-    { geometry: new three.BoxGeometry(vBorder, vh, vDepth), matrix: videoMatMatrix.clone().multiply(composeMat(three, -vw * 0.5 - vBorder * 0.5, 0, vDepth * 0.5)) },
-    { geometry: new three.BoxGeometry(vBorder, vh, vDepth), matrix: videoMatMatrix.clone().multiply(composeMat(three, vw * 0.5 + vBorder * 0.5, 0, vDepth * 0.5)) }
+  const videoFrameGroup = new three.Group();
+  videoFrameGroup.position.copy(videoWorldCenter);
+  videoFrameGroup.rotation.y = videoWorldRotY;
+  group.add(videoFrameGroup);
+
+  const vTopRail = new three.Mesh(tapBoxGeo, materials.mirrorGoldBrass);
+  const vBotRail = new three.Mesh(tapBoxGeo, materials.mirrorGoldBrass);
+  const vLeftRail = new three.Mesh(tapBoxGeo, materials.mirrorGoldBrass);
+  const vRightRail = new three.Mesh(tapBoxGeo, materials.mirrorGoldBrass);
+  const vMatteMesh = new three.Mesh(tapBoxGeo, materials.ivoryMolding);
+  const vSpotL = new three.Mesh(tapBoxGeo, materials.brushedBrass);
+  const vSpotC = new three.Mesh(tapBoxGeo, materials.brushedBrass);
+  const vSpotR = new three.Mesh(tapBoxGeo, materials.brushedBrass);
+  const vHoodMesh = new three.Mesh(tapBoxGeo, materials.brushedBrass);
+  const vGlowMesh = new three.Mesh(tapBoxGeo, materials.coveLightEmissive);
+  videoFrameGroup.add(
+    vTopRail,
+    vBotRail,
+    vLeftRail,
+    vRightRail,
+    vMatteMesh,
+    vSpotL,
+    vSpotC,
+    vSpotR,
+    vHoodMesh,
+    vGlowMesh
   );
-  // Triple gallery spotlight bar overhead above 4th-wall video frame
-  brassParts.push(
-    { geometry: new three.BoxGeometry(0.18, 0.06, 0.28), matrix: videoMatMatrix.clone().multiply(composeMat(three, -0.95, vh * 0.5 + 0.24, 0.14)) },
-    { geometry: new three.BoxGeometry(0.18, 0.06, 0.28), matrix: videoMatMatrix.clone().multiply(composeMat(three, 0, vh * 0.5 + 0.24, 0.14)) },
-    { geometry: new three.BoxGeometry(0.18, 0.06, 0.28), matrix: videoMatMatrix.clone().multiply(composeMat(three, 0.95, vh * 0.5 + 0.24, 0.14)) },
-    { geometry: new three.BoxGeometry(vw * 0.86, 0.055, 0.09), matrix: videoMatMatrix.clone().multiply(composeMat(three, 0, vh * 0.5 + 0.22, 0.28, 0, 0.34)) }
-  );
-  coveParts.push({
-    geometry: new three.BoxGeometry(vw * 0.8, 0.03, 0.048),
-    matrix: videoMatMatrix.clone().multiply(composeMat(three, 0, vh * 0.5 + 0.195, 0.275, 0, 0.34)),
-  });
-  matteBoardParts.push({
-    geometry: new three.BoxGeometry(vw, vh, 0.02),
-    matrix: videoMatMatrix.clone().multiply(composeMat(three, 0, 0, 0.01)),
-  });
 
   // Animated Fallback CanvasTexture + Live HTMLVideoElement + THREE.VideoTexture
   const fallbackVideoCanvas =
@@ -755,40 +734,11 @@ export function buildMemoryGalleryRoom(
   let videoPlayingState = false;
   let lastFallbackDrawSec = -1;
 
-  if (typeof document !== 'undefined') {
-    const vid = document.createElement('video');
-    vid.playsInline = true;
-    vid.muted = true;
-    vid.loop = true;
-    vid.preload = 'auto';
-    vid.crossOrigin = 'anonymous';
-    vid.src = activeManifest.videoSlides[0]!.videoUrl;
-    vid.addEventListener('canplay', () => {
-      videoFrameReady = true;
-    });
-    vid.addEventListener('loadeddata', () => {
-      videoFrameReady = true;
-    });
-    videoElement = vid;
-
-    const vTex = new three.VideoTexture(vid);
-    vTex.colorSpace = three.SRGBColorSpace;
-    vTex.minFilter = three.LinearFilter;
-    vTex.magFilter = three.LinearFilter;
-    vTex.generateMipmaps = false;
-    videoTexture = vTex;
-  }
-
   const videoScreenMat = new three.MeshBasicMaterial({
     map: fallbackVideoTex,
   });
   const videoScreenMesh = new three.Mesh(artQuadGeo, videoScreenMat);
-  const vQuat = new three.Quaternion().setFromEuler(new three.Euler(0, videoWorldRotY, 0, 'YXZ'));
-  videoScreenMesh.position.set(0, 0, 0.032).applyQuaternion(vQuat).add(videoWorldCenter);
-  videoScreenMesh.rotation.y = videoWorldRotY;
-  videoScreenMesh.scale.set(vw - 0.14, vh - 0.14, 1);
-  videoScreenMesh.frustumCulled = false;
-  group.add(videoScreenMesh);
+  videoFrameGroup.add(videoScreenMesh);
 
   // Sculpted 3D Prev / Next slide control plaques flanking the Video Frame
   const prevCanvas = drawChevronButtonCanvas('prev');
@@ -807,29 +757,96 @@ export function buildMemoryGalleryRoom(
   const slideBtnGeo = new three.PlaneGeometry(0.68, 0.34);
 
   const prevBtnMesh = new three.Mesh(slideBtnGeo, prevBtnMat);
-  prevBtnMesh.position.set(-(vw * 0.5 + 0.48), 0, 0.05).applyMatrix4(videoMatMatrix);
-  prevBtnMesh.rotation.y = videoWorldRotY;
   prevBtnMesh.userData.memoryAction = 'video-prev';
-  prevBtnMesh.frustumCulled = false;
-
   const nextBtnMesh = new three.Mesh(slideBtnGeo, nextBtnMat);
-  nextBtnMesh.position.set(vw * 0.5 + 0.48, 0, 0.05).applyMatrix4(videoMatMatrix);
-  nextBtnMesh.rotation.y = videoWorldRotY;
   nextBtnMesh.userData.memoryAction = 'video-next';
-  nextBtnMesh.frustumCulled = false;
-
-  group.add(prevBtnMesh, nextBtnMesh);
+  videoFrameGroup.add(prevBtnMesh, nextBtnMesh);
 
   const videoTapTargetId = `room-${door.actId}-video`;
   const videoHitMesh = new three.Mesh(tapBoxGeo, wallTapHitMat);
-  videoHitMesh.position.copy(videoWorldCenter);
-  videoHitMesh.rotation.y = videoWorldRotY;
-  videoHitMesh.scale.set(vw + 0.45, vh + 0.45, 0.65);
   videoHitMesh.visible = false;
   videoHitMesh.userData.tapTargetId = videoTapTargetId;
   videoHitMesh.userData.memoryAction = 'video-frame-tap';
-  videoHitMesh.updateMatrixWorld(true);
+  videoFrameGroup.add(videoHitMesh);
   wallTapHitMeshes.push(videoHitMesh, prevBtnMesh, nextBtnMesh);
+
+  let currentVideoOuterH = vSlot.height;
+  function applyVideoDimensions(vidW: number, vidH: number): void {
+    const dims = computeDynamicVideoFrameDimensions(vidW, vidH, vBorder);
+    currentVideoOuterH = dims.outerH;
+    const w = dims.outerW;
+    const h = dims.outerH;
+
+    vTopRail.scale.set(w + vBorder * 2, vBorder, vDepth);
+    vTopRail.position.set(0, h * 0.5 + vBorder * 0.5, vDepth * 0.5);
+    vBotRail.scale.set(w + vBorder * 2, vBorder, vDepth);
+    vBotRail.position.set(0, -h * 0.5 - vBorder * 0.5, vDepth * 0.5);
+    vLeftRail.scale.set(vBorder, h, vDepth);
+    vLeftRail.position.set(-w * 0.5 - vBorder * 0.5, 0, vDepth * 0.5);
+    vRightRail.scale.set(vBorder, h, vDepth);
+    vRightRail.position.set(w * 0.5 + vBorder * 0.5, 0, vDepth * 0.5);
+
+    vMatteMesh.scale.set(w, h, 0.02);
+    vMatteMesh.position.set(0, 0, 0.01);
+
+    vSpotL.scale.set(0.18, 0.06, 0.28);
+    vSpotL.position.set(-Math.min(0.95, w * 0.34), h * 0.5 + 0.24, 0.14);
+    vSpotC.scale.set(0.18, 0.06, 0.28);
+    vSpotC.position.set(0, h * 0.5 + 0.24, 0.14);
+    vSpotR.scale.set(0.18, 0.06, 0.28);
+    vSpotR.position.set(Math.min(0.95, w * 0.34), h * 0.5 + 0.24, 0.14);
+
+    vHoodMesh.scale.set(w * 0.86, 0.055, 0.09);
+    vHoodMesh.position.set(0, h * 0.5 + 0.22, 0.28);
+    vHoodMesh.rotation.x = 0.34;
+    vGlowMesh.scale.set(w * 0.8, 0.03, 0.048);
+    vGlowMesh.position.set(0, h * 0.5 + 0.195, 0.275);
+    vGlowMesh.rotation.x = 0.34;
+
+    videoScreenMesh.scale.set(dims.artW, dims.artH, 1);
+    videoScreenMesh.position.set(0, 0, 0.032);
+
+    prevBtnMesh.position.set(-(w * 0.5 + 0.48), 0, 0.05);
+    nextBtnMesh.position.set(w * 0.5 + 0.48, 0, 0.05);
+
+    videoHitMesh.scale.set(w + 0.45, h + 0.45, 0.65);
+    videoHitMesh.position.set(0, 0, 0.05);
+
+    for (const child of videoFrameGroup.children) {
+      child.frustumCulled = false;
+    }
+    videoFrameGroup.updateMatrixWorld(true);
+  }
+  applyVideoDimensions(vSlot.width, vSlot.height);
+
+  if (typeof document !== 'undefined') {
+    const vid = document.createElement('video');
+    vid.playsInline = true;
+    vid.muted = true;
+    vid.loop = true;
+    vid.preload = 'auto';
+    vid.crossOrigin = 'anonymous';
+    vid.src = activeManifest.videoSlides[0]!.videoUrl;
+    vid.addEventListener('loadedmetadata', () => {
+      if (vid.videoWidth > 0 && vid.videoHeight > 0) {
+        applyVideoDimensions(vid.videoWidth, vid.videoHeight);
+      }
+    });
+    vid.addEventListener('canplay', () => {
+      videoFrameReady = true;
+    });
+    vid.addEventListener('loadeddata', () => {
+      videoFrameReady = true;
+    });
+    videoElement = vid;
+
+    const vTex = new three.VideoTexture(vid);
+    vTex.colorSpace = three.SRGBColorSpace;
+    vTex.minFilter = three.LinearFilter;
+    vTex.magFilter = three.LinearFilter;
+    vTex.generateMipmaps = false;
+    videoTexture = vTex;
+  }
 
   const vNormX = Math.sin(videoWorldRotY);
   const vNormZ = Math.cos(videoWorldRotY);
@@ -851,12 +868,8 @@ export function buildMemoryGalleryRoom(
     roomFloorY: worldRoomFloorY,
   });
 
-  const videoScrollAnchorPos = new three.Vector3(0, -vh * 0.5 - 0.16, 0.055).applyMatrix4(
-    videoMatMatrix
-  );
-
   // Shared Option-B Royal Silk Scroll mounted dynamically beneath active photo frame OR 4th-wall video frame
-  const silkScroll: RoyalSilkScrollHandle = createRoyalSilkScroll(three);
+  const silkScroll: RoyalSilkScrollHandle = createRoyalSilkScroll(three, options?.maxAnisotropy ?? 4);
   group.add(silkScroll.group);
   for (const scrollHit of silkScroll.getInteractiveHitMeshes()) {
     wallTapHitMeshes.push(scrollHit as THREE.Mesh);
@@ -902,9 +915,6 @@ export function buildMemoryGalleryRoom(
   track(addMerged(ceilingParts, memoryCeilingMat));
   track(addMerged(moldingParts, materials.ivoryMolding));
   track(addMerged(goldTrimParts, memoryGoldTrimMat));
-  track(addMerged(frameGoldParts, materials.mirrorGoldBrass));
-  track(addMerged(matteBoardParts, materials.ivoryMolding));
-  track(addMerged(glassParts, materials.photoFrameGlassMat));
   track(addMerged(carraraParts, materials.brightStairMarble));
   track(addMerged(floorParts, materials.inlaidFloorMarble));
   track(addMerged(rugParts, materials.persianCarpet));
@@ -1016,12 +1026,17 @@ export function buildMemoryGalleryRoom(
       const entry = entries[i];
       if (!entry) continue;
       if (entry.imageUrl !== rec.imagePath) {
-        const nextTex = pbrLib.acquireFrameTexture(entry.imageUrl);
+        const nextTex = pbrLib.acquireFrameTexture(entry.imageUrl, (w, h) => {
+          rec.dynamicFrame.applyMediaDimensions(w, h);
+        });
         loadedTexturePaths.add(entry.imageUrl);
         rec.artMat.map = nextTex;
         rec.artMat.emissiveMap = nextTex;
         rec.artMat.needsUpdate = true;
         rec.imagePath = entry.imageUrl;
+      } else {
+        const d = pbrLib.getFrameDimensions(rec.imagePath);
+        if (d) rec.dynamicFrame.applyMediaDimensions(d.width, d.height);
       }
       const targetSpec = wallTapTargets.find((t) => t.targetId === rec.tapTargetId);
       if (targetSpec) {
@@ -1072,6 +1087,9 @@ export function buildMemoryGalleryRoom(
     const slides = activeManifest.videoSlides;
     const slide = slides[videoSlideIndex % slides.length]!;
     openScrollFrameId = 'video-wall';
+    const vAnchorX = videoWorldCenter.x + vNormX * 0.055;
+    const vAnchorY = videoWorldCenter.y - currentVideoOuterH * 0.5 - 0.12;
+    const vAnchorZ = videoWorldCenter.z + vNormZ * 0.055;
     silkScroll.openForContent(
       {
         entryKey: `video:${slide.id}:${videoSlideIndex}`,
@@ -1080,7 +1098,7 @@ export function buildMemoryGalleryRoom(
         storyUrdu: slide.storyUrdu,
         shayariUrdu: slide.shayariUrdu,
       },
-      [videoScrollAnchorPos.x, videoScrollAnchorPos.y, videoScrollAnchorPos.z],
+      [vAnchorX, vAnchorY, vAnchorZ],
       videoWorldRotY,
       true
     );
@@ -1126,7 +1144,7 @@ export function buildMemoryGalleryRoom(
         storyUrdu: entry.storyUrdu,
         shayariUrdu: entry.shayariUrdu,
       },
-      rec.scrollAnchorPos,
+      rec.dynamicFrame.getScrollAnchorWorld(0.052),
       rec.rotY,
       false
     );
@@ -1330,7 +1348,6 @@ export function buildMemoryGalleryRoom(
     slideBtnGeo.dispose();
     highlightRimGeo.dispose();
     for (const hl of highlightMeshes.values()) {
-      hl.mesh.geometry.dispose();
       hl.mat.dispose();
     }
     silkScroll.dispose();
@@ -1375,6 +1392,7 @@ export function buildMemoryGalleryRoom(
     setLightsVisible,
     setExitDoorOpenProgress,
     setExitDoorVisible,
+    setScrollWarmupVisible: (visible: boolean) => silkScroll.setWarmupVisible(visible),
     update,
     handleRoomInteract,
     getMemoryHudSnapshot,

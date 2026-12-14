@@ -45,7 +45,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
           id: 'mem-01',
           wallIndex: 1,
           slotIndex: 0,
-          imageUrl: '/images/memory/memory-01.png',
+          imageUrl: '/images/memory/memory-01.jpg',
           dateUrdu: '۲۳ جنوری ۲۰۰۶',
           titleUrdu: 'پہلا نور — ستاروں کی رات',
           storyUrdu:
@@ -57,7 +57,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
           id: 'mem-02',
           wallIndex: 1,
           slotIndex: 1,
-          imageUrl: '/images/memory/memory-02.png',
+          imageUrl: '/images/memory/memory-02.jpg',
           dateUrdu: '۱۲ مارچ ۲۰۲۴',
           titleUrdu: 'پہلی ملاقات کا سنہری لمحہ',
           storyUrdu:
@@ -69,7 +69,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
           id: 'mem-03',
           wallIndex: 1,
           slotIndex: 2,
-          imageUrl: '/images/memory/memory-03.png',
+          imageUrl: '/images/memory/memory-03.jpg',
           dateUrdu: '۱۸ اپریل ۲۰۲۴',
           titleUrdu: 'گلاب اور بارش کی شام',
           storyUrdu:
@@ -81,7 +81,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
           id: 'mem-04',
           wallIndex: 1,
           slotIndex: 3,
-          imageUrl: '/images/memory/memory-04.png',
+          imageUrl: '/images/memory/memory-04.jpg',
           dateUrdu: '۵ جون ۲۰۲۴',
           titleUrdu: 'چاندنی کا خاموش وعدہ',
           storyUrdu:
@@ -99,7 +99,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
           id: 'mem-05',
           wallIndex: 2,
           slotIndex: 0,
-          imageUrl: '/images/memory/memory-05.png',
+          imageUrl: '/images/memory/memory-05.jpg',
           dateUrdu: '۱۴ اگست ۲۰۲۴',
           titleUrdu: 'سُرخ چنار کی راہگزر',
           storyUrdu:
@@ -111,7 +111,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
           id: 'mem-06',
           wallIndex: 2,
           slotIndex: 1,
-          imageUrl: '/images/memory/memory-06.png',
+          imageUrl: '/images/memory/memory-06.jpg',
           dateUrdu: '۲۹ ستمبر ۲۰۲۴',
           titleUrdu: 'قہوہ اور دل کی باتیں',
           storyUrdu:
@@ -123,7 +123,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
           id: 'mem-07',
           wallIndex: 2,
           slotIndex: 2,
-          imageUrl: '/images/memory/memory-07.png',
+          imageUrl: '/images/memory/memory-07.jpg',
           dateUrdu: '۱۱ نومبر ۲۰۲۴',
           titleUrdu: 'فانوسوں کی گلی میں سفر',
           storyUrdu:
@@ -135,7 +135,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
           id: 'mem-08',
           wallIndex: 2,
           slotIndex: 3,
-          imageUrl: '/images/memory/memory-08.png',
+          imageUrl: '/images/memory/memory-08.jpg',
           dateUrdu: '۲۴ دسمبر ۲۰۲۴',
           titleUrdu: 'سرد رات کا گرم احساس',
           storyUrdu:
@@ -153,7 +153,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
           id: 'mem-09',
           wallIndex: 3,
           slotIndex: 0,
-          imageUrl: '/images/memory/memory-09.png',
+          imageUrl: '/images/memory/memory-09.jpg',
           dateUrdu: '۱۰ فروری ۲۰۲۵',
           titleUrdu: 'سحر کی پہلی کرن',
           storyUrdu:
@@ -165,7 +165,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
           id: 'mem-10',
           wallIndex: 3,
           slotIndex: 1,
-          imageUrl: '/images/memory/memory-10.png',
+          imageUrl: '/images/memory/memory-10.jpg',
           dateUrdu: '۱۹ مئی ۲۰۲۵',
           titleUrdu: 'خوابوں کا قصرِ کائنات',
           storyUrdu:
@@ -177,7 +177,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
           id: 'mem-11',
           wallIndex: 3,
           slotIndex: 2,
-          imageUrl: '/images/memory/memory-11.png',
+          imageUrl: '/images/memory/memory-11.jpg',
           dateUrdu: '۱۲ دسمبر ۲۰۲۵',
           titleUrdu: 'دعاؤں بھرا جشنِ سالگرہ',
           storyUrdu:
@@ -189,7 +189,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
           id: 'mem-12',
           wallIndex: 3,
           slotIndex: 3,
-          imageUrl: '/images/memory/memory-12.png',
+          imageUrl: '/images/memory/memory-12.jpg',
           isFuturePlaceholder: true,
           dateUrdu: 'آنے والا کل',
           titleUrdu: 'ہماری اگلی تصویر یہاں لگے گی...',
@@ -205,7 +205,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
     {
       id: 'vid-01',
       videoUrl: '/videos/memory/memory-video-01.mp4',
-      posterUrl: '/images/memory/memory-05.png',
+      posterUrl: '/images/memory/memory-05.jpg',
       dateUrdu: 'چلتی یادیں — بابِ اول',
       titleUrdu: 'سنہری لمحوں کی جھلک',
       storyUrdu:
@@ -216,7 +216,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
     {
       id: 'vid-02',
       videoUrl: '/videos/memory/memory-video-02.mp4',
-      posterUrl: '/images/memory/memory-08.png',
+      posterUrl: '/images/memory/memory-08.jpg',
       dateUrdu: 'چلتی یادیں — بابِ دوم',
       titleUrdu: 'محبتوں اور دعاؤں کا سفر',
       storyUrdu:
@@ -227,7 +227,7 @@ export const DEFAULT_MEMORY_GALLERY_MANIFEST: MemoryGalleryManifest = {
     {
       id: 'vid-03',
       videoUrl: '/videos/memory/memory-video-03.mp4',
-      posterUrl: '/images/memory/memory-11.png',
+      posterUrl: '/images/memory/memory-11.jpg',
       dateUrdu: 'چلتی یادیں — بابِ سوم',
       titleUrdu: 'رُخسار کے لیے لازوال تحفہ',
       storyUrdu:

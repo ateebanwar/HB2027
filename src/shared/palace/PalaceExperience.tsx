@@ -134,6 +134,8 @@ function PalaceStageContent() {
     }
   }, []);
 
+  const monitorRef = useRef<ReturnType<typeof createFrameMonitor> | null>(null);
+
   useEffect(() => {
     // Wait until startup preload & shader warmup finish so loading slices never trigger false FPS downgrades.
     if (!preloadProgress.complete) {
@@ -144,16 +146,33 @@ function PalaceStageContent() {
       initialPerformanceTier: capabilities.isServer ? 'balanced' : capabilities.performanceTier,
       emitBusEvents: false,
     });
+    monitorRef.current = monitor;
     const unsubMonitor = monitor.subscribe((budget) => {
-      setQualityBudget(budget);
+      setQualityBudget((prev) => {
+        if (
+          prev.tier === budget.tier &&
+          prev.resolutionScale === budget.resolutionScale &&
+          prev.particleMultiplier === budget.particleMultiplier &&
+          prev.isPausedByVisibility === budget.isPausedByVisibility &&
+          Math.abs(prev.averageFps - budget.averageFps) < 2
+        ) {
+          return prev;
+        }
+        return budget;
+      });
     });
     monitor.start();
 
     return () => {
       unsubMonitor();
       monitor.stop();
+      monitorRef.current = null;
     };
   }, [preloadProgress.complete, capabilities.isServer, capabilities.performanceTier]);
+
+  const handle3DFrameDelta = useCallback((dtMs: number) => {
+    monitorRef.current?.recordFrameDelta(dtMs);
+  }, []);
 
   useEffect(() => {
     const camera = createCameraController({
@@ -450,6 +469,7 @@ function PalaceStageContent() {
           onSealScreenOffset={handleSealScreenOffset}
           onSceneReady={handle3DSceneReady}
           onPreloadProgress={handlePreloadProgress}
+          onFrameDelta={handle3DFrameDelta}
           onVramDisposed={handleVramDisposed}
           onWingDoorEnterCommit={handleWingDoorEnterCommit}
           onFocusedDoorChange={handleFocusedDoorChange}

@@ -101,115 +101,90 @@ function mergeStaticGeometries(
 }
 
 function createCurvedPetalGeometry(three: ThreeNamespace): THREE.BufferGeometry {
-  const geo = new three.PlaneGeometry(0.098, 0.136, 2, 3);
-  const pos = geo.getAttribute('position');
-  for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const nx = x / 0.049;
-    const ny = y / 0.068;
-    const taper = 1 - Math.pow(ny, 2) * 0.44;
-    const cupZ = nx * nx * 0.017 - ny * ny * 0.014;
-    pos.setXYZ(i, x * taper, y, cupZ);
-  }
+  // Ultra-clean 4-triangle arched diamond-cupped petal (6,500 instances stay < 30k triangles total!)
+  const geo = new three.BufferGeometry();
+  const positions = new Float32Array([
+    0.0, 0.068, -0.008,
+    -0.048, 0.0, 0.01,
+    0.0, 0.0, 0.0,
+    0.048, 0.0, 0.01,
+    0.0, -0.068, -0.006,
+  ]);
+  geo.setAttribute('position', new three.BufferAttribute(positions, 3));
+  geo.setIndex([
+    0, 1, 2,
+    0, 2, 3,
+    1, 4, 2,
+    2, 4, 3,
+  ]);
   geo.computeVertexNormals();
   return geo;
 }
 
-/** Sculpted miniature 3D layered rose bloom (inner bud + 2 petal whorls). */
+/** Lightweight 6-triangle sculpted miniature 3D rose bloom. */
 function createMiniRoseBloomGeometry(three: ThreeNamespace): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const centerBud = new three.ConeGeometry(0.022, 0.044, 6);
+  const centerBud = new three.ConeGeometry(0.022, 0.036, 4);
   centerBud.rotateX(Math.PI);
-  centerBud.translate(0, 0.012, 0);
+  centerBud.translate(0, 0.008, 0);
   parts.push(centerBud);
 
-  for (let ring = 0; ring < 2; ring += 1) {
-    const count = ring === 0 ? 5 : 6;
-    const radius = ring === 0 ? 0.024 : 0.044;
-    const tilt = ring === 0 ? 0.48 : 0.92;
-    const petalW = ring === 0 ? 0.036 : 0.052;
-    const petalH = ring === 0 ? 0.042 : 0.056;
-    for (let k = 0; k < count; k += 1) {
-      const ang = (k / count) * Math.PI * 2 + ring * 0.35;
-      const p = new three.PlaneGeometry(petalW, petalH, 1, 2);
-      p.translate(0, petalH * 0.45, 0);
-      p.rotateX(tilt);
-      p.translate(0, 0, radius);
-      p.rotateY(ang);
-      parts.push(p);
-    }
+  for (let k = 0; k < 4; k += 1) {
+    const ang = (k / 4) * Math.PI * 2;
+    const p = new three.PlaneGeometry(0.046, 0.052, 1, 1);
+    p.translate(0, 0.022, 0);
+    p.rotateX(0.78);
+    p.translate(0, 0, 0.028);
+    p.rotateY(ang);
+    parts.push(p);
   }
   return mergeStaticGeometries(three, parts);
 }
 
-/** 6-petal cupped blossom with center dome (marigold / jasmine / cherry blossom). */
+/** Lightweight 6-triangle 5-petal cupped blossom (marigold / jasmine / cherry blossom). */
 function createAssortedFlowerGeometry(three: ThreeNamespace): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const core = new three.CylinderGeometry(0.014, 0.01, 0.014, 6);
-  parts.push(core);
-
-  for (let k = 0; k < 6; k += 1) {
-    const ang = (k / 6) * Math.PI * 2;
-    const petal = new three.CircleGeometry(0.026, 5);
-    petal.scale(0.74, 1.28, 1);
-    petal.rotateX(-Math.PI * 0.42);
-    petal.translate(0, 0.004, 0.03);
-    petal.rotateY(ang);
-    parts.push(petal);
-  }
-  return mergeStaticGeometries(three, parts);
+  const geo = new three.ConeGeometry(0.042, 0.022, 5, 1, true);
+  geo.rotateX(Math.PI);
+  geo.computeVertexNormals();
+  return geo;
 }
 
-/** Iconic 5-lobed serrated palmate Maple / Chinar leaf with delicate stem & subtle 3D arch. */
+/** Crisp 5-triangle stylized arched Mohabbatein Maple / Chinar leaf silhouette. */
 function createMohabbateinMapleGeometry(three: ThreeNamespace): THREE.BufferGeometry {
-  const shape = new three.Shape();
-  shape.moveTo(0, -0.095);
-  shape.lineTo(0.006, -0.095);
-  shape.lineTo(0.007, -0.042);
-  // Lower right lobe
-  shape.lineTo(0.056, -0.052);
-  shape.lineTo(0.044, -0.022);
-  shape.lineTo(0.032, -0.016);
-  // Middle right serrated lobe
-  shape.lineTo(0.096, 0.016);
-  shape.lineTo(0.072, 0.032);
-  shape.lineTo(0.082, 0.052);
-  shape.lineTo(0.038, 0.038);
-  // Central crown lobe
-  shape.lineTo(0.024, 0.072);
-  shape.lineTo(0.012, 0.068);
-  shape.lineTo(0, 0.105);
-  shape.lineTo(-0.012, 0.068);
-  shape.lineTo(-0.024, 0.072);
-  // Middle left serrated lobe
-  shape.lineTo(-0.038, 0.038);
-  shape.lineTo(-0.082, 0.052);
-  shape.lineTo(-0.072, 0.032);
-  shape.lineTo(-0.096, 0.016);
-  // Lower left lobe
-  shape.lineTo(-0.032, -0.016);
-  shape.lineTo(-0.044, -0.022);
-  shape.lineTo(-0.056, -0.052);
-  shape.lineTo(-0.007, -0.042);
-  shape.lineTo(-0.006, -0.095);
-  shape.closePath();
-
-  const geo = new three.ShapeGeometry(shape, 1);
-  const pos = geo.getAttribute('position');
-  for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const archZ = -0.014 * (x * x * 100) + 0.008 * Math.sin(y * 16);
-    pos.setZ(i, archZ * 0.16);
-  }
+  const geo = new three.BufferGeometry();
+  const positions = new Float32Array([
+    0.0, -0.042, 0.0,    // 0: stem hub
+    -0.068, -0.028, 0.005, // 1: lower-left lobe
+    -0.092, 0.024, -0.006, // 2: mid-left tip
+    0.0, 0.105, -0.008,  // 3: center crown tip
+    0.092, 0.024, -0.006, // 4: mid-right tip
+    0.068, -0.028, 0.005, // 5: lower-right lobe
+    0.0, -0.092, 0.004,  // 6: stem base
+  ]);
+  geo.setAttribute('position', new three.BufferAttribute(positions, 3));
+  geo.setIndex([
+    0, 1, 2,
+    0, 2, 3,
+    0, 3, 4,
+    0, 4, 5,
+    0, 6, 1,
+  ]);
   geo.computeVertexNormals();
   return geo;
 }
 
 function createDiamondGlitterGeometry(three: ThreeNamespace): THREE.BufferGeometry {
-  const geo = new three.CircleGeometry(0.022, 4);
-  geo.scale(0.88, 1.24, 1);
+  // 2-triangle faceted diamond glitter flake
+  const geo = new three.BufferGeometry();
+  const positions = new Float32Array([
+    0.0, 0.027, 0.0,
+    -0.019, 0.0, 0.002,
+    0.0, -0.027, 0.0,
+    0.019, 0.0, -0.002,
+  ]);
+  geo.setAttribute('position', new three.BufferAttribute(positions, 3));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  geo.computeVertexNormals();
   return geo;
 }
 

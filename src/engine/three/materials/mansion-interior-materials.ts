@@ -81,7 +81,7 @@ export function createMansionInteriorMaterials(
 ): MansionInteriorMaterialBundle {
   const wallTexSize = qualityTier === 'performance' ? 128 : 256;
   const trimTexSize = qualityTier === 'performance' ? 256 : 512;
-  const doorTexSize = qualityTier === 'performance' ? 512 : 1024;
+  const doorTexSize = 512;
   const twoPi = Math.PI * 2;
   const aniso = Math.max(1, maxAnisotropy);
 
@@ -115,10 +115,10 @@ export function createMansionInteriorMaterials(
     aniso
   );
 
-  // 2. Polished Cream Marble Tile Floor Texture (1024x1024 procedural matching diagonal inlaid pattern)
+  // 2. Polished Cream Marble Tile Floor Texture (512x512 tiled 7x9 for fast CPU/GPU load)
   const inlaidFloorTex = makeTex(
     three,
-    1024,
+    512,
     (data, s) => {
       const inv = 1 / s;
       for (let y = 0; y < s; y += 1) {
@@ -172,10 +172,10 @@ export function createMansionInteriorMaterials(
     aniso
   );
 
-  // 3. High-Detail Crimson, Navy & Gold Persian Carpet Texture (1024x1024)
+  // 3. High-Detail Crimson, Navy & Gold Persian Carpet Texture (512x512 crisp woven motif)
   const carpetTex = makeTex(
     three,
-    1024,
+    512,
     (data, s) => {
       const inv = 1 / s;
       for (let y = 0; y < s; y += 1) {
@@ -712,8 +712,8 @@ export function createMansionInteriorMaterials(
     envMapIntensity: 0.85,
   });
 
-  // 8. 2048x2048 4K-Tiled Carved Limestone Grain + Tangent-Space Normal + Cavity AO + Roughness Maps
-  const limestoneTexSize = qualityTier === 'performance' ? 1024 : 2048;
+  // 8. Crisp 512x512 Tiled Carved Limestone Grain + Tangent-Space Normal + Cavity AO + Roughness Maps (16x faster boot/upload)
+  const limestoneTexSize = 512;
   const sinX = new Float32Array(limestoneTexSize);
   const cosY = new Float32Array(limestoneTexSize);
   const sinFast = new Float32Array(limestoneTexSize);
