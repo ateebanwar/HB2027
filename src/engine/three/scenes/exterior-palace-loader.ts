@@ -1,8 +1,10 @@
 import type * as THREE from 'three';
+import { SHARED_MOON_SKY_CONFIG } from '@core/contracts/stargazing-room';
 import { loadThreeLoaders, type ThreeNamespace } from '../loader';
 import type { ExteriorMaterialSubset } from '../materials/PbrMaterialLibrary';
 import type { MansionInteriorMaterialBundle } from '../materials/mansion-interior-materials';
 import { mergeStaticGeometries, type MergeGeometryPart } from '../utils/geometry-merge';
+import { createCelestialSkyBundle } from './rooms/celestial-sky-builder';
 
 export interface ExteriorPalaceHandle {
   readonly group: THREE.Group;
@@ -372,15 +374,45 @@ export async function buildExteriorPalace(
         }
         if (!tunedExteriorMats.has(std)) {
           tunedExteriorMats.add(std);
-          std.customProgramCacheKey = () => 'qasr-exterior-royal-cream-v1';
+          std.customProgramCacheKey = () => 'qasr-exterior-night-palace-v1';
           std.onBeforeCompile = (shader) => {
-            shader.fragmentShader = shader.fragmentShader.replace(
-              '#include <map_fragment>',
-              `#include <map_fragment>
-              float extLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-              vec3 extCream = mix(vec3(0.68, 0.61, 0.50), vec3(0.97, 0.93, 0.85), smoothstep(0.06, 0.52, extLum));
-              diffuseColor.rgb = mix(diffuseColor.rgb, extCream, 0.78);`
-            );
+            shader.vertexShader = shader.vertexShader
+              .replace(
+                '#include <common>',
+                `#include <common>
+                varying vec3 vExtWorldPos;`
+              )
+              .replace(
+                '#include <worldpos_vertex>',
+                `#include <worldpos_vertex>
+                vExtWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+              );
+            shader.fragmentShader = shader.fragmentShader
+              .replace(
+                '#include <common>',
+                `#include <common>
+                varying vec3 vExtWorldPos;`
+              )
+              .replace(
+                '#include <map_fragment>',
+                `#include <map_fragment>
+                float extLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+                vec3 extMoonWhite = mix(vec3(0.62, 0.68, 0.78), vec3(0.96, 0.94, 0.89), smoothstep(0.06, 0.52, extLum));
+                diffuseColor.rgb = mix(diffuseColor.rgb, extMoonWhite, 0.78);`
+              )
+              .replace(
+                '#include <emissivemap_fragment>',
+                `#include <emissivemap_fragment>
+                // Warm golden palace facade uplight wash + glowing arched nocturnal windows
+                float upWash = exp(-max(0.0, vExtWorldPos.y + 1.8) * 0.14) * smoothstep(-2.9, -1.6, vExtWorldPos.y);
+                float colBands = pow(max(0.0, cos(vExtWorldPos.x * 0.72)), 4.0);
+                float domeSheen = smoothstep(10.5, 20.5, vExtWorldPos.y) * 0.12;
+                float winDarkness = 1.0 - smoothstep(0.10, 0.28, dot(diffuseColor.rgb, vec3(0.333)));
+                float winHeightMask = smoothstep(-0.8, 0.4, vExtWorldPos.y) * (1.0 - smoothstep(9.2, 11.4, vExtWorldPos.y));
+                float windowGlow = winDarkness * winHeightMask * step(2.6, abs(vExtWorldPos.x));
+                totalEmissiveRadiance += vec3(1.0, 0.81, 0.49) * (upWash * (0.14 + 0.18 * colBands) + windowGlow * 0.46);
+                totalEmissiveRadiance += vec3(0.62, 0.76, 1.0) * domeSheen;`
+              );
           };
         }
         std.needsUpdate = true;
@@ -392,40 +424,18 @@ export async function buildExteriorPalace(
   // Align real carved double doors flush inside exterior.glb's carved central portico archway
   const portalZ = 2.88;
 
-  // 1. Bright Sunlit Golden-Hour Sky Dome + Paved Slate Forecourt Courtyard (Y = -2.84m)
-  const skyUniforms = { uTime: { value: 0 } };
-  const skyGeo = new three.SphereGeometry(135, 24, 16);
-  const skyMat = new three.ShaderMaterial({
-    side: three.BackSide,
-    depthWrite: false,
-    uniforms: skyUniforms,
-    vertexShader: `
-      varying vec3 vDir;
-      void main() {
-        vDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vDir;
-      uniform float uTime;
-
-      void main() {
-        float h = clamp(vDir.y, -0.2, 1.0);
-        vec3 horizon = vec3(0.84, 0.75, 0.62);
-        vec3 midSky = vec3(0.32, 0.49, 0.62);
-        vec3 zenith = vec3(0.09, 0.17, 0.27);
-        vec3 col = mix(horizon, midSky, smoothstep(-0.02, 0.28, h));
-        col = mix(col, zenith, smoothstep(0.28, 0.85, h));
-        float sunGlow = pow(max(0.0, dot(normalize(vDir), normalize(vec3(0.45, 0.35, 0.82)))), 14.0);
-        col += vec3(1.0, 0.88, 0.65) * sunGlow * 0.32;
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
+  // 1. Deep Starry Night Sky Dome + Same-Side Cratered Moon Halo + Constellation Stars
+  const celestialSky = createCelestialSkyBundle(three, {
+    radius: 135,
+    skyHex: SHARED_MOON_SKY_CONFIG.exteriorNightHex,
+    moonAngularScale: 1.25,
+    includeStarCatalog: true,
+    includeUniqueStar: false,
+    includeMeteors: false,
+    includeInscription: false,
   });
-  const skyMesh = new three.Mesh(skyGeo, skyMat);
-  skyMesh.renderOrder = -2;
-  group.add(skyMesh);
+  const skyMesh = celestialSky.skyMesh;
+  group.add(celestialSky.group);
 
   // 4K-Tiled Botanical Estate Grass Ground PBR (2048x2048 multi-octave meadow, clover & dry thatch)
   const turfTexSize = 2048;
@@ -566,6 +576,7 @@ export async function buildExteriorPalace(
     metalness: 0.04,
     envMapIntensity: 0.28,
   });
+  const windTimeUniform = { value: 0 };
   const tuftMat = new three.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
@@ -576,7 +587,7 @@ export async function buildExteriorPalace(
   });
   tuftMat.customProgramCacheKey = () => 'qasr-botanical-grass-wind-v2';
   tuftMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uWindTime = skyUniforms.uTime;
+    shader.uniforms.uWindTime = windTimeUniform;
     shader.vertexShader = `uniform float uWindTime;\n` + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
@@ -755,9 +766,9 @@ export async function buildExteriorPalace(
   treeCrowns.instanceMatrix.needsUpdate = true;
   group.add(treeTrunks, treeCrowns);
 
-  // Exterior Sunlit Golden Daylight + Adaptive PCFSoftShadowMap (1024px mobile / 2048px desktop)
+  // Nocturnal Silver-Blue Moonlight + Warm Golden Facade Architectural Uplights + Adaptive Shadows
   const smSize = options?.shadowMapSize ?? 2048;
-  const extSun = new three.DirectionalLight(0xfff2d6, 2.85);
+  const extSun = new three.DirectionalLight(0xaec8ff, 1.68);
   extSun.position.set(22, 34, 40);
   extSun.castShadow = true;
   extSun.shadow.mapSize.set(smSize, smSize);
@@ -770,10 +781,57 @@ export async function buildExteriorPalace(
   extSun.shadow.bias = -0.0005;
   extSun.shadow.normalBias = 0.028;
 
-  const extHemi = new three.HemisphereLight(0xdceeff, 0x3e6232, 1.05);
-  const extFill = new three.DirectionalLight(0xfff6e8, 0.85);
-  extFill.position.set(-18, 16, 44);
+  const extHemi = new three.HemisphereLight(0x88a8e2, 0x22201b, 1.02);
+  const extFill = new three.DirectionalLight(0xffcf7d, 2.05);
+  extFill.position.set(-14, 12, 42);
   group.add(extSun, extFill, extHemi);
+
+  // Warm Golden Pathway & Stairway Brass Lantern Posts (2 Instanced Draw Calls total)
+  const lampCoords: Array<readonly [number, number, number]> = [
+    [-4.35, groundForecourtY, 15.8],
+    [4.35, groundForecourtY, 15.8],
+    [-4.35, groundForecourtY, 22.0],
+    [4.35, groundForecourtY, 22.0],
+    [-4.35, groundForecourtY, 28.5],
+    [4.35, groundForecourtY, 28.5],
+    [-4.35, groundForecourtY, 35.0],
+    [4.35, groundForecourtY, 35.0],
+    [-4.35, groundForecourtY, 41.5],
+    [4.35, groundForecourtY, 41.5],
+    [-3.88, 1.44, 6.75],
+    [3.88, 1.44, 6.75],
+  ];
+  const lampPostGeo = new three.CylinderGeometry(0.055, 0.095, 1.95, 8);
+  const lampPostMat = new three.MeshStandardMaterial({
+    color: 0x1e2228,
+    metalness: 0.72,
+    roughness: 0.34,
+  });
+  const lampGlassGeo = new three.CylinderGeometry(0.14, 0.11, 0.36, 8);
+  const lampGlassMat = new three.MeshBasicMaterial({
+    color: 0xffd584,
+  });
+  const lampPostsInst = new three.InstancedMesh(lampPostGeo, lampPostMat, lampCoords.length);
+  const lampGlassInst = new three.InstancedMesh(lampGlassGeo, lampGlassMat, lampCoords.length);
+  lampCoords.forEach(([lx, ly, lz], idx) => {
+    const isNewel = ly > -1.0;
+    const postScaleY = isNewel ? 0.34 : 1.0;
+    const postCenterY = isNewel ? ly + 0.28 : ly + 0.98;
+    instDummy.position.set(lx, postCenterY, lz);
+    instDummy.rotation.set(0, 0, 0);
+    instDummy.scale.set(1, postScaleY, 1);
+    instDummy.updateMatrix();
+    lampPostsInst.setMatrixAt(idx, instDummy.matrix);
+
+    const glassY = isNewel ? ly + 0.72 : ly + 2.08;
+    instDummy.position.set(lx, glassY, lz);
+    instDummy.scale.setScalar(1);
+    instDummy.updateMatrix();
+    lampGlassInst.setMatrixAt(idx, instDummy.matrix);
+  });
+  lampPostsInst.instanceMatrix.needsUpdate = true;
+  lampGlassInst.instanceMatrix.needsUpdate = true;
+  group.add(lampPostsInst, lampGlassInst);
 
   // 1B. REBUILT RAZOR-SHARP ARCHITECTURAL EXTERIOR GRAND STAIRCASE (ExteriorGrandStaircase)
   // Replaces blurry AI-melted front steps (z = 13.02m -> 6.90m, y = -2.84m -> 0.00m) + crisp portico terrace
@@ -1172,17 +1230,20 @@ export async function buildExteriorPalace(
     });
   }
 
-  const exteriorStenciledMats = new Set<THREE.Material>([
-    skyMat,
+  const exteriorStenciledMatsList: THREE.Material[] = [
     lawnMat,
     drivewayMat,
     tuftMat,
     hedgeMat,
     treeTrunkMat,
     treeFoliageMat,
+    lampPostMat,
+    lampGlassMat,
     materials.exteriorSandstone,
     materials.carraraMarble,
-  ]);
+  ];
+  celestialSky.setStenciledMaterials(exteriorStenciledMatsList);
+  const exteriorStenciledMats = new Set<THREE.Material>(exteriorStenciledMatsList);
   group.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -1247,11 +1308,13 @@ export async function buildExteriorPalace(
     stencilDepthClearMesh.visible = show;
   }
 
+  const extCamDummy = new three.Vector3(0, 1.65, 38);
+
   function setInteriorLightAttenuation(attenuation01: number): void {
     const t = Math.max(0, Math.min(1, attenuation01));
-    extSun.intensity = 2.85 * (1 - t * 0.88);
-    extFill.intensity = 0.85 * (1 - t * 0.9);
-    extHemi.intensity = 1.05 * (1 - t * 0.86);
+    extSun.intensity = 1.68 * (1 - t * 0.88);
+    extFill.intensity = 2.05 * (1 - t * 0.9);
+    extHemi.intensity = 1.02 * (1 - t * 0.86);
   }
 
   function setExteriorVisible(visible: boolean): void {
@@ -1262,7 +1325,8 @@ export async function buildExteriorPalace(
   }
 
   function update(elapsedSec: number): void {
-    skyUniforms.uTime.value = elapsedSec;
+    windTimeUniform.value = elapsedSec;
+    celestialSky.update(elapsedSec, extCamDummy);
   }
 
   function dispose(): void {
@@ -1279,8 +1343,11 @@ export async function buildExteriorPalace(
     treeFoliageMat.dispose();
     mainDoorWoodMat.dispose();
     mainDoorBrassMat.dispose();
-    skyGeo.dispose();
-    skyMat.dispose();
+    lampPostGeo.dispose();
+    lampPostMat.dispose();
+    lampGlassGeo.dispose();
+    lampGlassMat.dispose();
+    celestialSky.dispose();
     groundGeo.dispose();
     runnerStoneGeo.dispose();
     kerbGeo.dispose();

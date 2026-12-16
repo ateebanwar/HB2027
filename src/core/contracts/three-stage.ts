@@ -1,5 +1,6 @@
 import type { QualityBudget } from './chamber';
 import type { CameraPose } from './spatial';
+import type { StargazingHudSnapshot } from './stargazing-room';
 
 export type ThreeQualityTier = QualityBudget['tier'];
 
@@ -243,6 +244,7 @@ export interface PalaceStageTelemetry {
   readonly preloadComplete?: boolean;
   readonly avatarAnchors?: PalaceAvatarAnchorSnapshot;
   readonly memoryGalleryState?: MemoryGalleryHudSnapshot;
+  readonly stargazingState?: StargazingHudSnapshot;
 }
 
 export interface PalaceAvatarAnchorSnapshot {
@@ -259,6 +261,7 @@ export interface CourtyardInteractionCallbacks {
   readonly onEntranceCelebration?: () => void;
   readonly onBirthdayStageChange?: (stage: BirthdayMomentStage) => void;
   readonly onMemoryGalleryStateChange?: (state: MemoryGalleryHudSnapshot) => void;
+  readonly onStargazingStateChange?: (state: StargazingHudSnapshot) => void;
   readonly onExteriorPhaseChange?: (phase: {
     readonly approachProgress: number;
     readonly gateOpenedByTap: boolean;
@@ -294,6 +297,12 @@ export interface SadarDarwaza3DHandle {
   exitMemoryFocusLock?(): boolean;
   setMemoryVideoReaderOpen?(open: boolean): boolean;
   toggleMemoryVideoPlayback?(): boolean;
+  updateStargazingWishText?(wishText: string): boolean;
+  submitStargazingWishLetter?(wishText: string): boolean;
+  closeStargazingWishLetter?(): boolean;
+  setTelescopeActive?(active: boolean): boolean;
+  panTelescopeView?(deltaYawRad: number, deltaPitchRad: number): boolean;
+  setTelescopeZoom?(zoom: number): boolean;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;
   setAvatarState(state: AvatarCompanionState): void;
   getAvatarState(): AvatarCompanionState;

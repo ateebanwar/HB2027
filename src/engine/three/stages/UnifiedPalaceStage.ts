@@ -5,6 +5,10 @@ import type {
 } from '@core/contracts/chamber';
 import type { CameraPose } from '@core/contracts/spatial';
 import {
+  createInactiveStargazingHudSnapshot,
+  type StargazingHudSnapshot,
+} from '@core/contracts/stargazing-room';
+import {
   THREE_QUALITY_SPECS,
   type AvatarCompanionState,
   type BirthdayMomentStage,
@@ -191,6 +195,10 @@ export async function mountUnifiedPalaceStage(
   };
   let lastMemHud: MemoryGalleryHudSnapshot = INACTIVE_MEMORY_HUD;
   let lastMemHudKey = '';
+  const INACTIVE_STARGAZING_HUD: StargazingHudSnapshot = createInactiveStargazingHudSnapshot();
+  let lastStarHud: StargazingHudSnapshot = INACTIVE_STARGAZING_HUD;
+  let lastStarHudKey = '';
+  let telescopeOverrideActive = false;
   let activeCourtyardCallbacks: CourtyardInteractionCallbacks | undefined = options.courtyardCallbacks;
 
   function isMemoryFocusLocked(): boolean {
@@ -198,15 +206,26 @@ export async function mountUnifiedPalaceStage(
     return Boolean(hud?.focusedFrameId || hud?.videoReaderOpen);
   }
 
+  function isStargazingFocusLocked(): boolean {
+    const starHud = zoneManager?.getActiveRoomHandle()?.getStargazingHudSnapshot?.();
+    return Boolean(starHud?.letterOpen || starHud?.telescopeActive);
+  }
+
   function handleWallTargetArrival(targetId: string): void {
     const room = zoneManager?.getActiveRoomHandle();
     const snap = zoneManager?.getSnapshot();
-    if (!room || snap?.activeRoomId !== 'ROOM_2') return;
-    if (targetId.startsWith('room-act-2-mem-')) {
-      const memId = targetId.replace('room-act-2-', '');
-      room.handleRoomInteract?.({ tapTargetId: targetId, memoryFrameId: memId }, true);
-    } else if (targetId === 'room-act-2-video') {
-      room.handleRoomInteract?.({ tapTargetId: targetId, memoryAction: 'video-frame-tap' }, true);
+    if (!room) return;
+    if (snap?.activeRoomId === 'ROOM_2') {
+      if (targetId.startsWith('room-act-2-mem-')) {
+        const memId = targetId.replace('room-act-2-', '');
+        room.handleRoomInteract?.({ tapTargetId: targetId, memoryFrameId: memId }, true);
+      } else if (targetId === 'room-act-2-video') {
+        room.handleRoomInteract?.({ tapTargetId: targetId, memoryAction: 'video-frame-tap' }, true);
+      }
+      return;
+    }
+    if (snap?.activeRoomId === 'ROOM_3' && targetId.startsWith('room-act-3-')) {
+      room.handleRoomInteract?.({ tapTargetId: targetId }, true);
     }
   }
 
@@ -691,6 +710,25 @@ export async function mountUnifiedPalaceStage(
         reducedMotion,
       });
 
+      const activeRoomPre = zoneManager.getActiveRoomHandle();
+      const telescopePose = activeRoomPre?.getTelescopeCameraPose?.() ?? null;
+      if (telescopePose) {
+        telescopeOverrideActive = true;
+        camera.position.set(telescopePose.x, telescopePose.y, telescopePose.z);
+        camera.rotation.set(telescopePose.pitch, telescopePose.yaw, 0, 'YXZ');
+        if (Math.abs(camera.fov - telescopePose.fov) > 0.05) {
+          camera.fov = telescopePose.fov;
+          camera.updateProjectionMatrix();
+        }
+        camera.updateMatrixWorld();
+      } else if (telescopeOverrideActive) {
+        telescopeOverrideActive = false;
+        if (Math.abs(camera.fov - activeFov) > 0.05) {
+          camera.fov = activeFov;
+          camera.updateProjectionMatrix();
+        }
+      }
+
       zoneManager.syncForFrame(rig, elapsedSec, camera);
       const snap = zoneManager.getSnapshot();
       avatarRig?.syncForZone(snap.activeStreamZone);
@@ -719,6 +757,17 @@ export async function mountUnifiedPalaceStage(
         lastMemHudKey = nextMemKey;
         lastMemHud = nextMemHud;
         activeCourtyardCallbacks?.onMemoryGalleryStateChange?.(nextMemHud);
+      }
+
+      const nextStarHud: StargazingHudSnapshot =
+        snap.activeRoomId === 'ROOM_3' && activeRoom?.getStargazingHudSnapshot
+          ? activeRoom.getStargazingHudSnapshot()
+          : INACTIVE_STARGAZING_HUD;
+      const nextStarKey = `${nextStarHud.active}|${nextStarHud.lanternLit}|${nextStarHud.letterOpen}|${nextStarHud.letterSaved}|${nextStarHud.balconyDoorsOpen}|${nextStarHud.onBalcony}|${nextStarHud.nearTelescope}|${nextStarHud.telescopeActive}|${nextStarHud.telescopeZoom}|${nextStarHud.isStarInFrame}|${Math.round(nextStarHud.gazeProgress01 * 45)}|${nextStarHud.starDescended}|${nextStarHud.skyMessageVisible}|${nextStarHud.wishText.length}`;
+      if (nextStarKey !== lastStarHudKey) {
+        lastStarHudKey = nextStarKey;
+        lastStarHud = nextStarHud;
+        activeCourtyardCallbacks?.onStargazingStateChange?.(nextStarHud);
       }
 
       renderActivePipeline();
@@ -809,15 +858,15 @@ export async function mountUnifiedPalaceStage(
         zoneManager?.applyWingDoorPlaques(entries);
       },
       applyDroneScrollDelta(deltaNormalized: number): void {
-        if (!preloaderUnlocked || isMemoryFocusLocked()) return;
+        if (!preloaderUnlocked || isMemoryFocusLocked() || isStargazingFocusLocked()) return;
         rig?.applyScrollDelta(deltaNormalized);
       },
       applyDroneHorizontalDelta(deltaNormalized: number): void {
-        if (!preloaderUnlocked || isMemoryFocusLocked()) return;
+        if (!preloaderUnlocked || isMemoryFocusLocked() || isStargazingFocusLocked()) return;
         rig?.applyHorizontalDelta(deltaNormalized);
       },
       applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void {
-        if (!preloaderUnlocked || isMemoryFocusLocked()) return;
+        if (!preloaderUnlocked || isMemoryFocusLocked() || isStargazingFocusLocked()) return;
         rig?.applyFppLookDelta(deltaYawRad, deltaPitchRad);
       },
       tapExteriorGate(): boolean {
@@ -938,6 +987,33 @@ export async function mountUnifiedPalaceStage(
                     ? firstHit.userData.memoryFrameId
                     : null) ?? rawTapId
                 );
+              }
+            } else if (typeof firstHit.userData?.stargazingInteract === 'string') {
+              const starKind = firstHit.userData.stargazingInteract;
+              const starSnap = room.getStargazingHudSnapshot?.();
+              if (starKind === 'lantern' || starKind === 'letter') {
+                if (distToTarget <= 5.2 && room.handleRoomInteract?.(firstHit.userData as Record<string, unknown>, false)) {
+                  return rawTapId;
+                }
+                if (rig.walkToWallTarget(rawTapId)) {
+                  return rawTapId;
+                }
+              } else if (starKind === 'telescope') {
+                if (!starSnap?.balconyDoorsOpen) {
+                  return rawTapId;
+                }
+                if (distToTarget <= 2.35 && room.handleRoomInteract?.(firstHit.userData as Record<string, unknown>, false)) {
+                  return rawTapId;
+                }
+                if (rig.walkToWallTarget(rawTapId)) {
+                  return rawTapId;
+                }
+              } else if (starKind === 'balcony-door') {
+                if (starSnap?.balconyDoorsOpen && rig.walkToWallTarget(rawTapId)) {
+                  return rawTapId;
+                }
+                room.handleRoomInteract?.(firstHit.userData as Record<string, unknown>, false);
+                return rawTapId;
               }
             } else if (rig.walkToWallTarget(rawTapId)) {
               return rawTapId;
@@ -1066,6 +1142,24 @@ export async function mountUnifiedPalaceStage(
       toggleMemoryVideoPlayback(): boolean {
         return zoneManager?.getActiveRoomHandle()?.toggleVideoPlayback?.() ?? false;
       },
+      updateStargazingWishText(wishText: string): boolean {
+        return zoneManager?.getActiveRoomHandle()?.updateStargazingWishText?.(wishText) ?? false;
+      },
+      submitStargazingWishLetter(wishText: string): boolean {
+        return zoneManager?.getActiveRoomHandle()?.submitStargazingWishLetter?.(wishText) ?? false;
+      },
+      closeStargazingWishLetter(): boolean {
+        return zoneManager?.getActiveRoomHandle()?.closeStargazingWishLetter?.() ?? false;
+      },
+      setTelescopeActive(active: boolean): boolean {
+        return zoneManager?.getActiveRoomHandle()?.setTelescopeActive?.(active) ?? false;
+      },
+      panTelescopeView(deltaYawRad: number, deltaPitchRad: number): boolean {
+        return zoneManager?.getActiveRoomHandle()?.panTelescopeView?.(deltaYawRad, deltaPitchRad) ?? false;
+      },
+      setTelescopeZoom(zoom: number): boolean {
+        return zoneManager?.getActiveRoomHandle()?.setTelescopeZoom?.(zoom) ?? false;
+      },
       setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void {
         activeCourtyardCallbacks = callbacks;
         rig?.setCallbacks({
@@ -1176,6 +1270,7 @@ export async function mountUnifiedPalaceStage(
           preloadComplete,
           avatarAnchors: avatarRig?.getAnchorSnapshot() ?? hall?.getAvatarAnchorSnapshot(),
           memoryGalleryState: lastMemHud,
+          stargazingState: lastStarHud,
         };
       },
       syncState,

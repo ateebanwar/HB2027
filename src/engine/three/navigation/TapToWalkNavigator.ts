@@ -358,6 +358,33 @@ export function createTapToWalkNavigator(
     const backRightId = `room-br-${suite.actId}`;
     const backCenterId = `room-bc-${suite.actId}`;
 
+    if (suite.actId === 'act-3') {
+      // Compact 4.76m x 4.6m Study Room + Open Balcony nav waypoints anchored to suite foyerEndPos (zLocal = -0.9)
+      const [fx, , fz] = suite.foyerEndPos;
+      const studyRight = 'room-act3-sr';
+      const studyBalDoor = 'room-act3-bal-door';
+      const studyBalMid = 'room-act3-bal-mid';
+      addNode(studyRight, fx + rightX * 1.38 + fwdX * 1.75, suite.roomFloorY, fz + rightZ * 1.38 + fwdZ * 1.75, rZone);
+      addNode(studyBalDoor, fx + fwdX * 3.85, suite.roomFloorY, fz + fwdZ * 3.85, rZone);
+      addNode(studyBalMid, fx + fwdX * 5.65, suite.roomFloorY, fz + fwdZ * 5.65, rZone);
+
+      link(doorNodeId, threshId);
+      link(threshId, foyerEndId);
+      link(foyerEndId, entryId);
+      link(entryId, studyRight);
+      link(studyRight, studyBalDoor);
+      link(studyBalDoor, studyBalMid);
+
+      suiteSideHubMap.set(suite.actId, {
+        entryId,
+        frontRightId: studyRight,
+        midRightId: studyBalDoor,
+        backRightId: studyBalMid,
+        backCenterId: studyBalMid,
+      });
+      continue;
+    }
+
     // Clear right-side corridor inside each 13.5m x 14.5m chamber (bypasses central sofas/desks)
     addNode(frontRightId, cx + rightX * 4.4 - fwdX * 4.6, suite.roomFloorY, cz + rightZ * 4.4 - fwdZ * 4.6, rZone);
     addNode(midRightId, cx + rightX * 4.4, suite.roomFloorY, cz + rightZ * 4.4, rZone);
@@ -444,9 +471,20 @@ export function createTapToWalkNavigator(
 
     const nodeId = `wt-${wt.targetId}`;
     const zone = wt.actId ? `room:${wt.actId}` : wt.floorY >= 3.2 ? 'balcony' : 'ground';
-    addNode(nodeId, wt.standPos[0], wt.standPos[1], wt.standPos[2], zone, wt.actId);
+    addNode(nodeId, wt.standPos[0], wt.standPos[1], wt.standPos[2], zone);
 
     if (wt.actId) {
+      if (wt.actId === 'act-3') {
+        if (wt.targetId === 'room-act-3-lantern' || wt.targetId === 'room-act-3-letter') {
+          link('room-entry-act-3', nodeId);
+          link('room-act3-sr', nodeId);
+        } else {
+          link('room-act3-bal-door', nodeId);
+          link('room-act3-bal-mid', nodeId);
+        }
+        continue;
+      }
+
       if (wt.actId === 'act-2') {
         if (wt.targetId === 'room-act-2-video') {
           link('mem-ring-e', nodeId);
@@ -568,6 +606,8 @@ export function createTapToWalkNavigator(
 
   function inferZoneAtPosition(state: AutoWalkStartState): string {
     if (!state.insideMansion) return 'exterior';
+    let bestSuiteActId: string | null = null;
+    let bestSuiteDist = Infinity;
     for (const suite of suiteDescriptors) {
       const anchor = doorAnchorMap.get(suite.actId);
       if (!anchor) continue;
@@ -583,13 +623,21 @@ export function createTapToWalkNavigator(
         state.x - suite.foyerEndPos[0],
         state.z - suite.foyerEndPos[2]
       );
+      const bestForThisSuite = Math.min(distCenter, distThresh, distFoyer);
+      const floorMatched =
+        Math.abs(state.groundY - suite.roomFloorY) <= 1.85 ||
+        Math.abs(state.groundY - suite.hallFloorY) <= 1.85;
       if (
         (distCenter <= 8.5 || distThresh <= 3.6 || distFoyer <= 2.4) &&
-        (Math.abs(state.groundY - suite.roomFloorY) <= 1.85 ||
-          Math.abs(state.groundY - suite.hallFloorY) <= 1.85)
+        floorMatched &&
+        bestForThisSuite < bestSuiteDist
       ) {
-        return `room:${suite.actId}`;
+        bestSuiteDist = bestForThisSuite;
+        bestSuiteActId = suite.actId;
       }
+    }
+    if (bestSuiteActId) {
+      return `room:${bestSuiteActId}`;
     }
     if (state.groundY >= 3.1) return 'balcony';
     if (state.groundY >= 0.35) {

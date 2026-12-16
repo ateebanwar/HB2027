@@ -23,9 +23,9 @@ export interface PalaceHudProps {
 const ACT_URDU_TITLES: Readonly<Record<string, string>> = {
   'act-1': 'بابِ اول — طلوعِ سحر',
   'act-2': 'بابِ دوم — کہکشاں',
-  'act-3': 'بابِ سوم — آئینہ خانہ',
+  'act-3': 'بابِ سوم — ستاروں کا جہاں',
   'act-4': 'بابِ چہارم — صدائے گمشدہ',
-  'act-5': 'بابِ پنجم — عرشِ نور',
+  'act-5': 'بابِ پنجم — محفلِ غزل',
 };
 
 export function countUserChambersInAct(actId: ActId): number {

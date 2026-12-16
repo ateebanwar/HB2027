@@ -203,6 +203,7 @@ export async function runPalaceStartupPreloadWarmup(params: {
   checkAborted();
 
   await target.prewarmSingleRoom('act-2');
+  await target.prewarmSingleRoom('act-3');
   emit(
     76,
     'Preparing Royal Interiors & Artwork',
@@ -238,6 +239,7 @@ export async function runPalaceStartupPreloadWarmup(params: {
   checkAborted();
 
   await target.warmupSingleZoneShaders('act-2', warmupRenderPass);
+  await target.warmupSingleZoneShaders('act-3', warmupRenderPass);
   emit(99, 'Warming Up GPU Shaders', 'گرافکس شیڈرز تیار کیے جا رہے ہیں', false);
   await nextYieldFrame();
   checkAborted();

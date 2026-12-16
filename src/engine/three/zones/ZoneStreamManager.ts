@@ -701,8 +701,8 @@ export function createZoneStreamManager(params: {
       }
 
       if (scene.fog) {
-        (scene.fog as THREE.FogExp2).color.setHex(0xc2d5e3);
-        (scene.fog as THREE.FogExp2).density = 0.0022;
+        (scene.fog as THREE.FogExp2).color.setHex(0x040814);
+        (scene.fog as THREE.FogExp2).density = 0.0018;
       }
       enforceSingleShadowCaster('EXTERIOR_ESTATE', rs.doorOpenProgress);
       return;
@@ -807,7 +807,8 @@ export function createZoneStreamManager(params: {
             rs.cameraX,
             rs.cameraY,
             rs.cameraZ,
-            grandHallHibernated
+            grandHallHibernated,
+            cam as THREE.PerspectiveCamera
           );
         } else if (wasInsideRoomActId === door.actId && m.signedHallDist >= -0.05) {
           // Stepping back out into GRAND_HALL: restore Hall immediately; close door once >= 1.05m outward
@@ -884,8 +885,8 @@ export function createZoneStreamManager(params: {
     }
 
     if (scene.fog) {
-      (scene.fog as THREE.FogExp2).color.setHex(keepExteriorLive ? 0xd2cbbd : 0x3b3228);
-      (scene.fog as THREE.FogExp2).density = keepExteriorLive ? 0.0012 : 0.0015;
+      (scene.fog as THREE.FogExp2).color.setHex(keepExteriorLive ? 0x0a1122 : 0x3b3228);
+      (scene.fog as THREE.FogExp2).density = keepExteriorLive ? 0.0011 : 0.0015;
     }
 
     const activeZoneKey: SpatialStreamZone =
@@ -937,7 +938,7 @@ export function createZoneStreamManager(params: {
     for (const [actKey, room] of prewarmedRooms.entries()) {
       const activeRoom = zone === actKey;
       // Warm ROOM_2 (act-2) both with GRAND_HALL lights (lights OFF) AND standalone (lights ON) so door opening never recompiles!
-      room.group.visible = activeRoom || (isHall && (actKey === 'act-2' || actKey === 'act-1'));
+      room.group.visible = activeRoom || (isHall && (actKey === 'act-2' || actKey === 'act-1' || actKey === 'act-3'));
       room.setLightsVisible(activeRoom);
       room.setExitDoorVisible(activeRoom);
       room.roomLight.castShadow = false;

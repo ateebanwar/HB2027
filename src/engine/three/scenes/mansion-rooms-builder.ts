@@ -6,6 +6,7 @@ import {
   type HallFramesManifest,
 } from '@core/contracts/hall-frames';
 import { getRoomThemeBlueprint } from '@core/contracts/room-themes';
+import type { StargazingHudSnapshot } from '@core/contracts/stargazing-room';
 import type { MemoryGalleryHudSnapshot } from '@core/contracts/three-stage';
 import type { ThreeNamespace } from '../loader';
 import type { MansionInteriorMaterialBundle } from '../materials/mansion-interior-materials';
@@ -18,6 +19,7 @@ import { mergeStaticGeometries, type MergeGeometryPart } from '../utils/geometry
 import { createDynamicRoyalFrame, type DynamicRoyalFrameHandle } from './dynamic-royal-frame';
 import { buildMemoryGalleryRoom } from './memory-gallery-room';
 import { buildRoyalLibraryRoom } from './rooms/royal-library-room';
+import { buildStargazingStudyRoom } from './rooms/stargazing-study-room';
 import {
   EYE_HEIGHT_M,
   HALL_DOOR_PLACEMENTS,
@@ -78,7 +80,8 @@ export interface MansionSingleRoomHandle {
     camX: number,
     camY: number,
     camZ: number,
-    canAutoTriggerVideo?: boolean
+    canAutoTriggerVideo?: boolean,
+    camera?: THREE.PerspectiveCamera
   ): void;
   handleRoomInteract?(userData: Record<string, unknown>, isAutoArrival?: boolean): boolean;
   getMemoryHudSnapshot?(): MemoryGalleryHudSnapshot;
@@ -87,6 +90,21 @@ export interface MansionSingleRoomHandle {
   exitMemoryFocusLock?(): boolean;
   setMemoryVideoReaderOpen?(open: boolean): boolean;
   toggleVideoPlayback?(): boolean;
+  getStargazingHudSnapshot?(): StargazingHudSnapshot;
+  updateStargazingWishText?(wishText: string): boolean;
+  submitStargazingWishLetter?(wishText: string): boolean;
+  closeStargazingWishLetter?(): boolean;
+  setTelescopeActive?(active: boolean): boolean;
+  panTelescopeView?(deltaYawRad: number, deltaPitchRad: number): boolean;
+  setTelescopeZoom?(zoom: number): boolean;
+  getTelescopeCameraPose?(): {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly yaw: number;
+    readonly pitch: number;
+    readonly fov: number;
+  } | null;
   onRoomEnter?(): void;
   onRoomExit?(): void;
   dispose(): void;
@@ -718,6 +736,9 @@ export function buildSingleSuiteRoom(
   }
   if (door.roomId === 'ROOM_1') {
     return buildRoyalLibraryRoom(three, materials, pbrLib, door, floorOffsetY, options);
+  }
+  if (door.roomId === 'ROOM_3') {
+    return buildStargazingStudyRoom(three, materials, door, floorOffsetY);
   }
   const group = new three.Group();
   group.name = `mansion-suite-${door.roomId}`;

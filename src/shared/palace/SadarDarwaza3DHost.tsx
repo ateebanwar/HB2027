@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { DeviceCapabilities, QualityBudget } from '@core/contracts/chamber';
 import type { CameraPose } from '@core/contracts/spatial';
+import type { StargazingHudSnapshot } from '@core/contracts/stargazing-room';
 import type {
   AvatarCompanionState,
   BirthdayMomentStage,
@@ -46,6 +47,12 @@ export interface SealChargeBridge {
   exitMemoryFocusLock(): boolean;
   setMemoryVideoReaderOpen(open: boolean): boolean;
   toggleMemoryVideoPlayback(): boolean;
+  updateStargazingWishText(wishText: string): boolean;
+  submitStargazingWishLetter(wishText: string): boolean;
+  closeStargazingWishLetter(): boolean;
+  setTelescopeActive(active: boolean): boolean;
+  panTelescopeView(deltaYawRad: number, deltaPitchRad: number): boolean;
+  setTelescopeZoom(zoom: number): boolean;
   setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks): void;
   setAvatarState(state: AvatarCompanionState): void;
   getAvatarState(): AvatarCompanionState;
@@ -77,6 +84,7 @@ export interface SadarDarwaza3DHostProps {
   readonly onEntranceCelebration?: () => void;
   readonly onBirthdayStageChange?: (stage: BirthdayMomentStage) => void;
   readonly onMemoryGalleryStateChange?: (state: MemoryGalleryHudSnapshot) => void;
+  readonly onStargazingStateChange?: (state: StargazingHudSnapshot) => void;
   readonly onExteriorPhaseChange?: CourtyardInteractionCallbacks['onExteriorPhaseChange'];
 }
 
@@ -109,6 +117,7 @@ export function SadarDarwaza3DHost({
   onEntranceCelebration,
   onBirthdayStageChange,
   onMemoryGalleryStateChange,
+  onStargazingStateChange,
   onExteriorPhaseChange,
 }: SadarDarwaza3DHostProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -130,6 +139,7 @@ export function SadarDarwaza3DHost({
   const onEntranceCelebrationRef = useRef(onEntranceCelebration);
   const onBirthdayStageRef = useRef(onBirthdayStageChange);
   const onMemoryGalleryStateRef = useRef(onMemoryGalleryStateChange);
+  const onStargazingStateRef = useRef(onStargazingStateChange);
   const onExteriorPhaseRef = useRef(onExteriorPhaseChange);
 
   const [isReady, setIsReady] = useState(false);
@@ -153,6 +163,7 @@ export function SadarDarwaza3DHost({
     onEntranceCelebrationRef.current = onEntranceCelebration;
     onBirthdayStageRef.current = onBirthdayStageChange;
     onMemoryGalleryStateRef.current = onMemoryGalleryStateChange;
+    onStargazingStateRef.current = onStargazingStateChange;
     onExteriorPhaseRef.current = onExteriorPhaseChange;
 
     const handle = handleRef.current;
@@ -186,6 +197,7 @@ export function SadarDarwaza3DHost({
     onEntranceCelebration,
     onBirthdayStageChange,
     onMemoryGalleryStateChange,
+    onStargazingStateChange,
     onExteriorPhaseChange,
   ]);
 
@@ -298,6 +310,10 @@ export function SadarDarwaza3DHost({
               if (!active) return;
               onMemoryGalleryStateRef.current?.(memState);
             },
+            onStargazingStateChange: (starState) => {
+              if (!active) return;
+              onStargazingStateRef.current?.(starState);
+            },
             onExteriorPhaseChange: (phase) => {
               if (!active) return;
               onExteriorPhaseRef.current?.(phase);
@@ -394,6 +410,24 @@ export function SadarDarwaza3DHost({
             },
             toggleMemoryVideoPlayback() {
               return stageHandle.toggleMemoryVideoPlayback?.() ?? false;
+            },
+            updateStargazingWishText(wishText: string) {
+              return stageHandle.updateStargazingWishText?.(wishText) ?? false;
+            },
+            submitStargazingWishLetter(wishText: string) {
+              return stageHandle.submitStargazingWishLetter?.(wishText) ?? false;
+            },
+            closeStargazingWishLetter() {
+              return stageHandle.closeStargazingWishLetter?.() ?? false;
+            },
+            setTelescopeActive(active: boolean) {
+              return stageHandle.setTelescopeActive?.(active) ?? false;
+            },
+            panTelescopeView(deltaYawRad: number, deltaPitchRad: number) {
+              return stageHandle.panTelescopeView?.(deltaYawRad, deltaPitchRad) ?? false;
+            },
+            setTelescopeZoom(zoom: number) {
+              return stageHandle.setTelescopeZoom?.(zoom) ?? false;
             },
             setCourtyardCallbacks(callbacks: CourtyardInteractionCallbacks) {
               stageHandle.setCourtyardCallbacks(callbacks);

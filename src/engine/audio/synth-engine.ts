@@ -20,7 +20,8 @@ export type ChimeKind =
   | 'complete'
   | 'celebration'
   | 'balloon-pop'
-  | 'letter-unfold';
+  | 'letter-unfold'
+  | 'star-descent';
 
 const NOCTURNAL_SCALE_HZ = [220, 277.18, 329.63, 440] as const;
 const MUTE_RAMP_SEC = 0.18;
@@ -85,6 +86,12 @@ const CHIME_RECIPES: Record<ChimeKind, readonly ChimeStep[]> = {
     { freqHz: 440, delaySec: 0.04, durationSec: 0.24, peakGain: 0.026, waveform: 'sine' },
     { freqHz: 554.37, delaySec: 0.12, durationSec: 0.32, peakGain: 0.028, waveform: 'triangle' },
     { freqHz: 659.25, delaySec: 0.2, durationSec: 0.38, peakGain: 0.024, waveform: 'sine' },
+  ],
+  'star-descent': [
+    { freqHz: 523.25, delaySec: 0.02, durationSec: 0.38, peakGain: 0.038, waveform: 'sine' },
+    { freqHz: 659.25, delaySec: 0.11, durationSec: 0.44, peakGain: 0.04, waveform: 'sine' },
+    { freqHz: 783.99, delaySec: 0.20, durationSec: 0.52, peakGain: 0.036, waveform: 'triangle' },
+    { freqHz: 1046.5, delaySec: 0.31, durationSec: 0.72, peakGain: 0.034, waveform: 'sine' },
   ],
 };
 

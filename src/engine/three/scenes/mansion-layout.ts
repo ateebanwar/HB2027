@@ -131,9 +131,9 @@ export function evaluateCurvedStairPoint(
 export const HALL_DOOR_PLACEMENTS: readonly HallDoorPlacement[] = [
   { actId: 'act-1', roomId: 'ROOM_1', titleUrdu: 'شاہی کتب خانہ', x: -8.8, yBase: 0.0, z: -0.1, rotY: Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
   { actId: 'act-2', roomId: 'ROOM_2', titleUrdu: 'یادوں کی گیلری', x: 3.75, yBase: 0.0, z: -16.78, rotY: 0.0, scale: 0.92, isUpperFloor: false },
-  { actId: 'act-3', roomId: 'ROOM_3', titleUrdu: 'محفلِ غزل', x: 0.0, yBase: 0.0, z: -16.78, rotY: 0.0, scale: 1.0, isUpperFloor: false },
+  { actId: 'act-3', roomId: 'ROOM_3', titleUrdu: 'ستاروں کا جہاں', x: 0.0, yBase: 0.0, z: -16.78, rotY: 0.0, scale: 1.0, isUpperFloor: false },
   { actId: 'act-4', roomId: 'ROOM_4', titleUrdu: 'جشنِ سالگرہ', x: -3.75, yBase: 0.0, z: -16.78, rotY: 0.0, scale: 0.92, isUpperFloor: false },
-  { actId: 'act-5', roomId: 'ROOM_5', titleUrdu: 'ستاروں کا جہاں', x: 8.8, yBase: 0.0, z: -0.1, rotY: -Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
+  { actId: 'act-5', roomId: 'ROOM_5', titleUrdu: 'محفلِ غزل', x: 8.8, yBase: 0.0, z: -0.1, rotY: -Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
   { actId: 'upper-1', roomId: 'ROOM_6', titleUrdu: 'گلشنِ گلاب', x: -8.8, yBase: 3.85, z: -10.2, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
   { actId: 'upper-2', roomId: 'ROOM_7', titleUrdu: 'خطوں کا صندوق', x: -8.8, yBase: 3.85, z: -14.3, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
   { actId: 'upper-3', roomId: 'ROOM_8', titleUrdu: 'شاہی سنیما', x: 8.8, yBase: 3.85, z: -10.2, rotY: -Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
@@ -401,6 +401,38 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
         outerWidth: MEMORY_VIDEO_LOCAL_SLOT.width,
         outerHeight: MEMORY_VIDEO_LOCAL_SLOT.height,
       });
+      continue;
+    }
+
+    if (door.roomId === 'ROOM_3') {
+      const studyTargets: readonly {
+        id: string;
+        titleUrdu: string;
+        localPos: readonly [number, number, number];
+        standLocal: readonly [number, number, number];
+        pitch: number;
+      }[] = [
+        { id: 'room-act-3-lantern', titleUrdu: 'قدیم پیتل کا لیمپ', localPos: [-0.44, 1.0, -2.62], standLocal: [-0.44, 0, -1.62], pitch: -0.26 },
+        { id: 'room-act-3-letter', titleUrdu: 'تمنا نامہ (پُرانا کاغذ)', localPos: [0.18, 0.85, -2.44], standLocal: [0.18, 0, -1.56], pitch: -0.34 },
+        { id: 'room-act-3-balcony-door', titleUrdu: 'شیشے کا بالکونی دروازہ', localPos: [0, 1.5, -4.60], standLocal: [0, 0, -3.75], pitch: 0 },
+        { id: 'room-act-3-telescope', titleUrdu: 'آسمانی دوربین (ٹیلی اسکوپ)', localPos: [0.22, 1.25, -7.25], standLocal: [0.22, 0, -6.50], pitch: 0.28 },
+      ];
+      for (const st of studyTargets) {
+        const targetPos = applyRotYAndPos(st.localPos[0], st.localPos[1], st.localPos[2], sx, sy, sz, door.rotY);
+        const standPos = applyRotYAndPos(st.standLocal[0], 0, st.standLocal[2], sx, sy, sz, door.rotY);
+        targets.push({
+          targetId: st.id,
+          kind: 'frame',
+          actId: door.actId,
+          titleUrdu: st.titleUrdu,
+          floorY: suite.roomFloorY + floorOffsetY,
+          standPos,
+          targetPos,
+          lookYawRad: 0,
+          lookPitchRad: st.pitch,
+          roomFloorY: suite.roomFloorY + floorOffsetY,
+        });
+      }
       continue;
     }
 

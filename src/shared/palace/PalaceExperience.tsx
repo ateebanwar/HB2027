@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { QualityBudget } from '@core/contracts/chamber';
 import type { TeleportTarget } from '@core/contracts/navigation';
 import type { CameraPose } from '@core/contracts/spatial';
+import type { StargazingHudSnapshot } from '@core/contracts/stargazing-room';
 import type {
   BirthdayMomentStage,
   MemoryGalleryHudSnapshot,
@@ -110,8 +111,13 @@ function PalaceStageContent() {
   const [memoryGalleryState, setMemoryGalleryState] = useState<MemoryGalleryHudSnapshot | null>(
     null
   );
+  const [stargazingState, setStargazingState] = useState<StargazingHudSnapshot | null>(null);
   const prevOpenScrollIdRef = useRef<string | null>(null);
   const prevCardFloatingRef = useRef<boolean>(false);
+  const prevLanternLitRef = useRef<boolean>(false);
+  const prevLetterSavedRef = useRef<boolean>(false);
+  const prevStarDescendedRef = useRef<boolean>(false);
+  const prevGazeSecStepRef = useRef<number>(0);
 
   const cameraRef = useRef<CameraController | null>(null);
   const is3DReadyRef = useRef<boolean>(false);
@@ -368,6 +374,54 @@ function PalaceStageContent() {
     sealBridgeRef.current?.toggleMemoryVideoPlayback();
   }, []);
 
+  const handleStargazingStateChange = useCallback(
+    (next: StargazingHudSnapshot) => {
+      setStargazingState(next);
+      if (next.lanternLit && !prevLanternLitRef.current) {
+        playAudioChime('unlock');
+      }
+      if (next.letterSaved && !prevLetterSavedRef.current) {
+        playAudioChime('seal');
+      }
+      const gazeStep = next.isStarInFrame ? Math.floor(next.gazeElapsedSec) : 0;
+      if (gazeStep > prevGazeSecStepRef.current && !next.starDescended) {
+        playAudioChime('seal-tick', gazeStep / 4);
+      }
+      if (next.starDescended && !prevStarDescendedRef.current) {
+        playAudioChime('star-descent');
+      }
+      prevLanternLitRef.current = next.lanternLit;
+      prevLetterSavedRef.current = next.letterSaved;
+      prevStarDescendedRef.current = next.starDescended;
+      prevGazeSecStepRef.current = gazeStep;
+    },
+    [playAudioChime]
+  );
+
+  const handleUpdateStargazingWishText = useCallback((wishText: string) => {
+    sealBridgeRef.current?.updateStargazingWishText(wishText);
+  }, []);
+
+  const handleSubmitStargazingWishLetter = useCallback((wishText: string) => {
+    sealBridgeRef.current?.submitStargazingWishLetter(wishText);
+  }, []);
+
+  const handleCloseStargazingWishLetter = useCallback(() => {
+    sealBridgeRef.current?.closeStargazingWishLetter();
+  }, []);
+
+  const handleSetTelescopeActive = useCallback((active: boolean) => {
+    sealBridgeRef.current?.setTelescopeActive(active);
+  }, []);
+
+  const handlePanTelescopeView = useCallback((deltaYawRad: number, deltaPitchRad: number) => {
+    sealBridgeRef.current?.panTelescopeView(deltaYawRad, deltaPitchRad);
+  }, []);
+
+  const handleSetTelescopeZoom = useCallback((zoom: number) => {
+    sealBridgeRef.current?.setTelescopeZoom(zoom);
+  }, []);
+
   const handleUnfocusDoor = useCallback(() => {
     sealBridgeRef.current?.focusWingDoor(null);
   }, []);
@@ -495,6 +549,7 @@ function PalaceStageContent() {
           onEntranceCelebration={handleEntranceCelebration}
           onBirthdayStageChange={handleBirthdayStageChange}
           onMemoryGalleryStateChange={handleMemoryGalleryStateChange}
+          onStargazingStateChange={handleStargazingStateChange}
           onExteriorPhaseChange={handleExteriorPhaseChange}
         />
 
@@ -683,12 +738,19 @@ function PalaceStageContent() {
             focusedDoor={focusedDoor}
             birthdayStage={birthdayStage}
             memoryGalleryState={memoryGalleryState}
+            stargazingState={stargazingState}
             onCloseBirthdayLetter={handleCloseBirthdayLetter}
             onStepMemoryVideoSlide={handleStepMemoryVideoSlide}
             onSetMemoryCardFloating={handleSetMemoryCardFloating}
             onExitMemoryFocusLock={handleExitMemoryFocusLock}
             onSetMemoryVideoReaderOpen={handleSetMemoryVideoReaderOpen}
             onToggleMemoryVideoPlayback={handleToggleMemoryVideoPlayback}
+            onUpdateStargazingWishText={handleUpdateStargazingWishText}
+            onSubmitStargazingWishLetter={handleSubmitStargazingWishLetter}
+            onCloseStargazingWishLetter={handleCloseStargazingWishLetter}
+            onSetTelescopeActive={handleSetTelescopeActive}
+            onPanTelescopeView={handlePanTelescopeView}
+            onSetTelescopeZoom={handleSetTelescopeZoom}
             onDroneScrollDelta={handleDroneScrollDelta}
             onDroneHorizontalDelta={handleDroneHorizontalDelta}
             onFppLookDelta={handleFppLookDelta}
@@ -707,8 +769,10 @@ function PalaceStageContent() {
           diwan={diwan}
           audioState={audioState}
           suppressTopRightAudio={Boolean(
-            memoryGalleryState?.active &&
-              (memoryGalleryState.focusedFrameId || memoryGalleryState.videoReaderOpen)
+            (memoryGalleryState?.active &&
+              (memoryGalleryState.focusedFrameId || memoryGalleryState.videoReaderOpen)) ||
+              (stargazingState?.active &&
+                (stargazingState.letterOpen || stargazingState.telescopeActive))
           )}
           onUnlockAudio={unlockAudio}
           onToggleMute={setAudioMuted}

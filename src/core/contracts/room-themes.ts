@@ -74,17 +74,19 @@ export const ROOM_THEME_BLUEPRINTS: Readonly<Record<RoomSuiteZoneId, RoomSuiteBl
   ROOM_3: {
     roomId: 'ROOM_3',
     actId: 'act-3',
-    themeKey: 'mehfil-e-ghazal',
-    titleUrdu: 'محفلِ غزل',
-    titleEnglish: 'Ghazal Lounge',
-    accentHex: '#7b2830',
-    furniturePreset: 'lounge',
-    centerpieceAnchorLocal: [0, 0, -7.25],
+    themeKey: 'stargazing-23-jan-2006',
+    titleUrdu: 'ستاروں کا جہاں',
+    titleEnglish: '23 Jan 2006 Stargazing',
+    accentHex: '#183f6b',
+    furniturePreset: 'library',
+    centerpieceAnchorLocal: [0, 0, -2.55],
     wallDisplayZones: [
-      { slotId: 'ghazal-stage-wall', kind: 'wall-bay', localPosition: [0, 0, -14.1], rotYRad: 0 },
+      { slotId: 'constellation-dome-bay', kind: 'wall-bay', localPosition: [0, 0, -5.0], rotYRad: 0 },
     ],
     interactivePropSlots: [
-      { slotId: 'ghazal-vinyl-pedestal', kind: 'interactive-pedestal', localPosition: [-2.4, 0, -7.25], rotYRad: 0 },
+      { slotId: 'study-lantern', kind: 'interactive-pedestal', localPosition: [-0.46, 0.78, -2.55], rotYRad: 0 },
+      { slotId: 'study-wish-letter', kind: 'centerpiece', localPosition: [0.16, 0.78, -2.42], rotYRad: 0 },
+      { slotId: 'balcony-telescope', kind: 'interactive-pedestal', localPosition: [0.22, 0, -7.25], rotYRad: 0 },
     ],
   },
   ROOM_4: {
@@ -106,17 +108,17 @@ export const ROOM_THEME_BLUEPRINTS: Readonly<Record<RoomSuiteZoneId, RoomSuiteBl
   ROOM_5: {
     roomId: 'ROOM_5',
     actId: 'act-5',
-    themeKey: 'stargazing-23-jan-2006',
-    titleUrdu: 'ستاروں کا جہاں',
-    titleEnglish: '23 Jan 2006 Stargazing',
-    accentHex: '#183f6b',
-    furniturePreset: 'library',
+    themeKey: 'mehfil-e-ghazal',
+    titleUrdu: 'محفلِ غزل',
+    titleEnglish: 'Ghazal Lounge',
+    accentHex: '#7b2830',
+    furniturePreset: 'lounge',
     centerpieceAnchorLocal: [0, 0, -7.25],
     wallDisplayZones: [
-      { slotId: 'constellation-dome-bay', kind: 'wall-bay', localPosition: [0, 0, -14.1], rotYRad: 0 },
+      { slotId: 'ghazal-stage-wall', kind: 'wall-bay', localPosition: [0, 0, -14.1], rotYRad: 0 },
     ],
     interactivePropSlots: [
-      { slotId: 'celestial-astrolabe-table', kind: 'centerpiece', localPosition: [0, 0, -7.65], rotYRad: 0 },
+      { slotId: 'ghazal-vinyl-pedestal', kind: 'interactive-pedestal', localPosition: [-2.4, 0, -7.25], rotYRad: 0 },
     ],
   },
   ROOM_6: {
