@@ -66,5 +66,7 @@ export function mergeStaticGeometries(
   merged.setAttribute('position', new three.BufferAttribute(positions, 3));
   merged.setAttribute('normal', new three.BufferAttribute(normals, 3));
   merged.setAttribute('uv', new three.BufferAttribute(uvs, 2));
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
   return merged;
 }

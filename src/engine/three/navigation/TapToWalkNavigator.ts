@@ -9,7 +9,7 @@ import {
   type WallTapTargetSpec,
 } from '../scenes/mansion-layout';
 
-const EYE_HEIGHT = 1.65;
+const EYE_HEIGHT = 1.72;
 const WALK_SPEED_MPS = 4.6;
 const ACCEL_RAMP_SEC = 0.3;
 const VERTICAL_SPRING_OMEGA = 16.0;
@@ -60,7 +60,11 @@ export interface TapToWalkNavigator {
   startWalkToDoor(actId: string, start: AutoWalkStartState): boolean;
   startWalkIntoRoom(actId: string, start: AutoWalkStartState): boolean;
   startWalkOutOfRoom(actId: string, start: AutoWalkStartState): boolean;
-  startWalkToWallTarget(targetId: string, start: AutoWalkStartState): WallTapTargetSpec | null;
+  startWalkToWallTarget(
+    targetId: string,
+    start: AutoWalkStartState,
+    viewport?: { readonly fovDeg: number; readonly aspect: number; readonly outerWidth?: number; readonly outerHeight?: number }
+  ): WallTapTargetSpec | null;
   startWalkToExteriorGate(start: AutoWalkStartState): boolean;
   startWalkOutOfExteriorGate(start: AutoWalkStartState): boolean;
   cancel(): void;
@@ -259,7 +263,7 @@ export function createTapToWalkNavigator(
   const doorAnchorMap = new Map(doorAnchors.map((a) => [a.actId, a]));
 
   for (const anchor of doorAnchors) {
-    const [ax, ay, az] = anchor.worldPosition;
+    const [ax, , az] = anchor.worldPosition;
     const nx = Math.sin(anchor.rotY);
     const nz = Math.cos(anchor.rotY);
     const standOffDist = anchor.isUpperFloor ? 1.85 : 1.95;
@@ -271,7 +275,7 @@ export function createTapToWalkNavigator(
     addNode(doorNodeId, standX, anchor.yBase, standZ, zone);
     doorTargetYawMap.set(anchor.actId, {
       yaw: Math.atan2(nx, nz),
-      pitch: Math.atan2(ay - (anchor.yBase + EYE_HEIGHT), standOffDist),
+      pitch: 0,
       nodeId: doorNodeId,
     });
 
@@ -857,7 +861,7 @@ export function createTapToWalkNavigator(
     const nodePath = solveShortestPath(startNode.id, entryNodeId, start.gateOpenedByTap);
     if (!nodePath) return false;
     const yawInward = Math.atan2(Math.sin(anchor.rotY), Math.cos(anchor.rotY));
-    return activatePath(nodePath, start, yawInward, 0.02, `enter:${actId}`, 'door', actId);
+    return activatePath(nodePath, start, yawInward, 0, `enter:${actId}`, 'door', actId);
   }
 
   function startWalkOutOfRoom(actId: string, start: AutoWalkStartState): boolean {
@@ -869,27 +873,93 @@ export function createTapToWalkNavigator(
     const nodePath = solveShortestPath(startNode.id, info.nodeId, start.gateOpenedByTap);
     if (!nodePath) return false;
     const outwardYaw = Math.atan2(-Math.sin(anchor.rotY), -Math.cos(anchor.rotY));
-    return activatePath(nodePath, start, outwardYaw, 0.04, `exit:${actId}`, 'gate', actId);
+    return activatePath(nodePath, start, outwardYaw, 0, `exit:${actId}`, 'gate', actId);
   }
 
-  function startWalkToWallTarget(targetId: string, start: AutoWalkStartState): WallTapTargetSpec | null {
+  function computeViewportFrameStandPos(
+    target: WallTapTargetSpec,
+    viewport?: { readonly fovDeg: number; readonly aspect: number; readonly outerWidth?: number; readonly outerHeight?: number }
+  ): { readonly standPos: readonly [number, number, number]; readonly standDist: number } {
+    const origDx = target.standPos[0] - target.targetPos[0];
+    const origDz = target.standPos[2] - target.targetPos[2];
+    const origDist = Math.max(0.5, Math.hypot(origDx, origDz));
+    const nx = origDx / origDist;
+    const nz = origDz / origDist;
+    const effW = viewport?.outerWidth ?? target.outerWidth;
+    const effH = viewport?.outerHeight ?? target.outerHeight;
+    if (
+      !viewport ||
+      target.kind !== 'frame' ||
+      target.targetId === 'birthday-balloon' ||
+      !effW ||
+      !effH
+    ) {
+      return { standPos: target.standPos, standDist: origDist };
+    }
+    const vFovRad = three.MathUtils.degToRad(Math.max(30, Math.min(95, viewport.fovDeg)));
+    const halfTanV = Math.tan(vFovRad * 0.5);
+    const halfTanH = halfTanV * Math.max(0.35, viewport.aspect);
+    const totalW = effW + 0.28;
+    const totalH = effH + 0.28;
+    const distForWidth = (totalW * 0.5) / (halfTanH * 0.82);
+    const distForHeight = (totalH * 0.5) / (halfTanV * 0.78);
+    const desired = Math.max(1.65, distForWidth, distForHeight);
+    const maxSafeClearance = physics.computeClearanceDistance(
+      target.targetPos[0],
+      target.floorY,
+      target.targetPos[2],
+      nx,
+      nz,
+      Math.max(origDist, 4.8)
+    );
+    const clampedDist = clamp(desired, 1.65, Math.max(1.65, maxSafeClearance));
+    return {
+      standDist: clampedDist,
+      standPos: [
+        target.targetPos[0] + nx * clampedDist,
+        target.floorY,
+        target.targetPos[2] + nz * clampedDist,
+      ],
+    };
+  }
+
+  function startWalkToWallTarget(
+    targetId: string,
+    start: AutoWalkStartState,
+    viewport?: { readonly fovDeg: number; readonly aspect: number; readonly outerWidth?: number; readonly outerHeight?: number }
+  ): WallTapTargetSpec | null {
     const target = wallTargetMap.get(targetId);
     if (!target) return null;
     const goalNodeId = targetId === 'clock' ? 'b-clock' : `wt-${targetId}`;
+    const goalNode = nodes.get(goalNodeId);
+    const dynamicStand = computeViewportFrameStandPos(target, viewport);
+    if (goalNode && targetId !== 'clock') {
+      const mutableNode = goalNode as { x: number; z: number };
+      mutableNode.x = dynamicStand.standPos[0];
+      mutableNode.z = dynamicStand.standPos[2];
+    }
     const startNode = findBestStartNode(start);
     if (!startNode) return null;
     const nodePath = solveShortestPath(startNode.id, goalNodeId, start.gateOpenedByTap);
     if (!nodePath) return null;
+    const finalPitch = target.kind === 'frame' && target.targetId !== 'birthday-balloon'
+      ? 0
+      : target.lookPitchRad;
+    const resolvedTarget: WallTapTargetSpec = {
+      ...target,
+      standPos: dynamicStand.standPos,
+      lookPitchRad: finalPitch,
+    };
     const ok = activatePath(
       nodePath,
       start,
-      target.lookYawRad,
-      target.lookPitchRad,
-      target.targetId,
-      target.kind,
-      target.actId ?? null
+      resolvedTarget.lookYawRad,
+      finalPitch,
+      resolvedTarget.targetId,
+      resolvedTarget.kind,
+      resolvedTarget.actId ?? null
     );
-    return ok ? target : null;
+    return ok ? resolvedTarget : null;
   }
 
   function startWalkToExteriorGate(start: AutoWalkStartState): boolean {
@@ -898,7 +968,7 @@ export function createTapToWalkNavigator(
     if (!startNode) return false;
     const nodePath = solveShortestPath(startNode.id, 'ext-landing', false);
     if (!nodePath) return false;
-    return activatePath(nodePath, start, 0, 0.08, '__gate__', 'gate', null);
+    return activatePath(nodePath, start, 0, 0, '__gate__', 'gate', null);
   }
 
   function startWalkOutOfExteriorGate(start: AutoWalkStartState): boolean {
@@ -906,7 +976,7 @@ export function createTapToWalkNavigator(
     if (!startNode) return false;
     const nodePath = solveShortestPath(startNode.id, 'ext-stair-base', true);
     if (!nodePath) return false;
-    return activatePath(nodePath, start, Math.PI, -0.02, '__exit_to_garden__', 'gate', null);
+    return activatePath(nodePath, start, Math.PI, 0, '__exit_to_garden__', 'gate', null);
   }
 
   function cancel(): void {
@@ -1061,7 +1131,7 @@ export function createTapToWalkNavigator(
         : clamp(1 - remainingDist / 2.0, 0, 1);
     const blendEase = blendT * blendT * (3 - 2 * blendT);
     const desiredYaw = travelYaw + shortestAngleDelta(travelYaw, finalYawRad) * blendEase;
-    const desiredPitch = finalPitchRad * Math.min(1, blendEase * 1.15);
+    const desiredPitch = finalPitchRad === 0 ? 0 : finalPitchRad * Math.min(1, blendEase * 1.15);
 
     const yawDelta = shortestAngleDelta(curYaw, desiredYaw);
     const pitchDelta = desiredPitch - curPitch;

@@ -4,6 +4,7 @@ import type { ThreeNamespace } from '../loader';
 
 export interface MansionInteriorMaterialBundle {
   readonly creamMarbleWall: THREE.Material;
+  readonly wainscotSilkIvory: THREE.Material;
   readonly suiteWallUpperMat: THREE.Material;
   readonly suiteCeilingMat: THREE.Material;
   readonly suiteWainscotMat: THREE.Material;
@@ -618,33 +619,47 @@ export function createMansionInteriorMaterials(
     aniso
   );
 
-  // Bright Eye-Soothing Glare-Free Pearl-Ivory Venetian Plaster (#f4ede0, roughness 0.76, envMapIntensity 0.54) for GRAND_HALL
+  // Shade 1: Luminous Pearl-Alabaster Venetian Plaster (#faf8f4) for upper Grand Hall & Suite walls
   const creamMarbleWall = new three.MeshStandardMaterial({
-    color: 0xf4ede0,
-    map: creamMarbleTex,
-    roughness: 0.76,
-    metalness: 0.02,
-    envMapIntensity: 0.54,
-  });
-
-  // Luminous Soft Glare-Free Pearl-Ivory Venetian Silk-Plaster (#f4efe6) for All 9 Rooms
-  const suiteWallUpperMat = new three.MeshStandardMaterial({
-    color: 0xf4efe6,
+    color: 0xfaf8f4,
     map: creamMarbleTex,
     normalMap: plasterNormalTex,
-    normalScale: new three.Vector2(0.28, 0.28),
+    normalScale: new three.Vector2(0.24, 0.24),
     roughnessMap: plasterRoughnessTex,
-    roughness: 0.76,
+    roughness: 0.75,
     metalness: 0.02,
-    envMapIntensity: 0.54,
+    envMapIntensity: 0.50,
   });
 
-  // Bright Warm Alabaster Ceiling (#f6f1e8) for Suites
+  // Shade 2: Warm Silk-Ivory Recessed Wainscoting & Arch Niches (#efe9dd) for layered tonal depth
+  const wainscotSilkIvory = new three.MeshStandardMaterial({
+    color: 0xefe9dd,
+    map: creamMarbleTex,
+    normalMap: plasterNormalTex,
+    normalScale: new three.Vector2(0.18, 0.18),
+    roughness: 0.70,
+    metalness: 0.02,
+    envMapIntensity: 0.52,
+  });
+
+  // Shade 1 (Suites): Luminous Pearl-Alabaster Venetian Silk-Plaster (#faf8f4)
+  const suiteWallUpperMat = new three.MeshStandardMaterial({
+    color: 0xfaf8f4,
+    map: creamMarbleTex,
+    normalMap: plasterNormalTex,
+    normalScale: new three.Vector2(0.26, 0.26),
+    roughnessMap: plasterRoughnessTex,
+    roughness: 0.75,
+    metalness: 0.02,
+    envMapIntensity: 0.50,
+  });
+
+  // Shade 4: Soft Alabaster Coffered Ceiling (#f4efe6) for Suites
   const suiteCeilingMat = new three.MeshStandardMaterial({
-    color: 0xf6f1e8,
+    color: 0xf4efe6,
     roughness: 0.76,
     metalness: 0.01,
-    envMapIntensity: 0.48,
+    envMapIntensity: 0.45,
   });
 
   // Honey-Walnut Lower Wainscoting Paneling (#a47452 tonal warmth contrasting softly against ivory walls)
@@ -653,24 +668,25 @@ export function createMansionInteriorMaterials(
     map: walnutTex,
     roughness: 0.34,
     metalness: 0.06,
-    envMapIntensity: 0.72,
+    envMapIntensity: 0.70,
   });
 
+  // Shade 3: Warm Champagne-Limestone Moldings, Dado Rails & Cornices (#e2d7c4)
   const ivoryMolding = new three.MeshStandardMaterial({
-    color: 0xe6dac5,
+    color: 0xe2d7c4,
     map: creamMarbleTex,
-    roughness: 0.54,
+    roughness: 0.52,
     metalness: 0.03,
-    envMapIntensity: 0.75,
+    envMapIntensity: 0.68,
   });
 
-  // Honed Pearl-Ivory Carrara Marble (#eae4d9, roughness 0.20) for Flush Columns & Mantels
+  // Honed Travertine/Calacatta Baseboard Plinths & Columns (#ded4c3, roughness 0.24)
   const carraraMarble = new three.MeshStandardMaterial({
-    color: 0xeae4d9,
+    color: 0xded4c3,
     map: carraraTex,
-    roughness: 0.2,
+    roughness: 0.24,
     metalness: 0.04,
-    envMapIntensity: 0.92,
+    envMapIntensity: 0.85,
   });
 
   // Radiant Pearl-White Thassos Marble (#f8f5ee, roughness 0.15, clearcoat 0.7) for Staircases
@@ -824,13 +840,14 @@ export function createMansionInteriorMaterials(
     envMapIntensity: 0.38,
   });
 
+  // Brushed Champagne-Gold Trim (#d4af37)
   const brushedBrass = new three.MeshStandardMaterial({
-    color: 0xe6bf65,
-    metalness: 0.9,
-    roughness: 0.2,
-    envMapIntensity: 1.45,
+    color: 0xd4af37,
+    metalness: 0.85,
+    roughness: 0.25,
+    envMapIntensity: 1.25,
     emissive: 0x3b2a08,
-    emissiveIntensity: 0.14,
+    emissiveIntensity: 0.08,
   });
 
   const wroughtIron = new three.MeshStandardMaterial({
@@ -972,21 +989,21 @@ export function createMansionInteriorMaterials(
 
   const chandelierCrystal = new three.MeshPhysicalMaterial({
     color: 0xfff8eb,
-    metalness: 0.24,
-    roughness: 0.04,
-    ior: 1.55,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-    reflectivity: 1.0,
+    metalness: 0.2,
+    roughness: 0.08,
+    ior: 1.52,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.06,
+    reflectivity: 0.9,
     transparent: true,
-    opacity: 0.9,
-    envMapIntensity: 2.35,
-    emissive: 0xffe2a8,
-    emissiveIntensity: 0.48,
+    opacity: 0.88,
+    envMapIntensity: 1.55,
+    emissive: 0xffe0a2,
+    emissiveIntensity: 0.24,
   });
 
   const warmBulbEmissive = new three.MeshBasicMaterial({
-    color: 0xffecc8,
+    color: 0xf4dca8,
   });
 
   const coveLightEmissive = new three.MeshBasicMaterial({
@@ -1079,6 +1096,7 @@ export function createMansionInteriorMaterials(
 
   const stencilControlledMaterials: THREE.Material[] = [
     creamMarbleWall,
+    wainscotSilkIvory,
     suiteWallUpperMat,
     suiteCeilingMat,
     suiteWainscotMat,
@@ -1157,6 +1175,7 @@ export function createMansionInteriorMaterials(
 
   return {
     creamMarbleWall,
+    wainscotSilkIvory,
     suiteWallUpperMat,
     suiteCeilingMat,
     suiteWainscotMat,

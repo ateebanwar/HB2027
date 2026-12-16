@@ -177,7 +177,7 @@ export function buildPhotorealisticRoomShell(
   const suiteH = SUITE_HEIGHT;
   const sinD = Math.sin(door.rotY);
   const cosD = Math.cos(door.rotY);
-  const foyerDepth = isSideDoor ? 3.0 : 0.0;
+  const foyerDepth = isSideDoor ? 3.0 : 2.2;
   const suiteFloorRelY = isUpper ? 1.4 : 0.0;
   const worldRoomFloorY = door.yBase + suiteFloorRelY;
   const lateralX = SUITE_LATERAL_OFFSETS[door.actId] ?? 0;
@@ -328,9 +328,24 @@ export function buildPhotorealisticRoomShell(
       matrix: doorFrameMat.clone().multiply(composeLocal(0, -0.07, -1.3)),
     });
   } else {
+    const vestibuleLen = foyerDepth;
+    const vestibuleCenterZ = -vestibuleLen * 0.5;
+    floorParts.push({
+      geometry: new three.BoxGeometry(2.3, 0.16, vestibuleLen + 0.25),
+      matrix: doorFrameMat.clone().multiply(composeLocal(0, -0.08, vestibuleCenterZ)),
+    });
+    wallParts.push(
+      { geometry: new three.BoxGeometry(vestibuleLen + 0.25, 3.55, 0.2), matrix: doorFrameMat.clone().multiply(composeLocal(-1.18, 1.775, vestibuleCenterZ, Math.PI * 0.5)) },
+      { geometry: new three.BoxGeometry(vestibuleLen + 0.25, 3.55, 0.2), matrix: doorFrameMat.clone().multiply(composeLocal(1.18, 1.775, vestibuleCenterZ, Math.PI * 0.5)) },
+      { geometry: new three.BoxGeometry(2.5, 0.16, vestibuleLen + 0.25), matrix: doorFrameMat.clone().multiply(composeLocal(0, 3.63, vestibuleCenterZ)) }
+    );
+    obstacleParts.push(
+      { geometry: new three.BoxGeometry(0.28, 3.55, vestibuleLen + 0.25), matrix: doorFrameMat.clone().multiply(composeLocal(-1.18, 1.775, vestibuleCenterZ)) },
+      { geometry: new three.BoxGeometry(0.28, 3.55, vestibuleLen + 0.25), matrix: doorFrameMat.clone().multiply(composeLocal(1.18, 1.775, vestibuleCenterZ)) }
+    );
     walkableParts.push({
-      geometry: new three.BoxGeometry(2.2, 0.14, 1.6),
-      matrix: doorFrameMat.clone().multiply(composeLocal(0, -0.06, 0.15)),
+      geometry: new three.BoxGeometry(2.3, 0.14, vestibuleLen + 1.0),
+      matrix: doorFrameMat.clone().multiply(composeLocal(0, -0.06, vestibuleCenterZ + 0.2)),
     });
   }
 
@@ -516,14 +531,22 @@ export function buildPhotorealisticRoomShell(
   hvRightWall.position.set(door.x + sinD * (1.8 * ds) + cosD * 2.1, door.yBase + 2.0 * ds, door.z + cosD * (1.8 * ds) - sinD * 2.1);
   hvRightWall.rotation.y = door.rotY;
   hvRightWall.scale.set(0.14, 4.2, 3.8);
-  hallVistaGroup.add(hvBackWall, hvFloor, hvLeftWall, hvRightWall);
+  const hvCeiling = new three.Mesh(tapBoxGeo, materials.suiteCeilingMat);
+  hvCeiling.position.set(door.x + sinD * (1.8 * ds), door.yBase + 3.65 * ds, door.z + cosD * (1.8 * ds));
+  hvCeiling.rotation.y = door.rotY;
+  hvCeiling.scale.set(4.4, 0.14, 3.8);
+  hallVistaGroup.add(hvBackWall, hvFloor, hvCeiling, hvLeftWall, hvRightWall);
+  for (const child of hallVistaGroup.children) {
+    child.frustumCulled = false;
+  }
+  hallVistaGroup.frustumCulled = false;
   hallVistaGroup.visible = false;
   group.add(hallVistaGroup);
 
   const roomExitHitMesh = new three.Mesh(tapBoxGeo, wallTapHitMat);
   roomExitHitMesh.position.set(
     door.x - sinD * (0.36 * ds),
-    door.yBase + 1.65 * ds,
+    door.yBase + 1.72 * ds,
     door.z - cosD * (0.36 * ds)
   );
   roomExitHitMesh.rotation.y = door.rotY;
@@ -535,15 +558,15 @@ export function buildPhotorealisticRoomShell(
   // Invariant 3-light glare-free room rig
   const roomShadowSize = options?.shadowMapSize ?? 1024;
   vTmp.set(0, suiteH - 0.85, midZ).applyMatrix4(suiteOriginMat);
-  const roomLight = new three.PointLight(0xffdf9e, 64, 36, 2.0);
+  const roomLight = new three.PointLight(0xffdf9e, 52, 36, 2.0);
   roomLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomLight.castShadow = false;
   roomLight.shadow.mapSize.set(roomShadowSize, roomShadowSize);
   roomLight.shadow.bias = -0.0008;
 
-  const roomFillHemi = new three.HemisphereLight(0xfff8eb, 0xd8c7ab, 1.02);
+  const roomFillHemi = new three.HemisphereLight(0xfff8eb, 0xd8c7ab, 0.96);
   vTmp.set(-halfW * 0.45, suiteH - 1.15, -SUITE_DEPTH * 0.72).applyMatrix4(suiteOriginMat);
-  const roomAccentLight = new three.PointLight(0xffdf9e, 24, 24, 2.0);
+  const roomAccentLight = new three.PointLight(0xffdf9e, 18, 24, 2.0);
   roomAccentLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomAccentLight.castShadow = false;
   const roomLightsGroup = new three.Group();

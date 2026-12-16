@@ -285,14 +285,20 @@ export function PalaceProvider({
       setClockDate(new Date());
       setAudioState(synthEngine.syncEnvironment());
 
-      const hashLocation = window.location.hash
-        ? decodeLocationHash(window.location.hash, topology)
-        : null;
+      const searchParams = new URLSearchParams(window.location.search);
+      const explicitZone = searchParams.get('zone');
+      const hashLocation =
+        explicitZone && window.location.hash
+          ? decodeLocationHash(window.location.hash, topology)
+          : null;
 
-      // Always initialize on `/` strictly at the distant exterior estate gate unless explicit hash deep-link exists
-      const initialTarget = hashLocation ?? ({ level: 'gate' } as const);
+      // Always initialize on `/` strictly at the distant exterior estate gate unless explicit `?zone=` debug param exists
+      const initialTarget =
+        explicitZone === 'courtyard'
+          ? hashLocation ?? ({ level: 'courtyard' } as const)
+          : hashLocation ?? ({ level: 'gate' } as const);
 
-      if (!isHistorySnapshot(window.history.state)) {
+      if (!explicitZone || !isHistorySnapshot(window.history.state)) {
         const chain = buildAncestorChain(initialTarget);
         chain.forEach((loc, idx) => {
           syncBrowserHistory(loc, idx === 0 ? 'replace' : 'push');

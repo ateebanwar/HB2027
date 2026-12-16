@@ -72,7 +72,7 @@ export interface MansionTourCameraRig {
   walkToWingDoor(actId: string): boolean;
   walkIntoRoom(actId: string): boolean;
   walkOutOfRoom(actId: string): boolean;
-  walkToWallTarget(targetId: string): boolean;
+  walkToWallTarget(targetId: string, dims?: { readonly outerWidth?: number; readonly outerHeight?: number }): boolean;
   walkToExteriorGate(): boolean;
   walkOutOfExteriorGate(): boolean;
   cancelAutoWalk(): void;
@@ -85,7 +85,7 @@ export interface MansionTourCameraRig {
   update(camera: THREE.PerspectiveCamera, input: MansionTourRigUpdateInput): MansionTourRigState;
 }
 
-const EYE_HEIGHT = 1.65;
+const EYE_HEIGHT = 1.72;
 const BALCONY_THRESHOLD_Y = 2.75;
 const BALCONY_DECK_Y = 3.85;
 const MIN_PITCH_RAD = (-80 * Math.PI) / 180;
@@ -168,11 +168,13 @@ export function createMansionTourCameraRig(
   let cumulativeWalkDist = 0;
   let gaitBobAmp = 0;
 
-  // Unrestricted 360-deg horizontal yaw + deep vertical pitch everywhere
+  // Unrestricted 360-deg horizontal yaw + dead-level 0-rad default horizon pitch
   let targetYaw = 0;
   let smoothYaw = 0;
-  let targetPitch = 0.06;
-  let smoothPitch = 0.06;
+  let targetPitch = 0;
+  let smoothPitch = 0;
+  let lastBaseFov = 64;
+  let lastAspect = 1.6;
 
   let floorLevel: PalaceFloorLevel = 'exterior';
   let onStaircase = false;
@@ -366,11 +368,19 @@ export function createMansionTourCameraRig(
     return navigator.startWalkOutOfRoom(actId, currentWalkStartState());
   }
 
-  function walkToWallTarget(targetId: string): boolean {
+  function walkToWallTarget(
+    targetId: string,
+    dims?: { readonly outerWidth?: number; readonly outerHeight?: number }
+  ): boolean {
     if (!navigator) return false;
     hasUserWalked = true;
     walkVelocity = 0;
-    const spec = navigator.startWalkToWallTarget(targetId, currentWalkStartState());
+    const spec = navigator.startWalkToWallTarget(targetId, currentWalkStartState(), {
+      fovDeg: lastBaseFov,
+      aspect: lastAspect,
+      outerWidth: dims?.outerWidth,
+      outerHeight: dims?.outerHeight,
+    });
     if (!spec) return false;
     focusedDoor = null;
     callbacks.onFocusedDoorChange?.(null, spec.titleUrdu);
@@ -520,8 +530,8 @@ export function createMansionTourCameraRig(
 
     targetYaw = 0;
     smoothYaw = 0;
-    targetPitch = 0.08;
-    smoothPitch = 0.08;
+    targetPitch = 0;
+    smoothPitch = 0;
     emitExteriorPhase();
   }
 
@@ -562,8 +572,8 @@ export function createMansionTourCameraRig(
 
     targetYaw = 0;
     smoothYaw = 0;
-    targetPitch = 0.06;
-    smoothPitch = 0.06;
+    targetPitch = 0;
+    smoothPitch = 0;
     emitExteriorPhase();
   }
 
@@ -595,6 +605,8 @@ export function createMansionTourCameraRig(
     input: MansionTourRigUpdateInput
   ): MansionTourRigState {
     const dt = clamp(input.dtSec, 0.001, 0.05);
+    lastBaseFov = input.baseFov;
+    lastAspect = input.aspect;
 
     const nextResponsiveSpawnZ = computeResponsiveSpawnZ(input.baseFov, input.aspect);
     if (!insideMansion && !hasUserWalked && !(navigator?.isActive()) && Math.abs(targetPosX) < 0.25 && Math.abs(walkVelocity) < 0.05) {

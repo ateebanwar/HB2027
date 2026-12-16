@@ -18,6 +18,7 @@ export interface ExteriorPhaseSnapshot {
 
 export interface SadarDarwazaShellProps {
   readonly is3DReady: boolean;
+  readonly isInteractiveUnlocked?: boolean;
   readonly isExitingToGate?: boolean;
   readonly cameraPose: CameraPose;
   readonly stageMetrics: StageMetrics;
@@ -40,6 +41,7 @@ export interface SadarDarwazaShellProps {
  */
 export function SadarDarwazaShell({
   is3DReady,
+  isInteractiveUnlocked = true,
   isExitingToGate = false,
   reducedMotion,
   exteriorPhase,
@@ -67,6 +69,7 @@ export function SadarDarwazaShell({
   };
 
   const startHoldWalk = (sign: 1 | -1) => {
+    if (!isInteractiveUnlocked) return;
     onUnlockStart();
     stopHoldWalk();
     let lastTs = performance.now();
@@ -88,7 +91,7 @@ export function SadarDarwazaShell({
 
   useEffect(() => {
     const el = surfaceRef.current;
-    if (!el || !is3DReady) return;
+    if (!el || !is3DReady || !isInteractiveUnlocked) return;
 
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
@@ -138,9 +141,10 @@ export function SadarDarwazaShell({
       el.removeEventListener('touchmove', handleTouchMove);
       el.removeEventListener('touchend', handleTouchEnd);
     };
-  }, [is3DReady, sealBridgeRef]);
+  }, [is3DReady, isInteractiveUnlocked, sealBridgeRef]);
 
   const handleTapOpenGate = () => {
+    if (!isInteractiveUnlocked) return;
     onUnlockStart();
     const toggled = sealBridgeRef.current?.toggleExteriorGate() ?? false;
     if (toggled) {
@@ -176,9 +180,10 @@ export function SadarDarwazaShell({
           className="fixed inset-0 z-10 touch-none select-none"
           style={{
             opacity: isExitingToGate ? 0 : 1,
-            pointerEvents: isExitingToGate ? 'none' : 'auto',
+            pointerEvents: isExitingToGate || !isInteractiveUnlocked ? 'none' : 'auto',
           }}
           onPointerDown={(e) => {
+            if (!isInteractiveUnlocked) return;
             onUnlockStart();
             if (twoFingerRef.current !== null) return;
             getJoystick().onPointerDown(e.pointerId, e.clientX, e.clientY, e.timeStamp);
@@ -188,7 +193,7 @@ export function SadarDarwazaShell({
             } catch {}
           }}
           onPointerMove={(e) => {
-            if (twoFingerRef.current !== null) return;
+            if (!isInteractiveUnlocked || twoFingerRef.current !== null) return;
             const res = getJoystick().onPointerMove(
               e.pointerId,
               e.clientX,
@@ -209,6 +214,7 @@ export function SadarDarwazaShell({
             }
           }}
           onPointerUp={(e) => {
+            if (!isInteractiveUnlocked) return;
             onUnlockStart();
             try {
               if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {

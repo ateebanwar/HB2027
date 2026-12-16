@@ -24,11 +24,11 @@ export interface MemoryVideoLocalSlotSpec {
 
 export const MEMORY_ROOM_FRAME_WIDTH = 1.88;
 export const MEMORY_ROOM_FRAME_HEIGHT = 1.46;
-export const MEMORY_ROOM_FRAME_EYE_Y = 2.12;
+export const MEMORY_ROOM_FRAME_EYE_Y = 1.72;
 
 export const MEMORY_ROOM_VIDEO_WIDTH = 3.6;
 export const MEMORY_ROOM_VIDEO_HEIGHT = 2.15;
-export const MEMORY_ROOM_VIDEO_EYE_Y = 2.38;
+export const MEMORY_ROOM_VIDEO_EYE_Y = 1.92;
 
 /**
  * Single source of truth for all 12 eye-level couple frames across 3 walls

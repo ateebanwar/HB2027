@@ -32,6 +32,7 @@ export interface SealChargeBridge {
   startFlyThrough(options?: GateFlyThroughOptions): boolean;
   flyBackToGate(options?: FlyBackToGateOptions): boolean;
   syncPalaceZone(zone: 'gate' | 'courtyard'): void;
+  setPreloaderUnlocked?(unlocked: boolean): void;
   applyDroneScrollDelta(deltaNormalized: number): void;
   applyDroneHorizontalDelta(deltaNormalized: number): void;
   applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void;
@@ -351,6 +352,9 @@ export function SadarDarwaza3DHost({
             },
             syncPalaceZone(zone: 'gate' | 'courtyard') {
               stageHandle.syncPalaceZone(zone);
+            },
+            setPreloaderUnlocked(unlocked: boolean) {
+              stageHandle.setPreloaderUnlocked?.(unlocked);
             },
             applyDroneScrollDelta(deltaNormalized: number) {
               stageHandle.applyDroneScrollDelta(deltaNormalized);

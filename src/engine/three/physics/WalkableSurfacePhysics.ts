@@ -24,6 +24,14 @@ export interface WalkableSurfacePhysics {
     floorY2: number,
     z2: number
   ): boolean;
+  computeClearanceDistance(
+    originX: number,
+    floorY: number,
+    originZ: number,
+    dirX: number,
+    dirZ: number,
+    maxDist: number
+  ): number;
   resolveMove(
     curX: number,
     curFloorY: number,
@@ -36,7 +44,7 @@ export interface WalkableSurfacePhysics {
   dispose(): void;
 }
 
-const EYE_HEIGHT_METERS = 1.65;
+const EYE_HEIGHT_METERS = 1.72;
 const WAIST_RAY_HEIGHT = 0.95;
 const BODY_RADIUS = 0.42;
 
@@ -321,6 +329,41 @@ export function createWalkableSurfacePhysics(three: ThreeNamespace): WalkableSur
     };
   }
 
+  function computeClearanceDistance(
+    originX: number,
+    floorY: number,
+    originZ: number,
+    dirX: number,
+    dirZ: number,
+    maxDist: number
+  ): number {
+    const len = Math.hypot(dirX, dirZ);
+    if (len < 1e-5 || obstacleBounded.length === 0) return maxDist;
+    const nx = dirX / len;
+    const nz = dirZ / len;
+    originTmp.set(originX + nx * 0.45, floorY + WAIST_RAY_HEIGHT, originZ + nz * 0.45);
+    dirTmp.set(nx, 0, nz);
+    wallRay.set(originTmp, dirTmp);
+    wallRay.near = 0.01;
+    wallRay.far = maxDist + 0.65;
+    rayTmp.set(originTmp, dirTmp);
+
+    let closestDist = maxDist;
+    for (const entry of obstacleBounded) {
+      if (!entry.box.isEmpty() && !rayTmp.intersectsBox(entry.box)) {
+        continue;
+      }
+      const hits = wallRay.intersectObject(entry.obj, true);
+      for (const h of hits) {
+        const safeDist = Math.max(0.95, 0.45 + h.distance - 0.58);
+        if (safeDist < closestDist) {
+          closestDist = safeDist;
+        }
+      }
+    }
+    return closestDist;
+  }
+
   return {
     addWalkable: (obj) => addUnique(walkableList, walkableBounded, obj),
     removeWalkable: (obj) => removeItem(walkableList, walkableBounded, obj),
@@ -328,6 +371,7 @@ export function createWalkableSurfacePhysics(three: ThreeNamespace): WalkableSur
     removeObstacle: (obj) => removeItem(obstacleList, obstacleBounded, obj),
     sampleGroundY: (x, y, z) => sampleGroundY(x, y, z),
     hasClearSegment,
+    computeClearanceDistance,
     resolveMove,
     dispose(): void {
       walkableList.length = 0;

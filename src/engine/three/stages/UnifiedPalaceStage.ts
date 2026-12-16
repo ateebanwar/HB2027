@@ -140,6 +140,7 @@ export async function mountUnifiedPalaceStage(
   let compileMode: ThreeCompileMode = 'skipped';
   let preloadPercent = 0;
   let preloadComplete = false;
+  let preloaderUnlocked = false;
   let disposed = false;
 
   const sandbox = createChamberSandbox('unified-palace-3d');
@@ -238,7 +239,8 @@ export async function mountUnifiedPalaceStage(
       overrideZoneKind === 'portal-stencil' ||
       (overrideZoneKind === undefined && (zoneManager?.isStencilActive() ?? false));
     if (bloomPass) {
-      bloomPass.enabled = qualityTier !== 'performance';
+      // Eliminate blinding mobile bloom glare ("chaka-chond") on smartphones; keep subtle accent bloom on desktop only
+      bloomPass.enabled = qualityTier !== 'performance' && viewportW > 768;
     }
     if (composer && !stencilNow) {
       composer.render();
@@ -300,6 +302,7 @@ export async function mountUnifiedPalaceStage(
 
     lease.renderer.setPixelRatio(appliedDpr);
     lease.renderer.setSize(w, h, false);
+    lease.renderer.toneMappingExposure = w <= 768 ? 0.86 : 0.90;
     if (composer) {
       composer.setPixelRatio(appliedDpr);
       composer.setSize(w, h);
@@ -310,7 +313,7 @@ export async function mountUnifiedPalaceStage(
     const postH = Math.max(1, Math.floor(h * postScale));
 
     if (bloomPass) {
-      bloomPass.enabled = qualityTier !== 'performance';
+      bloomPass.enabled = qualityTier !== 'performance' && w > 768;
       bloomPass.setSize(postW, postH);
     }
     zoneManager?.resize(w, h, appliedDpr);
@@ -432,14 +435,17 @@ export async function mountUnifiedPalaceStage(
     raycaster = new three.Raycaster();
     rayPointer = new three.Vector2();
 
+    const initViewportW = Math.max(1, container.clientWidth || options.capabilities.viewportWidth || 390);
+    const initViewportH = Math.max(1, container.clientHeight || options.capabilities.viewportHeight || 844);
+    const initExposure = initViewportW <= 768 ? 0.86 : 0.90;
     const spec = THREE_QUALITY_SPECS[qualityTier];
     lease = acquireSharedRenderer(three, container, {
       antialias: spec.antialias,
       pixelRatio: appliedDpr,
-      toneMappingExposure: 0.92,
+      toneMappingExposure: initExposure,
     });
     lease.renderer.toneMapping = three.ACESFilmicToneMapping;
-    lease.renderer.toneMappingExposure = 0.92;
+    lease.renderer.toneMappingExposure = initExposure;
     lease.renderer.outputColorSpace = three.SRGBColorSpace;
     // Keep shadowMap.enabled invariant from boot so Three.js NEVER recompiles USE_SHADOWMAP shaders mid-walk!
     lease.renderer.shadowMap.enabled = true;
@@ -448,11 +454,11 @@ export async function mountUnifiedPalaceStage(
     lease.renderer.shadowMap.needsUpdate = true;
     lease.renderer.setPixelRatio(appliedDpr);
 
-    viewportW = Math.max(1, container.clientWidth || options.capabilities.viewportWidth || 390);
-    viewportH = Math.max(1, container.clientHeight || options.capabilities.viewportHeight || 844);
+    viewportW = initViewportW;
+    viewportH = initViewportH;
     activeFov = computeWideFppFov(viewportW, viewportH);
 
-    camera = new three.PerspectiveCamera(activeFov, viewportW / viewportH, 0.08, 220);
+    camera = new three.PerspectiveCamera(activeFov, viewportW / viewportH, 0.12, 220);
     scene = new three.Scene();
     scene.background = new three.Color(0x0b161f);
     scene.fog = new three.FogExp2(0x16242f, 0.0045);
@@ -482,11 +488,11 @@ export async function mountUnifiedPalaceStage(
 
     bloomPass = new extras.UnrealBloomPass(
       new three.Vector2(postW, postH),
-      0.24,
-      0.38,
-      0.95
+      0.14,
+      0.32,
+      0.96
     );
-    bloomPass.enabled = qualityTier !== 'performance';
+    bloomPass.enabled = qualityTier !== 'performance' && viewportW > 768;
     outputPass = new extras.OutputPass();
 
     composer.addPass(baseRenderPass);
@@ -521,29 +527,29 @@ export async function mountUnifiedPalaceStage(
     });
 
     traceStep('loading-active-zone');
-    camera.position.set(0, 1.65, 36);
-    camera.lookAt(0, 1.65, 0);
+    camera.position.set(0, 1.72, 36);
+    camera.lookAt(0, 1.72, 0);
     camera.updateMatrixWorld();
     await zoneManager.initForZone(activeZone === 'courtyard' ? 'courtyard' : 'gate', {
       warmupRenderPass: (zoneKind, roomLook) => {
         if (zoneKind === 'hall' || zoneKind === 'portal-stencil' || zoneKind === 'threshold-overlap') {
-          camera?.position.set(0, 1.65, zoneKind === 'portal-stencil' ? 5.2 : -1.5);
-          camera?.lookAt(0, 1.65, -10.0);
+          camera?.position.set(0, 1.72, zoneKind === 'portal-stencil' ? 5.2 : -1.5);
+          camera?.lookAt(0, 1.72, -10.0);
           camera?.updateMatrixWorld();
           avatarRig?.syncForZone('GRAND_HALL');
           avatarRig?.setState('entrance_welcome');
           avatarRig?.update(0.016);
           renderActivePipeline(zoneKind);
           if (zoneKind === 'hall' || zoneKind === 'threshold-overlap') {
-            camera?.position.set(0, 1.65, -4.5);
-            camera?.lookAt(0, 1.65, 3.0);
+            camera?.position.set(0, 1.72, -4.5);
+            camera?.lookAt(0, 1.72, 3.0);
             camera?.updateMatrixWorld();
             renderActivePipeline(zoneKind);
           }
           if (zoneKind === 'hall') {
             // Also sweep side galleries & rear doors so all hall & suite materials compile cleanly
-            camera?.position.set(0, 1.65, -10.5);
-            camera?.lookAt(3.75, 1.65, -16.78);
+            camera?.position.set(0, 1.72, -10.5);
+            camera?.lookAt(3.75, 1.72, -16.78);
             camera?.updateMatrixWorld();
             renderActivePipeline(zoneKind);
           }
@@ -572,8 +578,8 @@ export async function mountUnifiedPalaceStage(
             return;
           }
         } else {
-          camera?.position.set(0, 1.65, 36);
-          camera?.lookAt(0, 1.65, 0);
+          camera?.position.set(0, 1.72, 36);
+          camera?.lookAt(0, 1.72, 0);
           camera?.updateMatrixWorld();
           avatarRig?.syncForZone('EXTERIOR_ESTATE');
         }
@@ -783,31 +789,49 @@ export async function mountUnifiedPalaceStage(
           backOptions?.onGateRestored?.();
         });
       },
+      setPreloaderUnlocked(unlocked: boolean): void {
+        const wasUnlocked = preloaderUnlocked;
+        preloaderUnlocked = unlocked;
+        if (unlocked && !wasUnlocked && rig && zoneManager && camera) {
+          const explicitZone =
+            typeof window !== 'undefined'
+              ? new URLSearchParams(window.location.search).get('zone')
+              : null;
+          if (!explicitZone) {
+            activeZone = 'gate';
+            rig.resetToExterior();
+            zoneManager.syncForFrame(rig, 0, camera);
+            avatarRig?.syncForZone('EXTERIOR_ESTATE');
+          }
+        }
+      },
       setWingDoorNamesCanvases(entries: readonly WingDoorPlaqueCanvasEntry[]): void {
         zoneManager?.applyWingDoorPlaques(entries);
       },
       applyDroneScrollDelta(deltaNormalized: number): void {
-        if (isMemoryFocusLocked()) return;
+        if (!preloaderUnlocked || isMemoryFocusLocked()) return;
         rig?.applyScrollDelta(deltaNormalized);
       },
       applyDroneHorizontalDelta(deltaNormalized: number): void {
-        if (isMemoryFocusLocked()) return;
+        if (!preloaderUnlocked || isMemoryFocusLocked()) return;
         rig?.applyHorizontalDelta(deltaNormalized);
       },
       applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void {
-        if (isMemoryFocusLocked()) return;
+        if (!preloaderUnlocked || isMemoryFocusLocked()) return;
         rig?.applyFppLookDelta(deltaYawRad, deltaPitchRad);
       },
       tapExteriorGate(): boolean {
+        if (!preloaderUnlocked) return false;
         void zoneManager?.prewarmGrandHall();
         return rig?.tapExteriorGate() ?? false;
       },
       toggleExteriorGate(): boolean {
+        if (!preloaderUnlocked) return false;
         void zoneManager?.prewarmGrandHall();
         return rig?.toggleExteriorGate() ?? false;
       },
       handleCanvasTap(normalizedX: number, normalizedY: number): string | null {
-        if (disposed || !rig || !camera || !raycaster || !rayPointer || !zoneManager) {
+        if (!preloaderUnlocked || disposed || !rig || !camera || !raycaster || !rayPointer || !zoneManager) {
           return null;
         }
         camera.updateMatrixWorld();
@@ -888,16 +912,26 @@ export async function mountUnifiedPalaceStage(
               : Infinity;
 
             if (memAction === 'frame-tap' || memAction === 'video-frame-tap') {
-              const closeThresh = memAction === 'video-frame-tap' ? 3.9 : 2.2;
-              if (distToTarget > closeThresh) {
-                if (rig.walkToWallTarget(rawTapId)) {
+              const distToStand = tapTarget
+                ? Math.hypot(
+                    tapTarget.standPos[0] - rs.cameraX,
+                    tapTarget.standPos[2] - rs.cameraZ
+                  )
+                : distToTarget;
+              const dims = tapTarget
+                ? { outerWidth: tapTarget.outerWidth, outerHeight: tapTarget.outerHeight }
+                : undefined;
+              const needsWalkAlign =
+                memAction === 'frame-tap' ? distToStand > 0.45 : distToTarget > 3.9;
+              if (needsWalkAlign) {
+                if (rig.walkToWallTarget(rawTapId, dims)) {
                   return rawTapId;
                 }
               } else if (
                 room.handleRoomInteract?.(firstHit.userData as Record<string, unknown>, false)
               ) {
                 if (tapTarget) {
-                  rig.setLookTarget(tapTarget.lookYawRad, tapTarget.lookPitchRad);
+                  rig.setLookTarget(tapTarget.lookYawRad, memAction === 'frame-tap' ? 0 : tapTarget.lookPitchRad);
                 }
                 return (
                   (typeof firstHit.userData?.memoryFrameId === 'string'
@@ -1105,8 +1139,8 @@ export async function mountUnifiedPalaceStage(
           streamZone: snap?.activeStreamZone ?? 'EXTERIOR_ESTATE',
           flyProgress: rs?.entryProgress ?? 0,
           doorOpenProgress: rs?.doorOpenProgress ?? 0,
-          cameraPosition: [rs?.cameraX ?? 0, rs?.cameraY ?? 1.65, rs?.cameraZ ?? 42],
-          cameraEyeHeightY: rs?.cameraY ?? 1.65,
+          cameraPosition: [rs?.cameraX ?? 0, rs?.cameraY ?? 1.72, rs?.cameraZ ?? 42],
+          cameraEyeHeightY: rs?.cameraY ?? 1.72,
           fppYawRad: rs?.fppYawRad ?? 0,
           fppPitchRad: rs?.fppPitchRad ?? 0,
           doorDepthSpreadZ: hall?.getDoorDepthSpreadZ() ?? 11.98,

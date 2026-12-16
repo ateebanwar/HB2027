@@ -277,6 +277,7 @@ export interface SadarDarwaza3DHandle {
   startGateFlyThrough(options?: GateFlyThroughOptions): void;
   getGateFlyThroughTelemetry(): GateFlyThroughTelemetry;
   flyBackToGate(options?: FlyBackToGateOptions): void;
+  setPreloaderUnlocked?(unlocked: boolean): void;
   setWingDoorNamesCanvases(entries: readonly WingDoorPlaqueCanvasEntry[]): void;
   getPalaceStageTelemetry(): PalaceStageTelemetry;
   syncPalaceZone(zone: 'gate' | 'courtyard'): void;

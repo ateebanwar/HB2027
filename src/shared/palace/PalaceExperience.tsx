@@ -111,6 +111,7 @@ function PalaceStageContent() {
     null
   );
   const prevOpenScrollIdRef = useRef<string | null>(null);
+  const prevCardFloatingRef = useRef<boolean>(false);
 
   const cameraRef = useRef<CameraController | null>(null);
   const is3DReadyRef = useRef<boolean>(false);
@@ -336,10 +337,13 @@ function PalaceStageContent() {
     (next: MemoryGalleryHudSnapshot) => {
       setMemoryGalleryState(next);
       setAmbientDucking(next.active && next.videoAudioDucked ? 0.18 : 1.0);
-      if (next.focusedFrameId && next.focusedFrameId !== prevOpenScrollIdRef.current) {
+      if (next.cardFloating && !prevCardFloatingRef.current) {
         playAudioChime('letter-unfold');
+      } else if (next.focusedFrameId && next.focusedFrameId !== prevOpenScrollIdRef.current) {
+        playAudioChime('tap');
       }
       prevOpenScrollIdRef.current = next.focusedFrameId;
+      prevCardFloatingRef.current = Boolean(next.cardFloating);
     },
     [playAudioChime, setAmbientDucking]
   );
@@ -434,6 +438,8 @@ function PalaceStageContent() {
     setPreloadProgress(progress);
   }, []);
 
+  const isInteractiveUnlocked = !showPreloaderOverlay && preloadProgress.complete;
+
   useEffect(() => {
     if (!preloadProgress.complete) return;
     const timer = window.setTimeout(() => {
@@ -443,6 +449,11 @@ function PalaceStageContent() {
       window.clearTimeout(timer);
     };
   }, [preloadProgress.complete]);
+
+  useEffect(() => {
+    if (!is3DReady) return;
+    sealBridgeRef.current?.setPreloaderUnlocked?.(isInteractiveUnlocked);
+  }, [is3DReady, isInteractiveUnlocked]);
 
   const handleVramDisposed = useCallback((snapshot: VramSnapshot) => {
     is3DReadyRef.current = false;
@@ -650,6 +661,7 @@ function PalaceStageContent() {
         {state.location.level === 'gate' ? (
           <SadarDarwazaShell
             is3DReady={is3DReady}
+            isInteractiveUnlocked={isInteractiveUnlocked}
             isExitingToGate={isReturningToGate}
             cameraPose={cameraPose}
             stageMetrics={stageMetrics}
@@ -667,6 +679,7 @@ function PalaceStageContent() {
           <PalaceInnerPlaceholder
             location={state.location}
             acts={acts}
+            isInteractiveUnlocked={isInteractiveUnlocked}
             focusedDoor={focusedDoor}
             birthdayStage={birthdayStage}
             memoryGalleryState={memoryGalleryState}

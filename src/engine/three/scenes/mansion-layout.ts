@@ -56,6 +56,8 @@ export interface WallTapTargetSpec {
   readonly lookYawRad: number;
   readonly lookPitchRad: number;
   readonly roomFloorY?: number;
+  readonly outerWidth?: number;
+  readonly outerHeight?: number;
 }
 
 export interface RoomFramePlacementSpec {
@@ -68,7 +70,7 @@ export interface RoomFramePlacementSpec {
   readonly floorY: number;
 }
 
-export const EYE_HEIGHT_M = 1.65;
+export const EYE_HEIGHT_M = 1.72;
 export const SUITE_WIDTH = 13.5;
 export const SUITE_DEPTH = 14.5;
 export const SUITE_HEIGHT = 5.0;
@@ -162,14 +164,14 @@ const GROUND_DOOR_ZS = HALL_DOOR_PLACEMENTS.filter((d) => !d.isUpperFloor).map((
 export const DOOR_DEPTH_SPREAD_Z = Math.max(...GROUND_DOOR_ZS) - Math.min(...GROUND_DOOR_ZS);
 
 export const HALL_FRAME_SPECS: readonly RoomFramePlacementSpec[] = [
-  { slotId: 'hall-entrance-left', pos: [-4.6, 1.95, 2.48], rotY: Math.PI, width: 1.48, height: 1.2, floorY: 0 },
-  { slotId: 'hall-entrance-right', pos: [4.6, 1.95, 2.48], rotY: Math.PI, width: 1.48, height: 1.2, floorY: 0 },
-  { slotId: 'hall-west-1', pos: [-8.76, 1.95, -12.1], rotY: Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 0 },
-  { slotId: 'hall-west-2', pos: [-8.76, 5.45, -12.25], rotY: Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 3.85 },
-  { slotId: 'hall-east-1', pos: [8.76, 2.75, -12.1], rotY: -Math.PI * 0.5, width: 1.45, height: 1.15, floorY: 0 },
-  { slotId: 'hall-east-2', pos: [8.76, 5.45, -12.25], rotY: -Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 3.85 },
-  { slotId: 'hall-rear-left', pos: [-6.8, 2.05, -16.75], rotY: 0, width: 1.62, height: 1.28, floorY: 0 },
-  { slotId: 'hall-rear-right', pos: [6.8, 2.05, -16.75], rotY: 0, width: 1.62, height: 1.28, floorY: 0 },
+  { slotId: 'hall-entrance-left', pos: [-4.6, 1.72, 2.48], rotY: Math.PI, width: 1.48, height: 1.2, floorY: 0 },
+  { slotId: 'hall-entrance-right', pos: [4.6, 1.72, 2.48], rotY: Math.PI, width: 1.48, height: 1.2, floorY: 0 },
+  { slotId: 'hall-west-1', pos: [-8.76, 1.72, -12.1], rotY: Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 0 },
+  { slotId: 'hall-west-2', pos: [-8.76, 5.57, -12.25], rotY: Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 3.85 },
+  { slotId: 'hall-east-1', pos: [8.76, 2.62, -12.1], rotY: -Math.PI * 0.5, width: 1.45, height: 1.15, floorY: 0 },
+  { slotId: 'hall-east-2', pos: [8.76, 5.57, -12.25], rotY: -Math.PI * 0.5, width: 1.56, height: 1.24, floorY: 3.85 },
+  { slotId: 'hall-rear-left', pos: [-6.8, 1.72, -16.75], rotY: 0, width: 1.62, height: 1.28, floorY: 0 },
+  { slotId: 'hall-rear-right', pos: [6.8, 1.72, -16.75], rotY: 0, width: 1.62, height: 1.28, floorY: 0 },
 ];
 
 export function computeHallDoorAnchors(floorOffsetY = 0): MansionHallDoorSpec[] {
@@ -177,7 +179,7 @@ export function computeHallDoorAnchors(floorOffsetY = 0): MansionHallDoorSpec[] 
     const sinR = Math.sin(p.rotY);
     const cosR = Math.cos(p.rotY);
     const standOff = p.isUpperFloor ? 2.4 : 3.1 * p.scale;
-    const eyeY = floorOffsetY + (p.isUpperFloor ? 5.45 : 1.65);
+    const eyeY = floorOffsetY + (p.isUpperFloor ? 3.85 + EYE_HEIGHT_M : EYE_HEIGHT_M);
     return {
       actId: p.actId,
       roomId: p.roomId,
@@ -214,7 +216,7 @@ function applyRotYAndPos(
 export function computeSuiteNavDescriptor(door: HallDoorPlacement): SuiteNavDescriptor {
   const isUpper = door.yBase > 1.0;
   const isSideDoor = Math.abs(door.x) > 8.0;
-  const foyerDepth = isSideDoor ? 3.0 : 0.0;
+  const foyerDepth = isSideDoor ? 3.0 : 2.2;
   const suiteFloorRelY = isUpper ? 1.4 : 0.0;
   const worldRoomFloorY = door.yBase + suiteFloorRelY;
   const lateralX = SUITE_LATERAL_OFFSETS[door.actId] ?? 0;
@@ -284,7 +286,7 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
     standPos: [0, floorOffsetY, 0.85],
     targetPos: [0, 1.85 + floorOffsetY, 3.15],
     lookYawRad: Math.PI,
-    lookPitchRad: 0.04,
+    lookPitchRad: 0,
   });
 
   targets.push({
@@ -301,7 +303,7 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
   for (const spec of HALL_FRAME_SPECS) {
     const normalX = Math.sin(spec.rotY);
     const normalZ = Math.cos(spec.rotY);
-    const standDist = 1.65;
+    const standDist = 1.75;
     targets.push({
       targetId: spec.slotId,
       kind: 'frame',
@@ -314,7 +316,11 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
       ],
       targetPos: [spec.pos[0], spec.pos[1] + floorOffsetY, spec.pos[2]],
       lookYawRad: Math.atan2(normalX, normalZ),
-      lookPitchRad: Math.atan2(spec.pos[1] - (spec.floorY + EYE_HEIGHT_M), standDist),
+      lookPitchRad: spec.slotId === 'hall-east-1'
+        ? Math.atan2(spec.pos[1] - (spec.floorY + EYE_HEIGHT_M), standDist)
+        : 0,
+      outerWidth: spec.width,
+      outerHeight: spec.height,
     });
   }
 
@@ -322,7 +328,7 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
     const suite = computeSuiteNavDescriptor(door);
     const isUpper = door.yBase > 1.0;
     const isSideDoor = Math.abs(door.x) > 8.0;
-    const foyerDepth = isSideDoor ? 3.0 : 0.0;
+    const foyerDepth = isSideDoor ? 3.0 : 2.2;
     const suiteFloorRelY = isUpper ? 1.4 : 0.0;
     const lateralX = SUITE_LATERAL_OFFSETS[door.actId] ?? 0;
     const sinD = Math.sin(door.rotY);
@@ -343,7 +349,7 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
         const rotY = door.rotY + slot.lRotY;
         const normalX = Math.sin(rotY);
         const normalZ = Math.cos(rotY);
-        const standDist = 2.02;
+        const standDist = 1.75;
         targets.push({
           targetId: `room-act-2-${slot.id}`,
           kind: 'frame',
@@ -357,11 +363,10 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
           ],
           targetPos: worldPos,
           lookYawRad: Math.atan2(normalX, normalZ),
-          lookPitchRad: Math.atan2(
-            1.44 - (suite.roomFloorY + floorOffsetY + EYE_HEIGHT_M),
-            standDist
-          ),
+          lookPitchRad: 0,
           roomFloorY: suite.roomFloorY + floorOffsetY,
+          outerWidth: slot.width,
+          outerHeight: slot.height,
         });
       }
 
@@ -391,11 +396,10 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
         ],
         targetPos: vPos,
         lookYawRad: Math.atan2(vNormX, vNormZ),
-        lookPitchRad: Math.atan2(
-          1.56 - (suite.roomFloorY + floorOffsetY + EYE_HEIGHT_M),
-          vStandDist
-        ),
+        lookPitchRad: 0,
         roomFloorY: suite.roomFloorY + floorOffsetY,
+        outerWidth: MEMORY_VIDEO_LOCAL_SLOT.width,
+        outerHeight: MEMORY_VIDEO_LOCAL_SLOT.height,
       });
       continue;
     }
@@ -442,16 +446,16 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
       continue;
     }
 
-    const frameDefs: readonly { slotId: string; lx: number; ly: number; lz: number; lRotY: number }[] = [
-      { slotId: `room-${door.actId}-frame-1`, lx: 0, ly: 2.05, lz: -SUITE_DEPTH + 0.05, lRotY: 0 },
-      { slotId: `room-${door.actId}-frame-2`, lx: halfW - 0.05, ly: 2.05, lz: midZ, lRotY: -Math.PI * 0.5 },
+    const frameDefs: readonly { slotId: string; lx: number; ly: number; lz: number; lRotY: number; width: number; height: number }[] = [
+      { slotId: `room-${door.actId}-frame-1`, lx: 0, ly: 1.72, lz: -SUITE_DEPTH + 0.05, lRotY: 0, width: 2.15, height: 1.56 },
+      { slotId: `room-${door.actId}-frame-2`, lx: halfW - 0.05, ly: 1.72, lz: midZ, lRotY: -Math.PI * 0.5, width: 1.88, height: 1.42 },
     ];
     for (const f of frameDefs) {
       const worldPos = applyRotYAndPos(f.lx, f.ly, f.lz, sx, sy, sz, door.rotY);
       const rotY = door.rotY + f.lRotY;
       const normalX = Math.sin(rotY);
       const normalZ = Math.cos(rotY);
-      const standDist = 1.65;
+      const standDist = 1.75;
       targets.push({
         targetId: f.slotId,
         kind: 'frame',
@@ -465,8 +469,10 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
         ],
         targetPos: worldPos,
         lookYawRad: Math.atan2(normalX, normalZ),
-        lookPitchRad: Math.atan2(worldPos[1] - (suite.roomFloorY + floorOffsetY + EYE_HEIGHT_M), standDist),
+        lookPitchRad: 0,
         roomFloorY: suite.roomFloorY + floorOffsetY,
+        outerWidth: f.width,
+        outerHeight: f.height,
       });
     }
   }

@@ -227,8 +227,14 @@ function appendPhotoFrames(
 
     // Invariant shader permutation (map + emissiveMap) shared across Hall & ALL Rooms (0 runtime shader recompiles!)
     const frameRef: { current: DynamicRoyalFrameHandle | null } = { current: null };
+    const tapTargetRef: { current: WallTapTargetSpec | null } = { current: null };
     const artTex = pbrLib.acquireFrameTexture(imgPath, (natW, natH) => {
-      frameRef.current?.applyMediaDimensions(natW, natH);
+      const nextDims = frameRef.current?.applyMediaDimensions(natW, natH);
+      if (nextDims && tapTargetRef.current) {
+        const mutableT = tapTargetRef.current as { outerWidth?: number; outerHeight?: number };
+        mutableT.outerWidth = nextDims.outerW;
+        mutableT.outerHeight = nextDims.outerH;
+      }
     });
     const artMat = new three.MeshStandardMaterial({
       map: artTex,
@@ -268,13 +274,16 @@ function appendPhotoFrames(
     frameHandle.hitMesh.userData.tapKind = 'frame';
     hitMeshes.push(frameHandle.hitMesh);
 
+    const curDims = frameHandle.getCurrentDimensions();
     const normalX = Math.sin(spec.rotY);
     const normalZ = Math.cos(spec.rotY);
-    const standDist = 1.65;
+    const standDist = 1.75;
     const standX = spec.pos[0] + normalX * standDist;
     const standZ = spec.pos[2] + normalZ * standDist;
     const lookYaw = Math.atan2(normalX, normalZ);
-    const lookPitch = Math.atan2(spec.pos[1] - (spec.floorY + EYE_HEIGHT_M), standDist);
+    const lookPitch = spec.slotId === 'hall-east-1'
+      ? Math.atan2(spec.pos[1] - (spec.floorY + EYE_HEIGHT_M), standDist)
+      : 0;
 
     const tapTarget: WallTapTargetSpec = {
       targetId: spec.slotId,
@@ -287,7 +296,10 @@ function appendPhotoFrames(
       lookYawRad: lookYaw,
       lookPitchRad: lookPitch,
       roomFloorY: spec.actId ? spec.floorY : undefined,
+      outerWidth: curDims.outerW,
+      outerHeight: curDims.outerH,
     };
+    tapTargetRef.current = tapTarget;
     tapTargets.push(tapTarget);
 
     frameRecords.push({
@@ -717,7 +729,7 @@ export function buildSingleSuiteRoom(
   const sinD = Math.sin(door.rotY);
   const cosD = Math.cos(door.rotY);
 
-  const foyerDepth = isSideDoor ? 3.0 : 0.0;
+  const foyerDepth = isSideDoor ? 3.0 : 2.2;
   const suiteFloorRelY = isUpper ? 1.4 : 0.0;
   const worldRoomFloorY = door.yBase + suiteFloorRelY;
   const lateralX = SUITE_LATERAL_OFFSETS[door.actId] ?? 0;
@@ -849,9 +861,24 @@ export function buildSingleSuiteRoom(
       matrix: doorFrameMat.clone().multiply(composeMat(three, 0, -0.07, -1.3)),
     });
   } else {
+    const vestibuleLen = foyerDepth;
+    const vestibuleCenterZ = -vestibuleLen * 0.5;
+    floorParts.push({
+      geometry: new three.BoxGeometry(2.3, 0.16, vestibuleLen + 0.25),
+      matrix: doorFrameMat.clone().multiply(composeMat(three, 0, -0.08, vestibuleCenterZ)),
+    });
+    wallParts.push(
+      { geometry: new three.BoxGeometry(vestibuleLen + 0.25, 3.55, 0.2), matrix: doorFrameMat.clone().multiply(composeMat(three, -1.18, 1.775, vestibuleCenterZ, Math.PI * 0.5)) },
+      { geometry: new three.BoxGeometry(vestibuleLen + 0.25, 3.55, 0.2), matrix: doorFrameMat.clone().multiply(composeMat(three, 1.18, 1.775, vestibuleCenterZ, Math.PI * 0.5)) },
+      { geometry: new three.BoxGeometry(2.5, 0.16, vestibuleLen + 0.25), matrix: doorFrameMat.clone().multiply(composeMat(three, 0, 3.63, vestibuleCenterZ)) }
+    );
+    obstacleParts.push(
+      { geometry: new three.BoxGeometry(0.28, 3.55, vestibuleLen + 0.25), matrix: doorFrameMat.clone().multiply(composeMat(three, -1.18, 1.775, vestibuleCenterZ)) },
+      { geometry: new three.BoxGeometry(0.28, 3.55, vestibuleLen + 0.25), matrix: doorFrameMat.clone().multiply(composeMat(three, 1.18, 1.775, vestibuleCenterZ)) }
+    );
     walkableParts.push({
-      geometry: new three.BoxGeometry(2.2, 0.14, 1.6),
-      matrix: doorFrameMat.clone().multiply(composeMat(three, 0, -0.06, 0.15)),
+      geometry: new three.BoxGeometry(2.3, 0.14, vestibuleLen + 1.0),
+      matrix: doorFrameMat.clone().multiply(composeMat(three, 0, -0.06, vestibuleCenterZ + 0.2)),
     });
   }
 
@@ -1125,8 +1152,8 @@ export function buildSingleSuiteRoom(
       floorY: worldRoomFloorY,
     });
   };
-  pushRoomFrame(`room-${door.actId}-frame-1`, 0, 2.05, -SUITE_DEPTH + 0.05, 0, 2.15, 1.56);
-  pushRoomFrame(`room-${door.actId}-frame-2`, halfW - 0.05, 2.05, midZ, -Math.PI * 0.5, 1.88, 1.42);
+  pushRoomFrame(`room-${door.actId}-frame-1`, 0, EYE_HEIGHT_M, -SUITE_DEPTH + 0.05, 0, 2.15, 1.56);
+  pushRoomFrame(`room-${door.actId}-frame-2`, halfW - 0.05, EYE_HEIGHT_M, midZ, -Math.PI * 0.5, 1.88, 1.42);
 
   const artQuadGeo = new three.PlaneGeometry(1, 1);
   const tapBoxGeo = new three.BoxGeometry(1, 1, 1);
@@ -1287,7 +1314,15 @@ export function buildSingleSuiteRoom(
   hvRightWall.position.set(door.x + sinD * (1.8 * s) + cosD * 2.1, door.yBase + 2.0 * s, door.z + cosD * (1.8 * s) - sinD * 2.1);
   hvRightWall.rotation.y = door.rotY;
   hvRightWall.scale.set(0.14, 4.2, 3.8);
-  hallVistaGroup.add(hvBackWall, hvFloor, hvLeftWall, hvRightWall);
+  const hvCeiling = new three.Mesh(tapBoxGeo, materials.suiteCeilingMat);
+  hvCeiling.position.set(door.x + sinD * (1.8 * s), door.yBase + 3.65 * s, door.z + cosD * (1.8 * s));
+  hvCeiling.rotation.y = door.rotY;
+  hvCeiling.scale.set(4.4, 0.14, 3.8);
+  hallVistaGroup.add(hvBackWall, hvFloor, hvCeiling, hvLeftWall, hvRightWall);
+  for (const child of hallVistaGroup.children) {
+    child.frustumCulled = false;
+  }
+  hallVistaGroup.frustumCulled = false;
   hallVistaGroup.visible = false;
   group.add(hallVistaGroup);
 
@@ -1295,7 +1330,7 @@ export function buildSingleSuiteRoom(
   const roomExitHitMesh = new three.Mesh(tapBoxGeo, wallTapHitMat);
   roomExitHitMesh.position.set(
     door.x - sinD * (0.36 * s),
-    door.yBase + 1.65 * s,
+    door.yBase + EYE_HEIGHT_M * s,
     door.z - cosD * (0.36 * s)
   );
   roomExitHitMesh.rotation.y = door.rotY;
@@ -1308,15 +1343,15 @@ export function buildSingleSuiteRoom(
   // Glare-Free Diffuse-First Golden Suite Lighting (elevated, physical decay = 2.0)
   const roomShadowSize = options?.shadowMapSize ?? 1024;
   vTmp.set(0, suiteH - 0.85, midZ).applyMatrix4(suiteOriginMat);
-  const roomLight = new three.PointLight(0xffdf9e, 62, 36, 2.0);
+  const roomLight = new three.PointLight(0xffdf9e, 50, 36, 2.0);
   roomLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomLight.castShadow = false;
   roomLight.shadow.mapSize.set(roomShadowSize, roomShadowSize);
   roomLight.shadow.bias = -0.0008;
 
-  const roomFillHemi = new three.HemisphereLight(0xfff8eb, 0xd8c7ab, 0.98);
+  const roomFillHemi = new three.HemisphereLight(0xfff8eb, 0xd8c7ab, 0.94);
   vTmp.set(-halfW * 0.45, suiteH - 1.15, -SUITE_DEPTH * 0.72).applyMatrix4(suiteOriginMat);
-  const roomAccentLight = new three.PointLight(0xffdf9e, 24, 24, 2.0);
+  const roomAccentLight = new three.PointLight(0xffdf9e, 18, 24, 2.0);
   roomAccentLight.position.set(vTmp.x, vTmp.y, vTmp.z);
   roomAccentLight.castShadow = false;
   const roomLightsGroup = new three.Group();

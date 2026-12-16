@@ -523,6 +523,15 @@ export function createZoneStreamManager(params: {
     return hallLoadPromise;
   }
 
+  function syncRoomLightForViewport(room: MansionSingleRoomHandle, width: number): void {
+    const base =
+      typeof room.roomLight.userData.baseIntensity === 'number'
+        ? (room.roomLight.userData.baseIntensity as number)
+        : room.roomLight.intensity;
+    room.roomLight.userData.baseIntensity = base;
+    room.roomLight.intensity = base * (width <= 768 ? 0.65 : 1.0);
+  }
+
   async function prewarmSingleRoom(actId: string): Promise<void> {
     if (disposed || prewarmedRooms.has(actId)) return;
     const door = HALL_DOOR_PLACEMENTS.find((d) => d.actId === actId);
@@ -537,6 +546,7 @@ export function createZoneStreamManager(params: {
       pbrLib.releaseInteriorBundle();
       return;
     }
+    syncRoomLightForViewport(room, viewportW);
     room.roomLight.castShadow = false;
     room.setLightsVisible(false);
     room.group.visible = false;
@@ -953,8 +963,8 @@ export function createZoneStreamManager(params: {
       const activeRoom = prewarmedRooms.get(zone);
       if (suite && activeRoom) {
         roomLook = {
-          camPos: [suite.foyerEndPos[0], suite.roomFloorY + 1.65, suite.foyerEndPos[2]],
-          lookPos: [suite.roomCenterPos[0], suite.roomFloorY + 1.65, suite.roomCenterPos[2]],
+          camPos: [suite.foyerEndPos[0], suite.roomFloorY + 1.72, suite.foyerEndPos[2]],
+          lookPos: [suite.roomCenterPos[0], suite.roomFloorY + 1.72, suite.roomCenterPos[2]],
         };
       }
     }
@@ -1049,6 +1059,7 @@ export function createZoneStreamManager(params: {
       shadowNeedsUpdate = true;
     }
     for (const room of prewarmedRooms.values()) {
+      syncRoomLightForViewport(room, width);
       if (room.roomLight.shadow.mapSize.x !== targetShadowSize) {
         room.roomLight.shadow.mapSize.set(targetShadowSize, targetShadowSize);
         room.roomLight.shadow.map?.dispose();

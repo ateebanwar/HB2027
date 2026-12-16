@@ -402,7 +402,7 @@ export function PalaceMemoryFlipCard({
             className="pointer-events-auto qasr-romantic-pill-bright flex min-h-[44px] cursor-pointer items-center justify-center rounded-full px-5 py-1.5 text-[#f5d684] active:scale-95"
           >
             <NastaleeqText as="span" goldGlow className="text-xs font-semibold sm:text-sm">
-              کارڈ کھولنے کے لیے تصویر پر ٹیپ کریں
+              یاد پڑھنے کے لیے فریم پر دوبارہ ٹیپ کریں
             </NastaleeqText>
           </button>
         </div>

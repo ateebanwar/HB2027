@@ -72,8 +72,8 @@ export function computeDynamicPhotoFrameDimensions(
     outerH,
     artW,
     artH,
-    borderW: outerW + 0.5,
-    borderH: outerH + 0.44,
+    borderW: outerW + 0.36,
+    borderH: Math.min(outerH + 0.24, 1.88 * scaleFactor),
     orientation,
   };
 }
@@ -123,8 +123,8 @@ export function computeDynamicVideoFrameDimensions(
     outerH,
     artW,
     artH,
-    borderW: outerW + 0.5,
-    borderH: outerH + 0.44,
+    borderW: outerW + 0.36,
+    borderH: Math.min(outerH + 0.28, 2.38),
     orientation,
   };
 }

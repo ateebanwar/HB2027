@@ -20,6 +20,7 @@ import { PalaceMemoryFlipCard } from './PalaceMemoryFlipCard';
 export interface PalaceInnerPlaceholderProps {
   readonly location: PalaceLocation;
   readonly acts: readonly ActDefinition[];
+  readonly isInteractiveUnlocked?: boolean;
   readonly focusedDoor: { readonly actId: string; readonly titleUrdu: string } | null;
   readonly birthdayStage?: BirthdayMomentStage;
   readonly memoryGalleryState?: MemoryGalleryHudSnapshot | null;
@@ -48,6 +49,7 @@ export interface PalaceInnerPlaceholderProps {
  */
 export function PalaceInnerPlaceholder({
   location,
+  isInteractiveUnlocked = true,
   focusedDoor,
   birthdayStage = 'idle',
   memoryGalleryState = null,
@@ -88,6 +90,7 @@ export function PalaceInnerPlaceholder({
   };
 
   const startHoldWalk = (sign: 1 | -1) => {
+    if (!isInteractiveUnlocked) return;
     stopHoldWalk();
     let lastTs = performance.now();
     const tick = (now: number) => {
@@ -108,7 +111,7 @@ export function PalaceInnerPlaceholder({
 
   useEffect(() => {
     const el = gestureSurfaceRef.current;
-    if (!el || location.level !== 'courtyard') return;
+    if (!el || location.level !== 'courtyard' || !isInteractiveUnlocked) return;
 
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
@@ -164,7 +167,7 @@ export function PalaceInnerPlaceholder({
       el.removeEventListener('touchmove', handleTouchMove);
       el.removeEventListener('touchend', handleTouchEnd);
     };
-  }, [isMemoryFocusLocked, location.level, onDroneScrollDelta, onFppLookDelta]);
+  }, [isInteractiveUnlocked, isMemoryFocusLocked, location.level, onDroneScrollDelta, onFppLookDelta]);
 
   useEffect(() => {
     if (!memoryGalleryState?.active || !memoryGalleryState.nearVideoWall) return;
@@ -198,7 +201,7 @@ export function PalaceInnerPlaceholder({
         data-gesture-mode="idle"
         className="fixed inset-0 z-10 touch-none select-none"
         onPointerDown={(e) => {
-          if (twoFingerRef.current !== null) return;
+          if (!isInteractiveUnlocked || twoFingerRef.current !== null) return;
           getJoystick().onPointerDown(e.pointerId, e.clientX, e.clientY, e.timeStamp);
           gestureSurfaceRef.current?.setAttribute('data-gesture-mode', 'undecided');
           try {
@@ -206,7 +209,7 @@ export function PalaceInnerPlaceholder({
           } catch {}
         }}
         onPointerMove={(e) => {
-          if (twoFingerRef.current !== null || isMemoryFocusLocked) return;
+          if (!isInteractiveUnlocked || twoFingerRef.current !== null || isMemoryFocusLocked) return;
           const res = getJoystick().onPointerMove(
             e.pointerId,
             e.clientX,
@@ -227,6 +230,7 @@ export function PalaceInnerPlaceholder({
           }
         }}
         onPointerUp={(e) => {
+          if (!isInteractiveUnlocked) return;
           try {
             if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
               e.currentTarget.releasePointerCapture(e.pointerId);
