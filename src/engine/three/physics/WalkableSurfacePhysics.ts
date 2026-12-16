@@ -16,6 +16,14 @@ export interface WalkableSurfacePhysics {
   addObstacle(obj: THREE.Object3D): void;
   removeObstacle(obj: THREE.Object3D): void;
   sampleGroundY(x: number, refFloorY: number, z: number): number | null;
+  hasClearSegment(
+    x1: number,
+    floorY1: number,
+    z1: number,
+    x2: number,
+    floorY2: number,
+    z2: number
+  ): boolean;
   resolveMove(
     curX: number,
     curFloorY: number,
@@ -136,6 +144,36 @@ export function createWalkableSurfacePhysics(three: ThreeNamespace): WalkableSur
     }
 
     return bestY;
+  }
+
+  function hasClearSegment(
+    x1: number,
+    floorY1: number,
+    z1: number,
+    x2: number,
+    floorY2: number,
+    z2: number
+  ): boolean {
+    const dist = Math.hypot(x2 - x1, z2 - z1);
+    if (dist < 0.05) return true;
+    const steps = Math.max(2, Math.min(18, Math.ceil(dist / 0.65)));
+    let px = x1;
+    let py = floorY1;
+    let pz = z1;
+    for (let i = 1; i <= steps; i += 1) {
+      const t = i / steps;
+      const nx = x1 + (x2 - x1) * t;
+      const ny = floorY1 + (floorY2 - floorY1) * t;
+      const nz = z1 + (z2 - z1) * t;
+      const hit = checkObstacleHit(px, py, pz, nx - px, nz - pz);
+      if (hit) return false;
+      const g = sampleGroundY(nx, py, nz, 0.72, 1.15);
+      if (g === null || Math.abs(g - ny) > 0.75) return false;
+      px = nx;
+      py = g;
+      pz = nz;
+    }
+    return true;
   }
 
   function checkObstacleHit(
@@ -289,6 +327,7 @@ export function createWalkableSurfacePhysics(three: ThreeNamespace): WalkableSur
     addObstacle: (obj) => addUnique(obstacleList, obstacleBounded, obj),
     removeObstacle: (obj) => removeItem(obstacleList, obstacleBounded, obj),
     sampleGroundY: (x, y, z) => sampleGroundY(x, y, z),
+    hasClearSegment,
     resolveMove,
     dispose(): void {
       walkableList.length = 0;

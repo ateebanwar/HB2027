@@ -35,6 +35,11 @@ export interface MansionInteriorMaterialBundle {
   readonly limestoneNormalTex: THREE.DataTexture;
   readonly limestoneRoughnessTex: THREE.DataTexture;
   readonly limestoneAoTex: THREE.DataTexture;
+  readonly plasterNormalTex: THREE.DataTexture;
+  readonly plasterRoughnessTex: THREE.DataTexture;
+  readonly carpetNormalTex: THREE.DataTexture;
+  readonly velvetNormalTex: THREE.DataTexture;
+  readonly museumPictureWashMat: THREE.Material;
   readonly contactShadowMat: THREE.Material;
   readonly textures: readonly THREE.DataTexture[];
   readonly stencilControlledMaterials: readonly THREE.Material[];
@@ -112,6 +117,118 @@ export function createMansionInteriorMaterials(
     3,
     2,
     true,
+    aniso
+  );
+
+  // 1b. Venetian Lime-Plaster Relief Normal + Burnish Roughness Maps (256x256, < 4ms)
+  const plasterSize = qualityTier === 'performance' ? 128 : 256;
+  const plasterH = new Float32Array(plasterSize * plasterSize);
+  for (let y = 0; y < plasterSize; y += 1) {
+    const v = y / plasterSize;
+    for (let x = 0; x < plasterSize; x += 1) {
+      const u = x / plasterSize;
+      const sweep1 = Math.sin((u * 4.0 + v * 1.5) * twoPi) * 0.28 + Math.cos((u * 7.0 - v * 5.0) * twoPi) * 0.2;
+      const sweep2 = Math.sin((u * 13.0 + v * 11.0) * twoPi) * 0.14;
+      const grit = ((((x * 374761393) ^ (y * 668265263)) & 15) - 7.5) * 0.015;
+      plasterH[y * plasterSize + x] = 0.5 + sweep1 + sweep2 + grit;
+    }
+  }
+  const plasterNormalTex = makeTex(
+    three,
+    plasterSize,
+    (data, s) => {
+      const strength = 0.85;
+      for (let y = 0; y < s; y += 1) {
+        const y0 = (y - 1 + s) % s;
+        const y1 = (y + 1) % s;
+        for (let x = 0; x < s; x += 1) {
+          const x0 = (x - 1 + s) % s;
+          const x1 = (x + 1) % s;
+          const dX = (plasterH[y * s + x1]! - plasterH[y * s + x0]!) * strength;
+          const dY = (plasterH[y1 * s + x]! - plasterH[y0 * s + x]!) * strength;
+          const invLen = 1 / Math.hypot(-dX, -dY, 1);
+          const idx = (y * s + x) * 4;
+          data[idx] = ((-dX * invLen * 0.5 + 0.5) * 255) | 0;
+          data[idx + 1] = ((-dY * invLen * 0.5 + 0.5) * 255) | 0;
+          data[idx + 2] = ((invLen * 0.5 + 0.5) * 255) | 0;
+          data[idx + 3] = 255;
+        }
+      }
+    },
+    3,
+    2,
+    false,
+    aniso
+  );
+  const plasterRoughnessTex = makeTex(
+    three,
+    plasterSize,
+    (data, s) => {
+      for (let i = 0; i < s * s; i += 1) {
+        const rough = Math.max(165, Math.min(220, Math.round(196 - (plasterH[i]! - 0.5) * 32)));
+        const idx = i * 4;
+        data[idx] = rough;
+        data[idx + 1] = rough;
+        data[idx + 2] = rough;
+        data[idx + 3] = 255;
+      }
+    },
+    3,
+    2,
+    false,
+    aniso
+  );
+
+  // 1c. Hand-Knotted Silk-Wool Persian Rug Weave Normal Map + Velvet Pile Normal Map
+  const carpetNormalTex = makeTex(
+    three,
+    128,
+    (data, s) => {
+      for (let y = 0; y < s; y += 1) {
+        const v = (y / s) * twoPi * 32;
+        for (let x = 0; x < s; x += 1) {
+          const u = (x / s) * twoPi * 32;
+          const dX = Math.cos(u) * 0.35;
+          const dY = Math.cos(v) * 0.35;
+          const invLen = 1 / Math.hypot(-dX, -dY, 1);
+          const idx = (y * s + x) * 4;
+          data[idx] = ((-dX * invLen * 0.5 + 0.5) * 255) | 0;
+          data[idx + 1] = ((-dY * invLen * 0.5 + 0.5) * 255) | 0;
+          data[idx + 2] = ((invLen * 0.5 + 0.5) * 255) | 0;
+          data[idx + 3] = 255;
+        }
+      }
+    },
+    8,
+    10,
+    false,
+    aniso
+  );
+  const velvetNormalTex = makeTex(
+    three,
+    128,
+    (data, s) => {
+      for (let y = 0; y < s; y += 1) {
+        const v = (y / s) * 10;
+        for (let x = 0; x < s; x += 1) {
+          const u = (x / s) * 10;
+          const fx = (u % 1) - 0.5;
+          const fy = (v % 1) - 0.5;
+          const tuft = Math.exp(-(fx * fx + fy * fy) * 16.0);
+          const dX = -fx * tuft * 1.4;
+          const dY = -fy * tuft * 1.4;
+          const invLen = 1 / Math.hypot(-dX, -dY, 1);
+          const idx = (y * s + x) * 4;
+          data[idx] = ((-dX * invLen * 0.5 + 0.5) * 255) | 0;
+          data[idx + 1] = ((-dY * invLen * 0.5 + 0.5) * 255) | 0;
+          data[idx + 2] = ((invLen * 0.5 + 0.5) * 255) | 0;
+          data[idx + 3] = 255;
+        }
+      }
+    },
+    2,
+    2,
+    false,
     aniso
   );
 
@@ -510,11 +627,14 @@ export function createMansionInteriorMaterials(
     envMapIntensity: 0.54,
   });
 
-  // Luminous Soft Glare-Free Pearl-Ivory Silk-Plaster (#f5efe4) for All 9 Rooms
+  // Luminous Soft Glare-Free Pearl-Ivory Venetian Silk-Plaster (#f4efe6) for All 9 Rooms
   const suiteWallUpperMat = new three.MeshStandardMaterial({
-    color: 0xf5efe4,
+    color: 0xf4efe6,
     map: creamMarbleTex,
-    roughness: 0.74,
+    normalMap: plasterNormalTex,
+    normalScale: new three.Vector2(0.28, 0.28),
+    roughnessMap: plasterRoughnessTex,
+    roughness: 0.76,
     metalness: 0.02,
     envMapIntensity: 0.54,
   });
@@ -580,16 +700,16 @@ export function createMansionInteriorMaterials(
   });
 
   const photoFrameGlassMat = new three.MeshPhysicalMaterial({
-    color: 0xf4f9fa,
-    roughness: 0.06,
-    metalness: 0.05,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    reflectivity: 0.9,
+    color: 0xf6fafb,
+    roughness: 0.08,
+    metalness: 0.03,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.08,
+    reflectivity: 0.85,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.11,
     depthWrite: false,
-    envMapIntensity: 1.35,
+    envMapIntensity: 0.95,
   });
 
   const mirrorGoldBrass = new three.MeshStandardMaterial({
@@ -601,12 +721,14 @@ export function createMansionInteriorMaterials(
     emissiveIntensity: 0.18,
   });
 
-  // Luminous Polished 1024x1024 Calacatta Pearl-Ivory Marble Tile Floor (roughness 0.24, balanced glare-free sheen)
-  const inlaidFloorMarble = new three.MeshStandardMaterial({
+  // Luminous Bookmatched Calacatta Marble Floor (roughness 0.22, clearcoat 0.45, balanced glare-free sheen)
+  const inlaidFloorMarble = new three.MeshPhysicalMaterial({
     color: 0xf4efe6,
     map: inlaidFloorTex,
-    roughness: 0.24,
+    roughness: 0.22,
     metalness: 0.04,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.15,
     envMapIntensity: 0.85,
   });
 
@@ -622,9 +744,9 @@ export function createMansionInteriorMaterials(
   const persianCarpet = new three.MeshStandardMaterial({
     color: 0xf8f0e4,
     map: carpetTex,
-    bumpMap: leatherTex,
-    bumpScale: 0.014,
-    roughness: 0.92,
+    normalMap: carpetNormalTex,
+    normalScale: new three.Vector2(0.42, 0.42),
+    roughness: 0.88,
     metalness: 0.02,
     envMapIntensity: 0.24,
   });
@@ -660,32 +782,38 @@ export function createMansionInteriorMaterials(
 
   const velvetRose = new three.MeshPhysicalMaterial({
     color: 0x7b2830,
+    normalMap: velvetNormalTex,
+    normalScale: new three.Vector2(0.32, 0.32),
     roughness: 0.84,
     metalness: 0.02,
-    sheen: 0.86,
-    sheenRoughness: 0.42,
-    sheenColor: new three.Color(0xc8747c),
-    envMapIntensity: 0.45,
+    sheen: 0.92,
+    sheenRoughness: 0.62,
+    sheenColor: new three.Color(0xf5d6b8),
+    envMapIntensity: 0.46,
   });
 
   const velvetEmerald = new three.MeshPhysicalMaterial({
     color: 0x164c50,
+    normalMap: velvetNormalTex,
+    normalScale: new three.Vector2(0.35, 0.35),
     roughness: 0.82,
     metalness: 0.02,
-    sheen: 0.88,
-    sheenRoughness: 0.4,
-    sheenColor: new three.Color(0x64b8b0),
-    envMapIntensity: 0.46,
+    sheen: 0.92,
+    sheenRoughness: 0.62,
+    sheenColor: new three.Color(0xf5d6b8),
+    envMapIntensity: 0.48,
   });
 
   const suiteVelvetSapphire = new three.MeshPhysicalMaterial({
     color: 0x1e437a,
+    normalMap: velvetNormalTex,
+    normalScale: new three.Vector2(0.32, 0.32),
     roughness: 0.78,
     metalness: 0.02,
-    sheen: 0.9,
-    sheenRoughness: 0.38,
-    sheenColor: new three.Color(0x82b6f8),
-    envMapIntensity: 0.58,
+    sheen: 0.92,
+    sheenRoughness: 0.6,
+    sheenColor: new three.Color(0xb8d4f8),
+    envMapIntensity: 0.56,
   });
 
   const palmFoliageMat = new three.MeshStandardMaterial({
@@ -920,6 +1048,35 @@ export function createMansionInteriorMaterials(
     `,
   });
 
+  const museumPictureWashMat = new three.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: three.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 vUv;
+      void main() {
+        float dx = (vUv.x - 0.5) * 2.0;
+        float dy = 1.0 - vUv.y;
+        float coneW = mix(0.32, 0.95, clamp(dy, 0.0, 1.0));
+        float horiz = 1.0 - smoothstep(0.1, coneW, abs(dx));
+        float vert = smoothstep(0.0, 0.14, dy) * (1.0 - smoothstep(0.25, 1.0, dy));
+        float a = horiz * vert * 0.14;
+        if (a < 0.003) discard;
+        gl_FragColor = vec4(1.0, 0.88, 0.65, a);
+      }
+    `,
+  });
+
   const stencilControlledMaterials: THREE.Material[] = [
     creamMarbleWall,
     suiteWallUpperMat,
@@ -947,6 +1104,7 @@ export function createMansionInteriorMaterials(
     warmBulbEmissive,
     coveLightEmissive,
     daylightGlass,
+    museumPictureWashMat,
     contactShadowMat,
   ];
 
@@ -968,6 +1126,10 @@ export function createMansionInteriorMaterials(
 
   const textures = [
     creamMarbleTex,
+    plasterNormalTex,
+    plasterRoughnessTex,
+    carpetNormalTex,
+    velvetNormalTex,
     carraraTex,
     inlaidFloorTex,
     carpetTex,
@@ -1026,6 +1188,11 @@ export function createMansionInteriorMaterials(
     limestoneNormalTex,
     limestoneRoughnessTex,
     limestoneAoTex,
+    plasterNormalTex,
+    plasterRoughnessTex,
+    carpetNormalTex,
+    velvetNormalTex,
+    museumPictureWashMat,
     contactShadowMat,
     textures,
     stencilControlledMaterials,

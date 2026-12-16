@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { ROYAL_LIBRARY_BLUEPRINT } from '@core/contracts/library-room';
 import {
   DEFAULT_MEMORY_GALLERY_MANIFEST,
   flattenMemoryFrames,
@@ -396,6 +397,48 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
         ),
         roomFloorY: suite.roomFloorY + floorOffsetY,
       });
+      continue;
+    }
+
+    if (door.actId === 'act-1') {
+      for (const slot of ROYAL_LIBRARY_BLUEPRINT.interactiveSlots) {
+        const targetPos = applyRotYAndPos(
+          slot.localPos[0],
+          slot.localPos[1],
+          slot.localPos[2],
+          sx,
+          sy,
+          sz,
+          door.rotY
+        );
+        const standPos = applyRotYAndPos(
+          slot.localPos[0] + slot.standOffsetLocal[0],
+          0,
+          slot.localPos[2] + slot.standOffsetLocal[2],
+          sx,
+          sy,
+          sz,
+          door.rotY
+        );
+        const dx = targetPos[0] - standPos[0];
+        const dz = targetPos[2] - standPos[2];
+        const standDist = Math.max(0.5, Math.hypot(dx, dz));
+        targets.push({
+          targetId: `room-act-1-${slot.slotId}`,
+          kind: 'frame',
+          actId: door.actId,
+          titleUrdu: slot.labelUrdu,
+          floorY: suite.roomFloorY + floorOffsetY,
+          standPos,
+          targetPos,
+          lookYawRad: Math.atan2(-dx, -dz),
+          lookPitchRad: Math.atan2(
+            targetPos[1] - (suite.roomFloorY + floorOffsetY + EYE_HEIGHT_M),
+            standDist
+          ),
+          roomFloorY: suite.roomFloorY + floorOffsetY,
+        });
+      }
       continue;
     }
 

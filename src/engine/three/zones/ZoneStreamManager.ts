@@ -178,7 +178,7 @@ export function createZoneStreamManager(params: {
   let extWalkablesInstalled = false;
   let extDoorBlockerInstalled = false;
   let hallCollidersInstalled = false;
-  let roomCollidersInstalled = false;
+  let installedRoomHandle: MansionSingleRoomHandle | null = null;
 
   let shadowNeedsUpdate = true;
   let lastShadowZoneKey = '';
@@ -276,25 +276,28 @@ export function createZoneStreamManager(params: {
   }
 
   function installRoomColliders(room: MansionSingleRoomHandle): void {
-    if (roomCollidersInstalled) return;
+    if (installedRoomHandle === room) return;
+    if (installedRoomHandle) {
+      uninstallRoomColliders(installedRoomHandle);
+    }
     for (const w of room.getWalkableObjects()) {
       physics.addWalkable(w);
     }
     for (const obs of room.getObstacleObjects()) {
       physics.addObstacle(obs);
     }
-    roomCollidersInstalled = true;
+    installedRoomHandle = room;
   }
 
   function uninstallRoomColliders(room: MansionSingleRoomHandle): void {
-    if (!roomCollidersInstalled) return;
+    if (installedRoomHandle !== room) return;
     for (const w of room.getWalkableObjects()) {
       physics.removeWalkable(w);
     }
     for (const obs of room.getObstacleObjects()) {
       physics.removeObstacle(obs);
     }
-    roomCollidersInstalled = false;
+    installedRoomHandle = null;
   }
 
   function hibernateExterior(): void {

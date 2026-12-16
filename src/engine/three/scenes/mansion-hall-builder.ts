@@ -1711,7 +1711,7 @@ export function buildMansionHall(
       const actId = HALL_DOOR_PLACEMENTS[i]!.actId;
       const blocker = roomsHandle.getDoorBlockerMesh(actId);
       if (!blocker) continue;
-      const shouldBlock = (doorOpenState[i] ?? 0) < 0.65;
+      const shouldBlock = (doorOpenState[i] ?? 0) < 0.78;
       const currentlyInstalled = activeDoorBlockers.get(actId) ?? false;
       if (shouldBlock && !currentlyInstalled) {
         physics.addObstacle(blocker);

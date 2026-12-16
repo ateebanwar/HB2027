@@ -967,7 +967,7 @@ export async function mountUnifiedPalaceStage(
             );
             const sameFloor = Math.abs(anchor.yBase - rs.groundFloorY) < 0.85;
             if (dist < 3.1 && sameFloor) {
-              if (rig.getDoorOpenProgress(rawActId) >= 0.35) {
+              if (rig.getDoorOpenProgress(rawActId) >= 0.78) {
                 rig.walkIntoRoom(rawActId);
               } else {
                 rig.focusDoor(anchor);

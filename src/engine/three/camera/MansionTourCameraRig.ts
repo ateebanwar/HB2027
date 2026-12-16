@@ -347,7 +347,14 @@ export function createMansionTourCameraRig(
     if (!navigator) return false;
     hasUserWalked = true;
     walkVelocity = 0;
-    openDoorIfClosed(actId, true);
+    const anchor = doorAnchors.find((a) => a.actId === actId);
+    const dist = anchor
+      ? Math.hypot(anchor.worldPosition[0] - targetPosX, anchor.worldPosition[2] - targetPosZ)
+      : Infinity;
+    callbacks.onDoorOpenRequest?.(actId, true);
+    if (dist <= 2.8) {
+      openDoorIfClosed(actId, true);
+    }
     return navigator.startWalkIntoRoom(actId, currentWalkStartState());
   }
 
@@ -600,7 +607,19 @@ export function createMansionTourCameraRig(
 
     const walkStep = navigator?.isActive()
       ? navigator.step(dt, {
-          onRequireDoorOpen: (actId) => openDoorIfClosed(actId, false),
+          onRequireDoorOpen: (actId) => {
+            if (actId === '__main_gate__') {
+              if (insideMansion) {
+                openInteriorExitGate();
+              } else if (!gateOpenedByTap) {
+                startMainDoorTransition(true);
+              }
+            } else {
+              openDoorIfClosed(actId, true);
+            }
+          },
+          getDoorOpenProgress: (actId) =>
+            actId === '__main_gate__' ? gateDoorOpenProgress : getDoorOpenProgress(actId),
         })
       : null;
 

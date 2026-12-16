@@ -75,12 +75,22 @@ export interface TapToWalkNavigator {
     dtSec: number,
     options: {
       readonly onRequireDoorOpen: (actId: string) => void;
+      readonly getDoorOpenProgress?: (actId: string) => number;
     }
   ): AutoWalkStepResult | null;
 }
 
-function normalizeAngleDelta(fromRad: number, toRad: number): number {
-  return Math.atan2(Math.sin(toRad - fromRad), Math.cos(toRad - fromRad));
+export function wrapAngleRad(rad: number): number {
+  let a = (rad + Math.PI) % (Math.PI * 2);
+  if (a < 0) a += Math.PI * 2;
+  return a - Math.PI;
+}
+
+export function shortestAngleDelta(fromRad: number, toRad: number): number {
+  let delta = (toRad - fromRad) % (Math.PI * 2);
+  if (delta > Math.PI) delta -= Math.PI * 2;
+  if (delta < -Math.PI) delta += Math.PI * 2;
+  return delta;
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -462,7 +472,15 @@ export function createTapToWalkNavigator(
       }
       const hubs = suiteSideHubMap.get(wt.actId);
       if (hubs) {
-        if (wt.targetId.endsWith('-frame-1')) {
+        if (wt.actId === 'act-1') {
+          if (wt.targetId.endsWith('lib-reading-table')) {
+            link(hubs.frontRightId, nodeId);
+            link(hubs.midRightId, nodeId);
+          } else {
+            link(hubs.backRightId, nodeId);
+            link(hubs.backCenterId, nodeId);
+          }
+        } else if (wt.targetId.endsWith('-frame-1')) {
           link(hubs.backCenterId, nodeId);
         } else {
           link(hubs.midRightId, nodeId);
@@ -527,6 +545,14 @@ export function createTapToWalkNavigator(
   let finalPitchRad = 0;
   let inMansion = false;
   let gateOpen = false;
+  let activeDoorGate: {
+    readonly actId: string;
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly requiresCrossing: boolean;
+    cleared: boolean;
+  } | null = null;
   const openedDoorsSent = new Set<string>();
   const curvePosTmp = new three.Vector3();
   const curveTanTmp = new three.Vector3();
@@ -657,6 +683,82 @@ export function createTapToWalkNavigator(
     return path;
   }
 
+  function pruneBackwardStartNodes(
+    rawPath: NavNode[],
+    start: AutoWalkStartState
+  ): NavNode[] {
+    const pruned = [...rawPath];
+    while (pruned.length >= 2) {
+      const n0 = pruned[0]!;
+      const n1 = pruned[1]!;
+      if (
+        n0.zone === 'left-stair' ||
+        n0.zone === 'right-stair' ||
+        n0.id.startsWith('ext-stair-') ||
+        n0.id.startsWith('thresh-')
+      ) {
+        break;
+      }
+      const dx0 = n0.x - start.x;
+      const dz0 = n0.z - start.z;
+      const d0 = Math.hypot(dx0, dz0);
+      const dx1 = n1.x - start.x;
+      const dz1 = n1.z - start.z;
+      const d1 = Math.hypot(dx1, dz1);
+      const dy0 = Math.abs(n0.y - start.groundY);
+      if (dy0 > 0.55 || d1 < 0.05) break;
+
+      const dot = d0 > 1e-4 ? (dx0 * dx1 + dz0 * dz1) / (d0 * d1) : -1;
+      const isCloseRedundant = d0 < 0.65;
+      const isBackwardLoop = d0 <= 2.65 && dot < 0.15;
+      if (!isCloseRedundant && !isBackwardLoop) break;
+
+      if (!physics.hasClearSegment(start.x, start.groundY, start.z, n1.x, n1.y, n1.z)) {
+        break;
+      }
+      pruned.shift();
+    }
+    return pruned;
+  }
+
+  function resolveDoorGate(
+    prunedPath: readonly NavNode[],
+    targetKind: 'door' | 'frame' | 'clock' | 'gate',
+    targetId: string,
+    targetActId: string | null
+  ) {
+    // Check if path crosses a wing door threshold (`thresh-<actId>`) or approaches a wing door
+    const crossedThresholdNode = prunedPath.find((n) => n.id.startsWith('thresh-') && n.doorActId);
+    const gateActId = crossedThresholdNode?.doorActId ?? (targetKind === 'door' ? targetActId : null);
+    if (gateActId) {
+      const anchor = doorAnchorMap.get(gateActId);
+      if (anchor) {
+        return {
+          actId: gateActId,
+          x: anchor.worldPosition[0],
+          y: anchor.yBase,
+          z: anchor.worldPosition[2],
+          requiresCrossing: Boolean(crossedThresholdNode) || targetId.startsWith('enter:') || targetId.startsWith('exit:'),
+          cleared: false,
+        };
+      }
+    }
+    if (
+      targetId === '__exit_to_garden__' ||
+      prunedPath.some((n) => n.id === 'ext-threshold')
+    ) {
+      return {
+        actId: '__main_gate__',
+        x: 0,
+        y: 0,
+        z: portalZ,
+        requiresCrossing: targetId === '__exit_to_garden__' || prunedPath.some((n) => n.id === 'ext-threshold'),
+        cleared: false,
+      };
+    }
+    return null;
+  }
+
   function activatePath(
     nodePath: NavNode[],
     start: AutoWalkStartState,
@@ -668,12 +770,13 @@ export function createTapToWalkNavigator(
   ): boolean {
     if (nodePath.length === 0) return false;
 
+    const cleanPath = pruneBackwardStartNodes(nodePath, start);
     const built: Waypoint[] = [
       { x: start.x, y: start.groundY, z: start.z },
     ];
-    for (let idx = 0; idx < nodePath.length; idx += 1) {
-      const n = nodePath[idx]!;
-      const isLast = idx === nodePath.length - 1;
+    for (let idx = 0; idx < cleanPath.length; idx += 1) {
+      const n = cleanPath[idx]!;
+      const isLast = idx === cleanPath.length - 1;
       const last = built[built.length - 1]!;
       const d = Math.hypot(n.x - last.x, n.y - last.y, n.z - last.z);
       if (d > 0.24 || isLast) {
@@ -702,15 +805,17 @@ export function createTapToWalkNavigator(
     curGroundY = start.groundY;
     groundVelY = 0;
     curZ = start.z;
+    // Start smoothly from the current camera angle without jumps, turning via shortestAngleDelta
     curYaw = start.yaw;
     curPitch = start.pitch;
-    finalYawRad = goalYaw;
+    finalYawRad = wrapAngleRad(goalYaw);
     finalPitchRad = goalPitch;
     inMansion = start.insideMansion;
     gateOpen = start.gateOpenedByTap;
     activeTargetId = targetId;
     activeTargetKind = targetKind;
     activeTargetActId = targetActId;
+    activeDoorGate = resolveDoorGate(cleanPath, targetKind, targetId, targetActId);
     openedDoorsSent.clear();
     active = true;
     if (start.insideMansion && built.length > 0) {
@@ -810,6 +915,7 @@ export function createTapToWalkNavigator(
     activeTargetId = null;
     activeTargetKind = null;
     activeTargetActId = null;
+    activeDoorGate = null;
     waypoints = [];
   }
 
@@ -846,6 +952,7 @@ export function createTapToWalkNavigator(
     dtSec: number,
     options: {
       readonly onRequireDoorOpen: (actId: string) => void;
+      readonly getDoorOpenProgress?: (actId: string) => number;
     }
   ): AutoWalkStepResult | null {
     if (!active) return null;
@@ -853,16 +960,22 @@ export function createTapToWalkNavigator(
     const dt = clamp(dtSec, 0.001, 0.05);
     walkElapsedSec += dt;
 
-    if (activeTargetKind === 'door' && activeTargetActId && totalDist - walkedDist < 4.5) {
-      if (!openedDoorsSent.has(activeTargetActId)) {
-        openedDoorsSent.add(activeTargetActId);
-        options.onRequireDoorOpen(activeTargetActId);
+    // Trigger door open automatically once within <= 2.8m of threshold (wing doors & main gate)
+    if (activeDoorGate) {
+      const distGateNow = Math.hypot(curX - activeDoorGate.x, curZ - activeDoorGate.z);
+      if (
+        !openedDoorsSent.has(activeDoorGate.actId) &&
+        distGateNow <= 2.8 &&
+        Math.abs(curGroundY - activeDoorGate.y) <= 1.35
+      ) {
+        openedDoorsSent.add(activeDoorGate.actId);
+        options.onRequireDoorOpen(activeDoorGate.actId);
       }
     }
 
     for (const wp of waypoints) {
       if (wp.doorActId && !openedDoorsSent.has(wp.doorActId)) {
-        if (Math.hypot(wp.x - curX, wp.z - curZ) <= 3.8) {
+        if (Math.hypot(wp.x - curX, wp.z - curZ) <= 2.8) {
           openedDoorsSent.add(wp.doorActId);
           options.onRequireDoorOpen(wp.doorActId);
         }
@@ -880,10 +993,35 @@ export function createTapToWalkNavigator(
       speedScale = Math.min(startEase, endEase);
     }
 
-    const movingPos = walkedDist < totalDist - 0.015;
+    // Door-Clearance Gate: hold at ~1.25m standoff until doorOpenProgress >= 0.85 before crossing threshold
+    let waitingForDoor = false;
+    let nextWalkedDist = walkedDist;
+    const movingRaw = walkedDist < totalDist - 0.015;
+    if (movingRaw) {
+      nextWalkedDist = Math.min(totalDist, walkedDist + WALK_SPEED_MPS * speedScale * dt);
+      if (activeDoorGate && activeDoorGate.requiresCrossing && !activeDoorGate.cleared) {
+        const doorProgress = options.getDoorOpenProgress?.(activeDoorGate.actId) ?? 1;
+        if (doorProgress >= 0.85) {
+          activeDoorGate.cleared = true;
+        } else {
+          const curGateDist = Math.hypot(curX - activeDoorGate.x, curZ - activeDoorGate.z);
+          const candSample = sampleCurve(nextWalkedDist);
+          const candGateDist = Math.hypot(candSample.x - activeDoorGate.x, candSample.z - activeDoorGate.z);
+          if (Math.abs(curGroundY - activeDoorGate.y) <= 1.35 && (candGateDist <= 1.25 || curGateDist <= 1.28) && candGateDist <= curGateDist + 0.05) {
+            waitingForDoor = true;
+            if (!openedDoorsSent.has(activeDoorGate.actId)) {
+              openedDoorsSent.add(activeDoorGate.actId);
+              options.onRequireDoorOpen(activeDoorGate.actId);
+            }
+          }
+        }
+      }
+    }
+
+    const movingPos = movingRaw && !waitingForDoor;
     if (movingPos) {
-      walkedDist = Math.min(totalDist, walkedDist + WALK_SPEED_MPS * speedScale * dt);
-    } else {
+      walkedDist = nextWalkedDist;
+    } else if (!waitingForDoor) {
       dwellElapsed += dt;
     }
 
@@ -911,16 +1049,21 @@ export function createTapToWalkNavigator(
     }
 
     const remainingDist = Math.max(0, totalDist - walkedDist);
-    const travelYaw =
-      Math.hypot(sampled.dirX, sampled.dirZ) > 0.05
+    const travelYaw = waitingForDoor && activeDoorGate
+      ? Math.atan2(-(activeDoorGate.x - curX), -(activeDoorGate.z - curZ))
+      : Math.hypot(sampled.dirX, sampled.dirZ) > 0.05
         ? Math.atan2(-sampled.dirX, -sampled.dirZ)
         : curYaw;
-    const blendT = totalDist <= 0.35 ? 1 : clamp(1 - remainingDist / 2.0, 0, 1);
+    const blendT = waitingForDoor
+      ? 0
+      : totalDist <= 0.35
+        ? 1
+        : clamp(1 - remainingDist / 2.0, 0, 1);
     const blendEase = blendT * blendT * (3 - 2 * blendT);
-    const desiredYaw = travelYaw + normalizeAngleDelta(travelYaw, finalYawRad) * blendEase;
+    const desiredYaw = travelYaw + shortestAngleDelta(travelYaw, finalYawRad) * blendEase;
     const desiredPitch = finalPitchRad * Math.min(1, blendEase * 1.15);
 
-    const yawDelta = normalizeAngleDelta(curYaw, desiredYaw);
+    const yawDelta = shortestAngleDelta(curYaw, desiredYaw);
     const pitchDelta = desiredPitch - curPitch;
     const yawRate = 1 - Math.exp(-dt * (blendT > 0.65 ? 8.5 : GAZE_LOOKAHEAD_LAMBDA));
     const pitchRate = 1 - Math.exp(-dt * 8.0);
@@ -928,9 +1071,9 @@ export function createTapToWalkNavigator(
     curPitch += pitchDelta * pitchRate;
 
     const headBob = movingPos ? Math.sin(walkedDist * 3.8) * 0.014 * speedScale : 0;
-    const yawAligned = Math.abs(normalizeAngleDelta(curYaw, finalYawRad)) < 0.045;
+    const yawAligned = Math.abs(shortestAngleDelta(curYaw, finalYawRad)) < 0.045;
     const pitchAligned = Math.abs(curPitch - finalPitchRad) < 0.045;
-    const arrived = !movingPos && ((yawAligned && pitchAligned) || dwellElapsed >= 0.42);
+    const arrived = !movingRaw && !waitingForDoor && ((yawAligned && pitchAligned) || dwellElapsed >= 0.42);
 
     const result: AutoWalkStepResult = {
       active: !arrived,
@@ -948,7 +1091,7 @@ export function createTapToWalkNavigator(
     };
 
     if (arrived) {
-      curYaw = finalYawRad;
+      curYaw += shortestAngleDelta(curYaw, finalYawRad);
       curPitch = finalPitchRad;
       active = false;
     }

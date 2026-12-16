@@ -157,6 +157,7 @@ export function createDynamicRoyalFrame(params: {
   readonly includeGlassPane?: boolean;
   readonly includeWallWainscotBorder?: boolean;
   readonly wallBorderMat?: THREE.Material;
+  readonly washMat?: THREE.Material | null;
   readonly highlightRingGeo?: THREE.BufferGeometry;
 }): DynamicRoyalFrameHandle {
   const {
@@ -181,6 +182,7 @@ export function createDynamicRoyalFrame(params: {
     includeGlassPane = false,
     includeWallWainscotBorder = false,
     wallBorderMat = goldMat,
+    washMat = null,
     highlightRingGeo,
   } = params;
 
@@ -202,13 +204,18 @@ export function createDynamicRoyalFrame(params: {
   // Warm museum cream matte backing
   const matteMesh = new three.Mesh(unitBoxGeo, matteMat);
 
-  // Overhead brass gallery picture light & emissive bar
+  // Overhead swivel-arm brass museum picture light & emissive bar
   const lampMount = new three.Mesh(unitBoxGeo, brassMat);
+  const lampArm = new three.Mesh(unitBoxGeo, brassMat);
   const lampHood = new three.Mesh(unitBoxGeo, brassMat);
   const lampGlow = new three.Mesh(unitBoxGeo, glowMat);
 
   const glassMesh =
     includeGlassPane && glassMat ? new three.Mesh(unitPlaneGeo, glassMat) : null;
+  const washMesh = washMat ? new three.Mesh(unitPlaneGeo, washMat) : null;
+  if (washMesh) {
+    washMesh.renderOrder = 2;
+  }
 
   const borderTop = includeWallWainscotBorder ? new three.Mesh(unitBoxGeo, wallBorderMat) : null;
   const borderBot = includeWallWainscotBorder ? new three.Mesh(unitBoxGeo, wallBorderMat) : null;
@@ -244,12 +251,14 @@ export function createDynamicRoyalFrame(params: {
     cornerBR,
     matteMesh,
     lampMount,
+    lampArm,
     lampHood,
     lampGlow,
     artMesh,
     hitMesh
   );
   if (glassMesh) group.add(glassMesh);
+  if (washMesh) group.add(washMesh);
   if (borderTop && borderBot && borderLeft && borderRight) {
     group.add(borderTop, borderBot, borderLeft, borderRight);
   }
@@ -311,16 +320,24 @@ export function createDynamicRoyalFrame(params: {
     }
 
     const lampY = outerH * 0.5 + 0.13;
-    lampMount.scale.set(0.14, 0.05, 0.22);
-    lampMount.position.set(0, lampY, 0.11);
+    lampMount.scale.set(0.16, 0.06, 0.05);
+    lampMount.position.set(0, lampY, 0.025);
 
-    lampHood.scale.set(Math.min(outerW * 0.65, 1.25), 0.045, 0.072);
-    lampHood.position.set(0, lampY - 0.01, 0.23);
-    lampHood.rotation.x = 0.34;
+    lampArm.scale.set(0.055, 0.036, 0.23);
+    lampArm.position.set(0, lampY + 0.005, 0.125);
 
-    lampGlow.scale.set(Math.min(outerW * 0.58, 1.15), 0.022, 0.038);
-    lampGlow.position.set(0, lampY - 0.032, 0.225);
-    lampGlow.rotation.x = 0.34;
+    lampHood.scale.set(Math.min(outerW * 0.68, 1.28), 0.048, 0.078);
+    lampHood.position.set(0, lampY - 0.012, 0.24);
+    lampHood.rotation.x = 0.36;
+
+    lampGlow.scale.set(Math.min(outerW * 0.6, 1.16), 0.024, 0.04);
+    lampGlow.position.set(0, lampY - 0.034, 0.235);
+    lampGlow.rotation.x = 0.36;
+
+    if (washMesh) {
+      washMesh.scale.set(outerW + 0.42, outerH + 0.36, 1);
+      washMesh.position.set(0, 0.06, 0.004);
+    }
 
     if (highlightMesh) {
       highlightMesh.scale.set(

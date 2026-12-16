@@ -17,6 +17,7 @@ import {
 import { mergeStaticGeometries, type MergeGeometryPart } from '../utils/geometry-merge';
 import { createDynamicRoyalFrame, type DynamicRoyalFrameHandle } from './dynamic-royal-frame';
 import { buildMemoryGalleryRoom } from './memory-gallery-room';
+import { buildRoyalLibraryRoom } from './rooms/royal-library-room';
 import {
   EYE_HEIGHT_M,
   HALL_DOOR_PLACEMENTS,
@@ -478,7 +479,7 @@ export function buildHallClocksAndFrames(
   // Closed-door blockers + 1 batched InstancedMesh for recessed jamb backing seals (1 draw call vs 9!)
   const doorBlockerMap = new Map<string, THREE.Mesh>();
   const doorSlotIndexMap = new Map<string, number>();
-  const doorBlockerGeo = new three.BoxGeometry(1.78, 3.2, 0.45);
+  const doorBlockerGeo = new three.BoxGeometry(2.05, 3.2, 0.54);
   const doorBackingGeo = new three.BoxGeometry(1.75, 3.05, 0.08);
   const doorBlockerMat = new three.MeshBasicMaterial();
   const doorBackingMat = new three.MeshStandardMaterial({
@@ -702,6 +703,9 @@ export function buildSingleSuiteRoom(
 ): MansionSingleRoomHandle {
   if (door.roomId === 'ROOM_2') {
     return buildMemoryGalleryRoom(three, materials, pbrLib, door, floorOffsetY, options);
+  }
+  if (door.roomId === 'ROOM_1') {
+    return buildRoyalLibraryRoom(three, materials, pbrLib, door, floorOffsetY, options);
   }
   const group = new three.Group();
   group.name = `mansion-suite-${door.roomId}`;

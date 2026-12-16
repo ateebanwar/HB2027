@@ -377,34 +377,60 @@ export function buildMemoryGalleryRoom(
     );
   };
 
-  // Pearl-ivory chair-rail + skirting molding along 4 walls
+  // Honed Calacatta marble baseboard plinths + stepped museum crown cornice along all 4 walls
+  const frontLeftSpan = Math.max(0.2, doorLocalXInSuite - 0.92 - (-halfW + 0.05));
+  const frontRightSpan = Math.max(0.2, halfW - 0.05 - (doorLocalXInSuite + 0.92));
+  carraraParts.push(
+    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.04, 0.16, 0.07), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.08, -SUITE_DEPTH + 0.035)) },
+    { geometry: new three.BoxGeometry(0.07, 0.16, SUITE_DEPTH - 0.04), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.035, 0.08, midZ)) },
+    { geometry: new three.BoxGeometry(0.07, 0.16, SUITE_DEPTH - 0.04), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.035, 0.08, midZ)) },
+    { geometry: new three.BoxGeometry(frontLeftSpan, 0.16, 0.07), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.05 + frontLeftSpan * 0.5, 0.08, -0.025)) },
+    { geometry: new three.BoxGeometry(frontRightSpan, 0.16, 0.07), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.05 - frontRightSpan * 0.5, 0.08, -0.025)) }
+  );
+  // Subtle perimeter corner AO shadow bands along floor baseboards
+  pushShadow(0, 0.008, -SUITE_DEPTH + 0.22, SUITE_WIDTH - 0.2, 0.42, 0, 1, 0.26);
+  pushShadow(-halfW + 0.22, 0.008, midZ, 0.42, SUITE_DEPTH - 0.2, 0, 1, 0.26);
+  pushShadow(halfW - 0.22, 0.008, midZ, 0.42, SUITE_DEPTH - 0.2, 0, 1, 0.26);
+
+  // Multi-profile stepped plaster crown cornice + antique gold cornice bead
   moldingParts.push(
-    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.04, 0.14, 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.07, -SUITE_DEPTH + 0.03)) },
-    { geometry: new three.BoxGeometry(0.06, 0.14, SUITE_DEPTH - 0.04), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.03, 0.07, midZ)) },
-    { geometry: new three.BoxGeometry(0.06, 0.14, SUITE_DEPTH - 0.04), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.03, 0.07, midZ)) },
-    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.2, 0.18, 0.16), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.09, -SUITE_DEPTH + 0.12)) },
-    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.2, 0.18, 0.16), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.09, -0.12)) },
-    { geometry: new three.BoxGeometry(0.16, 0.18, SUITE_DEPTH - 0.2), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.12, suiteH - 0.09, midZ)) },
-    { geometry: new three.BoxGeometry(0.16, 0.18, SUITE_DEPTH - 0.2), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.12, suiteH - 0.09, midZ)) }
+    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.12, 0.22, 0.18), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.11, -SUITE_DEPTH + 0.11)) },
+    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.12, 0.22, 0.18), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.11, -0.11)) },
+    { geometry: new three.BoxGeometry(0.18, 0.22, SUITE_DEPTH - 0.12), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.11, suiteH - 0.11, midZ)) },
+    { geometry: new three.BoxGeometry(0.18, 0.22, SUITE_DEPTH - 0.12), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.11, suiteH - 0.11, midZ)) },
+    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.28, 0.1, 0.26), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.05, -SUITE_DEPTH + 0.15)) },
+    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.28, 0.1, 0.26), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.05, -0.15)) },
+    { geometry: new three.BoxGeometry(0.26, 0.1, SUITE_DEPTH - 0.28), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.15, suiteH - 0.05, midZ)) },
+    { geometry: new three.BoxGeometry(0.26, 0.1, SUITE_DEPTH - 0.28), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.15, suiteH - 0.05, midZ)) }
+  );
+  goldTrimParts.push(
+    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.16, 0.04, 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.24, -SUITE_DEPTH + 0.04)) },
+    { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.16, 0.04, 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.24, -0.04)) },
+    { geometry: new three.BoxGeometry(0.06, 0.04, SUITE_DEPTH - 0.16), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.04, suiteH - 0.24, midZ)) },
+    { geometry: new three.BoxGeometry(0.06, 0.04, SUITE_DEPTH - 0.16), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - 0.04, suiteH - 0.24, midZ)) }
   );
 
-  // Coffered ceiling ribs
+  // Coffered museum ceiling ribs + recessed warm cove perimeter trim
   for (const cz of [-3.6, -7.25, -10.9]) {
     moldingParts.push({
-      geometry: new three.BoxGeometry(SUITE_WIDTH - 0.4, 0.18, 0.26),
-      matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.09, cz)),
+      geometry: new three.BoxGeometry(SUITE_WIDTH - 0.4, 0.2, 0.28),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.1, cz)),
     });
   }
   for (const cx of [-3.35, 3.35]) {
     moldingParts.push({
-      geometry: new three.BoxGeometry(0.26, 0.18, SUITE_DEPTH - 0.4),
-      matrix: suiteOriginMat.clone().multiply(composeMat(three, cx, suiteH - 0.09, midZ)),
+      geometry: new three.BoxGeometry(0.28, 0.2, SUITE_DEPTH - 0.4),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, cx, suiteH - 0.1, midZ)),
     });
   }
+  coveParts.push(
+    { geometry: new three.BoxGeometry(6.4, 0.03, 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.04, -3.76)) },
+    { geometry: new three.BoxGeometry(6.4, 0.03, 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.04, -10.74)) },
+    { geometry: new three.BoxGeometry(0.06, 0.03, 7.0), matrix: suiteOriginMat.clone().multiply(composeMat(three, -3.19, suiteH - 0.04, midZ)) },
+    { geometry: new three.BoxGeometry(0.06, 0.03, 7.0), matrix: suiteOriginMat.clone().multiply(composeMat(three, 3.19, suiteH - 0.04, midZ)) }
+  );
 
-  // Brushed gold chair-rail + lower dado & upper gallery wainscoting frames
-  const frontLeftSpan = Math.max(0.2, doorLocalXInSuite - 0.92 - (-halfW + 0.05));
-  const frontRightSpan = Math.max(0.2, halfW - 0.05 - (doorLocalXInSuite + 0.92));
+  // Brushed gold chair-rail + lower dado wainscoting frames
   goldTrimParts.push(
     { geometry: new three.BoxGeometry(SUITE_WIDTH - 0.06, 0.075, 0.075), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, dadoH, -SUITE_DEPTH + 0.045)) },
     { geometry: new three.BoxGeometry(0.075, 0.075, SUITE_DEPTH - 0.06), matrix: suiteOriginMat.clone().multiply(composeMat(three, -halfW + 0.045, dadoH, midZ)) },
@@ -455,60 +481,112 @@ export function buildMemoryGalleryRoom(
     matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 1.54, midZ, 0, 0, 0, 0.85, 1.95, 0.85)),
   });
 
-  // Grand Museum Carpet & Entry Sofa Island (centered safely at x=0, z=-6.2..-7.8 with wide perimeter aisles)
+  // Grand Museum Persian Carpet with Braided Ivory-Gold Fringe & Grounded Contact Border
   rugParts.push({
-    geometry: new three.BoxGeometry(9.6, 0.018, 10.6),
-    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.009, midZ)),
+    geometry: new three.BoxGeometry(9.6, 0.022, 10.6),
+    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.011, midZ)),
   });
+  pushShadow(0, 0.006, midZ, 9.85, 10.9, 0, 1, 0.22);
+  for (let fIdx = -22; fIdx <= 22; fIdx += 1) {
+    const fx = fIdx * 0.21;
+    moldingParts.push(
+      { geometry: new three.BoxGeometry(0.07, 0.01, 0.14), matrix: suiteOriginMat.clone().multiply(composeMat(three, fx, 0.005, midZ - 5.36)) },
+      { geometry: new three.BoxGeometry(0.07, 0.01, 0.14), matrix: suiteOriginMat.clone().multiply(composeMat(three, fx, 0.005, midZ + 5.36)) }
+    );
+  }
 
-  // Plush Royal Entry Sofa facing Feature Wall (-Z)
+  // Sculpted Photorealistic Tufted Velvet Gallery Sofa facing Feature Wall (-Z)
   const sofaZ = -6.05;
   walnutParts.push({
-    geometry: new three.BoxGeometry(2.65, 0.14, 1.02),
-    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.14, sofaZ)),
+    geometry: new three.BoxGeometry(2.68, 0.12, 1.02),
+    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.2, sofaZ)),
   });
-  velvetEmeraldParts.push(
-    { geometry: new three.BoxGeometry(2.38, 0.2, 0.84), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.31, sofaZ - 0.06)) },
-    { geometry: new three.BoxGeometry(2.44, 0.58, 0.24), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.58, sofaZ + 0.34)) },
-    { geometry: new three.BoxGeometry(0.22, 0.38, 0.9), matrix: suiteOriginMat.clone().multiply(composeMat(three, -1.18, 0.4, sofaZ - 0.02)) },
-    { geometry: new three.BoxGeometry(0.22, 0.38, 0.9), matrix: suiteOriginMat.clone().multiply(composeMat(three, 1.18, 0.4, sofaZ - 0.02)) }
-  );
-  // Burgundy velvet decorative throw cushions on sofa
-  velvetRoseParts.push(
-    { geometry: new three.BoxGeometry(0.36, 0.32, 0.16), matrix: suiteOriginMat.clone().multiply(composeMat(three, -0.78, 0.52, sofaZ + 0.15, 0.22, -0.18)) },
-    { geometry: new three.BoxGeometry(0.36, 0.32, 0.16), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0.78, 0.52, sofaZ + 0.15, -0.22, -0.18)) }
-  );
-
-  // Brass & Marble Coffee Table ahead of Sofa (z = -7.65)
-  const tableZ = -7.65;
-  carraraParts.push({
-    geometry: new three.BoxGeometry(1.75, 0.06, 0.95),
-    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.44, tableZ)),
-  });
-  brassParts.push({
-    geometry: new three.BoxGeometry(1.8, 0.04, 1.0),
-    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.4, tableZ)),
-  });
-  for (const lx of [-0.78, 0.78]) {
-    for (const lz of [tableZ - 0.4, tableZ + 0.4]) {
+  for (const lx of [-1.2, -0.4, 0.4, 1.2]) {
+    for (const lz of [sofaZ - 0.4, sofaZ + 0.4]) {
+      walnutParts.push({
+        geometry: new three.CylinderGeometry(0.045, 0.028, 0.14, 8),
+        matrix: suiteOriginMat.clone().multiply(composeMat(three, lx, 0.09, lz)),
+      });
       brassParts.push({
-        geometry: new three.BoxGeometry(0.05, 0.4, 0.05),
-        matrix: suiteOriginMat.clone().multiply(composeMat(three, lx, 0.2, lz)),
+        geometry: new three.CylinderGeometry(0.032, 0.026, 0.04, 8),
+        matrix: suiteOriginMat.clone().multiply(composeMat(three, lx, 0.02, lz)),
+      });
+      pushShadow(lx, 0.022, lz, 0.28, 0.28, 0, 0, 0.56);
+    }
+  }
+  // 3 deep velvet seat cushions + tufted backrest + scrolled rolled cylindrical arms
+  for (const sx of [-0.79, 0, 0.79]) {
+    velvetEmeraldParts.push({
+      geometry: new three.BoxGeometry(0.76, 0.2, 0.84),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, sx, 0.35, sofaZ - 0.06)),
+    });
+    for (const bOff of [-0.2, 0.2]) {
+      brassParts.push({
+        geometry: new three.SphereGeometry(0.02, 6, 6),
+        matrix: suiteOriginMat.clone().multiply(composeMat(three, sx + bOff, 0.68, sofaZ + 0.23)),
       });
     }
   }
-  brassParts.push({
-    geometry: new three.CylinderGeometry(0.11, 0.07, 0.14, 12),
-    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.54, tableZ)),
-  });
-  coveParts.push({
-    geometry: new three.SphereGeometry(0.06, 8, 6),
-    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.63, tableZ)),
-  });
+  velvetEmeraldParts.push(
+    { geometry: new three.BoxGeometry(2.44, 0.62, 0.24), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.64, sofaZ + 0.36)) },
+    { geometry: new three.BoxGeometry(0.24, 0.38, 0.94), matrix: suiteOriginMat.clone().multiply(composeMat(three, -1.21, 0.44, sofaZ - 0.02)) },
+    { geometry: new three.BoxGeometry(0.24, 0.38, 0.94), matrix: suiteOriginMat.clone().multiply(composeMat(three, 1.21, 0.44, sofaZ - 0.02)) },
+    { geometry: new three.CylinderGeometry(0.14, 0.14, 0.96, 12), matrix: suiteOriginMat.clone().multiply(composeMat(three, -1.21, 0.64, sofaZ - 0.02, 0, Math.PI * 0.5)) },
+    { geometry: new three.CylinderGeometry(0.14, 0.14, 0.96, 12), matrix: suiteOriginMat.clone().multiply(composeMat(three, 1.21, 0.64, sofaZ - 0.02, 0, Math.PI * 0.5)) }
+  );
+  // Burgundy velvet throw cushions with piped seams
+  velvetRoseParts.push(
+    { geometry: new three.BoxGeometry(0.38, 0.34, 0.16), matrix: suiteOriginMat.clone().multiply(composeMat(three, -0.82, 0.56, sofaZ + 0.16, 0.26, -0.22)) },
+    { geometry: new three.BoxGeometry(0.38, 0.34, 0.16), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0.82, 0.56, sofaZ + 0.16, -0.26, -0.22)) }
+  );
 
-  // Sofa & Table shadows & central obstacle block (clear >3.4m walkways all around!)
-  pushShadow(0, 0.022, sofaZ, 3.0, 1.38, 0, 1, 0.5);
-  pushShadow(0, 0.022, tableZ, 2.15, 1.3, 0, 1, 0.44);
+  // Veined Marble & Brushed-Brass Gallery Coffee Table + Crystal Rose Vase + Art Books (z = -7.65)
+  const tableZ = -7.65;
+  carraraParts.push({
+    geometry: new three.BoxGeometry(1.76, 0.055, 0.96),
+    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.45, tableZ)),
+  });
+  brassParts.push(
+    { geometry: new three.BoxGeometry(1.82, 0.04, 1.02), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.405, tableZ)) },
+    { geometry: new three.BoxGeometry(1.56, 0.028, 0.03), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.14, tableZ - 0.4)) },
+    { geometry: new three.BoxGeometry(1.56, 0.028, 0.03), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.14, tableZ + 0.4)) }
+  );
+  for (const lx of [-0.78, 0.78]) {
+    for (const lz of [tableZ - 0.4, tableZ + 0.4]) {
+      brassParts.push({
+        geometry: new three.CylinderGeometry(0.03, 0.022, 0.4, 8),
+        matrix: suiteOriginMat.clone().multiply(composeMat(three, lx, 0.2, lz)),
+      });
+      pushShadow(lx, 0.022, lz, 0.24, 0.24, 0, 0, 0.52);
+    }
+  }
+  // Crystal & Brass Rose Vase + Velvet Crimson Roses + Foliage + Stacked Art Books
+  brassParts.push({
+    geometry: new three.CylinderGeometry(0.11, 0.08, 0.08, 12),
+    matrix: suiteOriginMat.clone().multiply(composeMat(three, -0.24, 0.515, tableZ)),
+  });
+  crystalParts.push({
+    geometry: new three.CylinderGeometry(0.08, 0.055, 0.17, 10),
+    matrix: suiteOriginMat.clone().multiply(composeMat(three, -0.24, 0.62, tableZ)),
+  });
+  for (const rOff of [[-0.03, 0.02], [0.04, 0.01], [0.0, -0.04]] as const) {
+    velvetRoseParts.push({
+      geometry: new three.SphereGeometry(0.042, 8, 6),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, -0.24 + rOff[0], 0.74, tableZ + rOff[1])),
+    });
+    palmParts.push({
+      geometry: new three.ConeGeometry(0.045, 0.11, 4),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, -0.24 + rOff[0] * 1.4, 0.7, tableZ + rOff[1] * 1.4, rOff[0] * 10, 0.5)),
+    });
+  }
+  velvetRoseParts.push(
+    { geometry: new three.BoxGeometry(0.32, 0.035, 0.24), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0.42, 0.495, tableZ + 0.06, 0.12)) },
+    { geometry: new three.BoxGeometry(0.28, 0.03, 0.2), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0.41, 0.528, tableZ + 0.05, -0.08)) }
+  );
+
+  // Broad under-sofa & under-table ambient contact shadows + central obstacle block (clear >3.4m aisles all around!)
+  pushShadow(0, 0.02, sofaZ, 3.05, 1.4, 0, 1, 0.46);
+  pushShadow(0, 0.02, tableZ, 2.2, 1.35, 0, 1, 0.4);
   obstacleParts.push({
     geometry: new three.BoxGeometry(2.85, 1.2, 2.95),
     matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, 0.6, -6.85)),
@@ -551,24 +629,29 @@ export function buildMemoryGalleryRoom(
   highlightRimGeo.rotateZ(Math.PI * 0.25);
   const highlightMeshes = new Map<string, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }>();
 
-  // Luminous glare-free pearl-ivory & warm champagne-cream gallery walls + brushed gold trims (#dbb656)
+  // Luminous glare-free pearl-ivory Venetian lime-plaster gallery walls + antique-gold molding trims
   const memoryWallMat = new three.MeshStandardMaterial({
-    color: 0xf6f1e8,
+    color: 0xf4efe6,
     map: (materials.creamMarbleWall as THREE.MeshStandardMaterial).map ?? null,
-    roughness: 0.75,
+    normalMap: materials.plasterNormalTex,
+    normalScale: new three.Vector2(0.32, 0.32),
+    roughnessMap: materials.plasterRoughnessTex,
+    roughness: 0.76,
     metalness: 0.02,
-    envMapIntensity: 0.52,
+    envMapIntensity: 0.54,
   });
   const memoryCeilingMat = new three.MeshStandardMaterial({
-    color: 0xfaf5ec,
-    roughness: 0.78,
+    color: 0xf8f3ea,
+    normalMap: materials.plasterNormalTex,
+    normalScale: new three.Vector2(0.2, 0.2),
+    roughness: 0.76,
     metalness: 0.01,
-    envMapIntensity: 0.46,
+    envMapIntensity: 0.48,
   });
   const memoryGoldTrimMat = new three.MeshStandardMaterial({
     color: 0xdbb656,
     roughness: 0.24,
-    metalness: 0.88,
+    metalness: 0.86,
     envMapIntensity: 1.55,
   });
 
@@ -631,6 +714,7 @@ export function buildMemoryGalleryRoom(
       matteMat: materials.ivoryMolding,
       brassMat: materials.brushedBrass,
       glowMat: materials.coveLightEmissive,
+      glassMat: materials.photoFrameGlassMat,
       artMat,
       hitMat: wallTapHitMat,
       worldCenter: [worldCenter.x, worldCenter.y, worldCenter.z],
@@ -641,8 +725,10 @@ export function buildMemoryGalleryRoom(
       barThickness: 0.085,
       frameDepth: 0.065,
       includeHighlightRing: true,
+      includeGlassPane: true,
       includeWallWainscotBorder: true,
       wallBorderMat: memoryGoldTrimMat,
+      washMat: materials.museumPictureWashMat,
       highlightRingGeo: highlightRimGeo,
     });
     dynamicFrameRef.current = dynamicFrame;
@@ -846,8 +932,8 @@ export function buildMemoryGalleryRoom(
     vGlowMesh.position.set(0, h * 0.5 + 0.195, 0.275);
     vGlowMesh.rotation.x = 0.34;
 
-    const vBw = w + vBorder * 2 + 0.58;
-    const vBh = h + vBorder * 2 + 0.58;
+    const vBw = w + vBorder * 2 + 0.5;
+    const vBh = h + vBorder * 2 + 0.44;
     vWallBorderTop.scale.set(vBw, 0.04, 0.036);
     vWallBorderTop.position.set(0, vBh * 0.5, -0.012);
     vWallBorderBot.scale.set(vBw, 0.04, 0.036);
