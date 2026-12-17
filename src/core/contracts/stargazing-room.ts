@@ -59,12 +59,30 @@ export const STAR_23_JAN_2006_CATALOG: readonly CelestialStarSpec[] = [
   { id: 'sirius', label: 'Sirius', azimuthRad: 0.06, elevationRad: 0.21, magnitude: -1.46, colorHex: 0xe6f2ff },
 ];
 
+export type StargazingLetterPhase =
+  | 'on_table'
+  | 'lifting'
+  | 'editing'
+  | 'rolling'
+  | 'tying_ribbon'
+  | 'door_opening'
+  | 'flying'
+  | 'sent';
+
+export interface ScreenAnchorPct {
+  readonly xPct: number;
+  readonly yPct: number;
+}
+
 export interface StargazingHudSnapshot {
   readonly active: boolean;
   readonly roomTitleUrdu: string;
   readonly lanternLit: boolean;
   readonly letterOpen: boolean;
   readonly letterSaved: boolean;
+  readonly wishLetterSent: boolean;
+  readonly letterPhase: StargazingLetterPhase;
+  readonly tableLetterScreenAnchor: ScreenAnchorPct | null;
   readonly wishText: string;
   readonly balconyDoorsOpen: boolean;
   readonly onBalcony: boolean;
@@ -87,6 +105,9 @@ export function createInactiveStargazingHudSnapshot(): StargazingHudSnapshot {
     lanternLit: false,
     letterOpen: false,
     letterSaved: false,
+    wishLetterSent: false,
+    letterPhase: 'on_table',
+    tableLetterScreenAnchor: null,
     wishText: '',
     balconyDoorsOpen: false,
     onBalcony: false,

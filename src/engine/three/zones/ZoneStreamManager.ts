@@ -894,6 +894,13 @@ export function createZoneStreamManager(params: {
         ? 'EXTERIOR_ESTATE'
         : activeRoomId ?? 'GRAND_HALL';
     const activeDoorBake = activeRoomHandle ? rig.getDoorOpenProgress(activeRoomHandle.actId) : rs.doorOpenProgress;
+    const curBounds = activeRoomId !== null && activeRoomHandle ? (activeRoomHandle.getWalkBounds?.() ?? null) : null;
+    const allowExit = Boolean(
+      curBounds &&
+      (roomExitDoorOpenedByTap ||
+        rig.getDoorOpenProgress(curBounds.actId) >= 0.85)
+    );
+    rig.setActiveRoomBounds(curBounds, allowExit);
     enforceSingleShadowCaster(activeZoneKey, activeDoorBake);
     void cam;
   }

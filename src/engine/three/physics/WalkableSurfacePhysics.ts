@@ -209,6 +209,9 @@ export function createWalkableSurfacePhysics(three: ThreeNamespace): WalkableSur
       rayTmp.set(originTmp, dirTmp);
 
       for (const entry of obstacleBounded) {
+        if (entry.obj.userData?.obstacleDisabled) {
+          continue;
+        }
         if (!entry.box.isEmpty() && !rayTmp.intersectsBox(entry.box)) {
           continue;
         }

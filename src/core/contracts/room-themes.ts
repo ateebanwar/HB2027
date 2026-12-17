@@ -79,14 +79,14 @@ export const ROOM_THEME_BLUEPRINTS: Readonly<Record<RoomSuiteZoneId, RoomSuiteBl
     titleEnglish: '23 Jan 2006 Stargazing',
     accentHex: '#183f6b',
     furniturePreset: 'library',
-    centerpieceAnchorLocal: [0, 0, -2.55],
+    centerpieceAnchorLocal: [-1.15, 0, -2.90],
     wallDisplayZones: [
-      { slotId: 'constellation-dome-bay', kind: 'wall-bay', localPosition: [0, 0, -5.0], rotYRad: 0 },
+      { slotId: 'constellation-dome-bay', kind: 'wall-bay', localPosition: [3.0, 0, -3.15], rotYRad: -Math.PI * 0.5 },
     ],
     interactivePropSlots: [
-      { slotId: 'study-lantern', kind: 'interactive-pedestal', localPosition: [-0.46, 0.78, -2.55], rotYRad: 0 },
-      { slotId: 'study-wish-letter', kind: 'centerpiece', localPosition: [0.16, 0.78, -2.42], rotYRad: 0 },
-      { slotId: 'balcony-telescope', kind: 'interactive-pedestal', localPosition: [0.22, 0, -7.25], rotYRad: 0 },
+      { slotId: 'study-lantern', kind: 'interactive-pedestal', localPosition: [-1.42, 0.78, -2.65], rotYRad: 0.28 },
+      { slotId: 'study-wish-letter', kind: 'centerpiece', localPosition: [-0.82, 0.78, -2.78], rotYRad: 0.28 },
+      { slotId: 'balcony-telescope', kind: 'interactive-pedestal', localPosition: [5.35, 0, -4.20], rotYRad: -0.18 },
     ],
   },
   ROOM_4: {

@@ -28,6 +28,7 @@ import {
   SUITE_HEIGHT,
   SUITE_LATERAL_OFFSETS,
   SUITE_WIDTH,
+  computeSuiteWalkBounds,
   type HallDoorPlacement,
   type WallTapTargetSpec,
 } from './mansion-layout';
@@ -1567,6 +1568,8 @@ export function buildMemoryGalleryRoom(
     }
   }
 
+  const defaultWalkBounds = computeSuiteWalkBounds(door, floorOffsetY);
+
   return {
     actId: door.actId,
     roomId: door.roomId,
@@ -1577,6 +1580,7 @@ export function buildMemoryGalleryRoom(
     getObstacleObjects: () => [obstacleMesh],
     getWallTapHitMeshes: () => wallTapHitMeshes,
     getWallTapTargets: () => wallTapTargets,
+    getWalkBounds: () => defaultWalkBounds,
     setLightsVisible,
     setExitDoorOpenProgress,
     setExitDoorVisible,

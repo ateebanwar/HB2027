@@ -2,10 +2,12 @@ import type * as THREE from 'three';
 import type { ThreeNamespace } from '../loader';
 import type { WalkableSurfacePhysics } from '../physics/WalkableSurfacePhysics';
 import {
+  clampWorldPointToRoomBounds,
   computeAllSuiteNavDescriptors,
   computeHallDoorAnchors,
   computeStaticWallTapTargets,
   createLeftStairSpline,
+  type RoomWalkBoundsSpec,
   type WallTapTargetSpec,
 } from '../scenes/mansion-layout';
 
@@ -68,6 +70,7 @@ export interface TapToWalkNavigator {
   startWalkToExteriorGate(start: AutoWalkStartState): boolean;
   startWalkOutOfExteriorGate(start: AutoWalkStartState): boolean;
   cancel(): void;
+  setActiveRoomBounds(bounds: RoomWalkBoundsSpec | null, allowExitCrossing: boolean): void;
   isActive(): boolean;
   getTargetId(): string | null;
   getLastEscortPlan(): {
@@ -285,7 +288,9 @@ export function createTapToWalkNavigator(
       link('g-e-aisle-s', doorNodeId);
       link('g-north', doorNodeId);
     } else if (anchor.actId === 'act-3') {
-      link('g-north', doorNodeId);
+      link('b-n-east', doorNodeId);
+      link('b-e-ne', doorNodeId);
+      link('b-clock', doorNodeId);
     } else if (anchor.actId === 'act-4') {
       link('g-w-aisle-s', doorNodeId);
       link('g-north', doorNodeId);
@@ -359,25 +364,25 @@ export function createTapToWalkNavigator(
     const backCenterId = `room-bc-${suite.actId}`;
 
     if (suite.actId === 'act-3') {
-      // Compact 4.76m x 4.6m Study Room + Open Balcony nav waypoints anchored to suite foyerEndPos (zLocal = -0.9)
+      // Spacious 6.0m x 5.8m non-linear Study Room + offset right-side balcony (`+X` face) anchored to foyerEndPos
       const [fx, , fz] = suite.foyerEndPos;
-      const studyRight = 'room-act3-sr';
+      const studyClear = 'room-act3-sr';
       const studyBalDoor = 'room-act3-bal-door';
       const studyBalMid = 'room-act3-bal-mid';
-      addNode(studyRight, fx + rightX * 1.38 + fwdX * 1.75, suite.roomFloorY, fz + rightZ * 1.38 + fwdZ * 1.75, rZone);
-      addNode(studyBalDoor, fx + fwdX * 3.85, suite.roomFloorY, fz + fwdZ * 3.85, rZone);
-      addNode(studyBalMid, fx + fwdX * 5.65, suite.roomFloorY, fz + fwdZ * 5.65, rZone);
+      addNode(studyClear, fx + rightX * 0.65 + fwdX * 1.35, suite.roomFloorY, fz + rightZ * 0.65 + fwdZ * 1.35, rZone);
+      addNode(studyBalDoor, fx + rightX * 2.05 + fwdX * 2.25, suite.roomFloorY, fz + rightZ * 2.05 + fwdZ * 2.25, rZone);
+      addNode(studyBalMid, fx + rightX * 5.05 + fwdX * 2.55, suite.roomFloorY, fz + rightZ * 5.05 + fwdZ * 2.55, rZone);
 
       link(doorNodeId, threshId);
       link(threshId, foyerEndId);
       link(foyerEndId, entryId);
-      link(entryId, studyRight);
-      link(studyRight, studyBalDoor);
+      link(entryId, studyClear);
+      link(studyClear, studyBalDoor);
       link(studyBalDoor, studyBalMid);
 
       suiteSideHubMap.set(suite.actId, {
         entryId,
-        frontRightId: studyRight,
+        frontRightId: studyClear,
         midRightId: studyBalDoor,
         backRightId: studyBalMid,
         backCenterId: studyBalMid,
@@ -546,10 +551,11 @@ export function createTapToWalkNavigator(
       link('b-e-mid', nodeId);
     } else if (wt.targetId === 'ground-clock') {
       link('g-north', nodeId);
-      link('door-act-3', nodeId);
+      link('door-act-2', nodeId);
+      link('door-act-4', nodeId);
     } else if (wt.targetId === 'hall-rear-left') {
       link('g-north', nodeId);
-      link('door-act-3', nodeId);
+      link('door-act-4', nodeId);
     } else if (wt.targetId === 'hall-rear-right') {
       link('g-north', nodeId);
       link('g-e-south', nodeId);
@@ -598,6 +604,8 @@ export function createTapToWalkNavigator(
   const openedDoorsSent = new Set<string>();
   const curvePosTmp = new three.Vector3();
   const curveTanTmp = new three.Vector3();
+  let activeRoomBounds: RoomWalkBoundsSpec | null = null;
+  let allowRoomExitCrossing = false;
   let lastEscortPlan: {
     readonly waypoints: readonly (readonly [number, number, number])[];
     readonly finalStandPos: readonly [number, number, number];
@@ -685,7 +693,12 @@ export function createTapToWalkNavigator(
     return best;
   }
 
-  function solveShortestPath(startNodeId: string, goalNodeId: string, allowExtCross: boolean): NavNode[] | null {
+  function solveShortestPath(
+    startNodeId: string,
+    goalNodeId: string,
+    allowExtCross: boolean,
+    restrictToZone?: string | null
+  ): NavNode[] | null {
     const distMap = new Map<string, number>();
     const prevMap = new Map<string, string>();
     const unvisited = new Set<string>(nodes.keys());
@@ -712,6 +725,10 @@ export function createTapToWalkNavigator(
       for (const edge of curNode.edges) {
         if (edge.requiresExteriorGateOpen && !allowExtCross) continue;
         if (!unvisited.has(edge.to)) continue;
+        const targetNode = nodes.get(edge.to);
+        if (restrictToZone && targetNode && targetNode.zone !== restrictToZone && edge.to !== goalNodeId) {
+          continue;
+        }
         const alt = currentDist + edge.cost;
         if (alt < (distMap.get(edge.to) ?? Infinity)) {
           distMap.set(edge.to, alt);
@@ -988,7 +1005,11 @@ export function createTapToWalkNavigator(
     }
     const startNode = findBestStartNode(start);
     if (!startNode) return null;
-    const nodePath = solveShortestPath(startNode.id, goalNodeId, start.gateOpenedByTap);
+    const restrictZone =
+      activeRoomBounds && target.actId === activeRoomBounds.actId
+        ? `room:${activeRoomBounds.actId}`
+        : null;
+    const nodePath = solveShortestPath(startNode.id, goalNodeId, start.gateOpenedByTap, restrictZone);
     if (!nodePath) return null;
     const finalPitch = target.kind === 'frame' && target.targetId !== 'birthday-balloon'
       ? 0
@@ -1025,6 +1046,11 @@ export function createTapToWalkNavigator(
     const nodePath = solveShortestPath(startNode.id, 'ext-stair-base', true);
     if (!nodePath) return false;
     return activatePath(nodePath, start, Math.PI, 0, '__exit_to_garden__', 'gate', null);
+  }
+
+  function setActiveRoomBounds(bounds: RoomWalkBoundsSpec | null, allowExitCrossing: boolean): void {
+    activeRoomBounds = bounds;
+    allowRoomExitCrossing = allowExitCrossing;
   }
 
   function cancel(): void {
@@ -1144,8 +1170,28 @@ export function createTapToWalkNavigator(
     }
 
     const sampled = sampleCurve(walkedDist);
-    curX = sampled.x;
-    curZ = sampled.z;
+    let nextSampleX = sampled.x;
+    let nextSampleZ = sampled.z;
+    if (activeRoomBounds && activeTargetActId === activeRoomBounds.actId) {
+      const allowExit =
+        allowRoomExitCrossing ||
+        activeTargetId === `exit:${activeRoomBounds.actId}` ||
+        (options.getDoorOpenProgress?.(activeRoomBounds.actId) ?? 0) >= 0.85;
+      const [clampedX, clampedZ] = clampWorldPointToRoomBounds(
+        activeRoomBounds,
+        nextSampleX,
+        nextSampleZ,
+        allowExit
+      );
+      if (Math.hypot(clampedX - nextSampleX, clampedZ - nextSampleZ) > 0.04) {
+        nextSampleX = clampedX;
+        nextSampleZ = clampedZ;
+        // Stop cleanly at wall/door barrier instead of tunneling past
+        walkedDist = totalDist;
+      }
+    }
+    curX = nextSampleX;
+    curZ = nextSampleZ;
 
     const sampledFloorY = physics.sampleGroundY(curX, sampled.y, curZ);
     const targetFloor =
@@ -1225,6 +1271,7 @@ export function createTapToWalkNavigator(
     startWalkToExteriorGate,
     startWalkOutOfExteriorGate,
     cancel,
+    setActiveRoomBounds,
     isActive: () => active,
     getTargetId: () => activeTargetId,
     getLastEscortPlan: () => lastEscortPlan,

@@ -221,6 +221,8 @@ export function PalaceInnerPlaceholder({
         data-stargazing-lantern={String(Boolean(stargazingState?.lanternLit))}
         data-stargazing-letter-open={String(Boolean(stargazingState?.letterOpen))}
         data-stargazing-letter-saved={String(Boolean(stargazingState?.letterSaved))}
+        data-stargazing-letter-sent={String(Boolean(stargazingState?.wishLetterSent))}
+        data-stargazing-letter-phase={stargazingState?.letterPhase ?? 'on_table'}
         data-stargazing-balcony-open={String(Boolean(stargazingState?.balconyDoorsOpen))}
         data-stargazing-on-balcony={String(Boolean(stargazingState?.onBalcony))}
         data-stargazing-near-telescope={String(Boolean(stargazingState?.nearTelescope))}

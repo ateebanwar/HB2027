@@ -763,7 +763,7 @@ export async function mountUnifiedPalaceStage(
         snap.activeRoomId === 'ROOM_3' && activeRoom?.getStargazingHudSnapshot
           ? activeRoom.getStargazingHudSnapshot()
           : INACTIVE_STARGAZING_HUD;
-      const nextStarKey = `${nextStarHud.active}|${nextStarHud.lanternLit}|${nextStarHud.letterOpen}|${nextStarHud.letterSaved}|${nextStarHud.balconyDoorsOpen}|${nextStarHud.onBalcony}|${nextStarHud.nearTelescope}|${nextStarHud.telescopeActive}|${nextStarHud.telescopeZoom}|${nextStarHud.isStarInFrame}|${Math.round(nextStarHud.gazeProgress01 * 45)}|${nextStarHud.starDescended}|${nextStarHud.skyMessageVisible}|${nextStarHud.wishText.length}`;
+      const nextStarKey = `${nextStarHud.active}|${nextStarHud.lanternLit}|${nextStarHud.letterOpen}|${nextStarHud.letterSaved}|${nextStarHud.wishLetterSent}|${nextStarHud.letterPhase}|${nextStarHud.balconyDoorsOpen}|${nextStarHud.onBalcony}|${nextStarHud.nearTelescope}|${nextStarHud.telescopeActive}|${nextStarHud.telescopeZoom}|${nextStarHud.isStarInFrame}|${Math.round(nextStarHud.gazeProgress01 * 45)}|${nextStarHud.starDescended}|${nextStarHud.skyMessageVisible}|${nextStarHud.wishText.length}`;
       if (nextStarKey !== lastStarHudKey) {
         lastStarHudKey = nextStarKey;
         lastStarHud = nextStarHud;
@@ -991,8 +991,11 @@ export async function mountUnifiedPalaceStage(
             } else if (typeof firstHit.userData?.stargazingInteract === 'string') {
               const starKind = firstHit.userData.stargazingInteract;
               const starSnap = room.getStargazingHudSnapshot?.();
+              if (starKind === 'letter' && starSnap?.wishLetterSent) {
+                return null;
+              }
               if (starKind === 'lantern' || starKind === 'letter') {
-                if (distToTarget <= 5.2 && room.handleRoomInteract?.(firstHit.userData as Record<string, unknown>, false)) {
+                if (distToTarget <= 5.5 && room.handleRoomInteract?.(firstHit.userData as Record<string, unknown>, false)) {
                   return rawTapId;
                 }
                 if (rig.walkToWallTarget(rawTapId)) {
@@ -1077,11 +1080,9 @@ export async function mountUnifiedPalaceStage(
             );
             const sameFloor = Math.abs(anchor.yBase - rs.groundFloorY) < 0.85;
             if (dist < 3.1 && sameFloor) {
-              if (rig.getDoorOpenProgress(rawActId) >= 0.78) {
-                rig.walkIntoRoom(rawActId);
-              } else {
-                rig.focusDoor(anchor);
-              }
+              // Ensure wing door swings visibly open (~1.15s) before TapToWalk crosses threshold
+              rig.openDoorIfClosed(rawActId, true);
+              rig.walkIntoRoom(rawActId);
             } else if (!rig.walkToWingDoor(rawActId)) {
               rig.focusDoor(anchor);
             }

@@ -601,7 +601,7 @@ export function buildMansionHall(
 
   assertZeroDoorStairOverlap(three);
 
-  // Rear Sanctuary Wall with cutouts for all 3 evenly spaced ground rear arched doors
+  // Rear Sanctuary Wall with cutouts for all rear arched doors (ground + upper-right ROOM_3)
   const backWallShape = new three.Shape();
   backWallShape.moveTo(-9.2, 0);
   backWallShape.lineTo(9.2, 0);
@@ -609,7 +609,7 @@ export function buildMansionHall(
   backWallShape.lineTo(-9.2, 8.45);
   backWallShape.closePath();
   for (const rearDoor of HALL_DOOR_PLACEMENTS) {
-    if (rearDoor.z < -16.0 && !rearDoor.isUpperFloor) {
+    if (rearDoor.z < -16.0) {
       backWallShape.holes.push(
         createArchPath(
           three,
@@ -657,11 +657,10 @@ export function buildMansionHall(
       });
     }
   }
-  // Back wall Z = -16.85: 3 open rear arches at x = -3.75 (+-0.78), x = 0 (+-0.86), x = +3.75 (+-0.78)
+  // Back wall Z = -16.85: Ground rear arches at x = -3.75 (+-0.78) & x = +3.75 (+-0.78); Upper-Right ROOM_3 arch at x = +4.15 (+-0.72), y = 3.85
   for (const [xA, xB] of [
     [-9.0, -4.53],
-    [-2.97, -0.86],
-    [0.86, 2.97],
+    [-2.97, 2.97],
     [4.53, 9.0],
   ] as const) {
     obstacleColliderParts.push({
@@ -669,9 +668,18 @@ export function buildMansionHall(
       matrix: composeMatrix(three, (xA + xB) * 0.5, 1.8, -16.85),
     });
   }
+  for (const [xA, xB] of [
+    [-9.0, 3.43],
+    [4.87, 9.0],
+  ] as const) {
+    obstacleColliderParts.push({
+      geometry: new three.BoxGeometry(Math.abs(xB - xA), 4.8, 0.45),
+      matrix: composeMatrix(three, (xA + xB) * 0.5, 6.0, -16.85),
+    });
+  }
   obstacleColliderParts.push({
-    geometry: new three.BoxGeometry(18.0, 4.8, 0.45),
-    matrix: composeMatrix(three, 0, 6.0, -16.85),
+    geometry: new three.BoxGeometry(1.5, 1.9, 0.45),
+    matrix: composeMatrix(three, 4.15, 7.65, -16.85),
   });
 
   // Coffered Ceiling Grid + Warm Golden Cove Glow Strips + Mezzanine Soffit Downlights
@@ -718,7 +726,7 @@ export function buildMansionHall(
       );
     }
   }
-  for (const [xA, xB] of [[-8.7, -4.85], [-2.65, -1.2], [1.2, 2.65], [4.85, 8.7]] as const) {
+  for (const [xA, xB] of [[-8.7, -4.85], [-2.65, 2.65], [4.85, 8.7]] as const) {
     const len = Math.abs(xA - xB);
     const cx = (xA + xB) * 0.5;
     moldingParts.push(
@@ -737,11 +745,11 @@ export function buildMansionHall(
       pushWallPanelMolding(three, moldingParts, dir, faceX, z1, z2, 4.65, 7.55, wainscotPanelParts);
     }
   }
-  for (const [x1, x2] of [[-8.2, -5.2], [-2.55, -1.35], [1.35, 2.55], [5.2, 8.2]] as const) {
+  for (const [x1, x2] of [[-8.2, -5.2], [-2.55, -1.2], [1.2, 2.55], [5.2, 8.2]] as const) {
     pushWallPanelMolding(three, moldingParts, 'z+', -16.78, x1, x2, 0.28, 0.9, wainscotPanelParts);
     pushWallPanelMolding(three, moldingParts, 'z+', -16.78, x1, x2, 1.45, 3.15, wainscotPanelParts);
   }
-  for (const [x1, x2] of [[-5.6, -1.6], [1.6, 5.6]] as const) {
+  for (const [x1, x2] of [[-5.6, -1.6], [1.5, 2.85], [5.45, 7.8]] as const) {
     pushWallPanelMolding(three, moldingParts, 'z+', -16.78, x1, x2, 4.9, 7.55, wainscotPanelParts);
   }
 

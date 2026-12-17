@@ -1082,6 +1082,78 @@ export async function buildExteriorPalace(
   archCasingMesh.position.set(0, 0, portalZ - 0.16);
   group.add(archCasingMesh);
 
+  // Upper-Right Exterior Stargazing Balcony Loggia (`x: +12.5, y ~ 4.4`, same Moon compass wing, zero floating gap)
+  const extBalProbeRay = new three.Raycaster(
+    new three.Vector3(12.2, 5.2, 16.0),
+    new three.Vector3(0, 0, -1),
+    0.1,
+    30.0
+  );
+  const extBalHits = extBalProbeRay.intersectObject(gltfScene, true);
+  const upperRightWallZ = extBalHits[0] ? extBalHits[0].point.z : portalZ + 1.8;
+  const extBalDeckGeo = new three.BoxGeometry(4.2, 0.28, 1.95);
+  const extBalArchGeo = new three.BoxGeometry(2.6, 3.05, 0.56);
+  const extBalGlowMat = new three.MeshStandardMaterial({
+    color: 0xffd592,
+    emissive: 0xffb347,
+    emissiveIntensity: 0.72,
+    roughness: 0.25,
+    metalness: 0.08,
+  });
+  const extBalGlassGeo = new three.PlaneGeometry(1.96, 2.65);
+  const extBalMullionVGeo = new three.BoxGeometry(0.06, 2.68, 0.06);
+  const extBalMullionHGeo = new three.BoxGeometry(1.98, 0.06, 0.06);
+  const extBalCorbelGeo = new three.BoxGeometry(0.32, 0.42, 1.45);
+  const extBalRailTopGeo = new three.BoxGeometry(4.2, 0.10, 0.16);
+  const extBalBalGeo = new three.CylinderGeometry(0.055, 0.068, 0.82, 8);
+  const extBalGroup = new three.Group();
+  extBalGroup.name = 'exterior-upper-right-stargazing-balcony';
+  extBalGroup.position.set(12.2, 4.76, upperRightWallZ);
+  const extBalDeck = new three.Mesh(extBalDeckGeo, materials.carraraMarble);
+  extBalDeck.position.set(0, -0.14, 0.42);
+  const extBalArchBack = new three.Mesh(extBalArchGeo, materials.exteriorSandstone);
+  extBalArchBack.position.set(0, 1.52, -0.32);
+  const extBalGlass = new three.Mesh(extBalGlassGeo, extBalGlowMat);
+  extBalGlass.position.set(0, 1.38, -0.02);
+  const extBalCenterMullion = new three.Mesh(extBalMullionVGeo, mainDoorWoodMat);
+  extBalCenterMullion.position.set(0, 1.38, 0.01);
+  const extBalTransom1 = new three.Mesh(extBalMullionHGeo, mainDoorWoodMat);
+  extBalTransom1.position.set(0, 1.05, 0.01);
+  const extBalTransom2 = new three.Mesh(extBalMullionHGeo, mainDoorWoodMat);
+  extBalTransom2.position.set(0, 1.98, 0.01);
+  const extBalRailTop = new three.Mesh(extBalRailTopGeo, materials.carraraMarble);
+  extBalRailTop.position.set(0, 0.88, 1.32);
+  const extBalRailGold = new three.Mesh(extBalRailTopGeo, mainDoorBrassMat);
+  extBalRailGold.scale.set(1.0, 0.55, 0.65);
+  extBalRailGold.position.set(0, 0.94, 1.32);
+  extBalGroup.add(
+    extBalDeck,
+    extBalArchBack,
+    extBalGlass,
+    extBalCenterMullion,
+    extBalTransom1,
+    extBalTransom2,
+    extBalRailTop,
+    extBalRailGold
+  );
+  for (const cx of [-1.55, 0, 1.55] as const) {
+    const corbel = new three.Mesh(extBalCorbelGeo, materials.exteriorSandstone);
+    corbel.position.set(cx, -0.44, 0.42);
+    extBalGroup.add(corbel);
+  }
+  for (let bx = -1.85; bx <= 1.85; bx += 0.46) {
+    const post = new three.Mesh(extBalBalGeo, materials.carraraMarble);
+    post.position.set(bx, 0.43, 1.32);
+    extBalGroup.add(post);
+  }
+  const extBalSideRailGeo = new three.BoxGeometry(0.16, 0.10, 1.6);
+  for (const sideX of [-1.98, 1.98] as const) {
+    const endRail = new three.Mesh(extBalSideRailGeo, materials.carraraMarble);
+    endRail.position.set(sideX, 0.88, 0.52);
+    extBalGroup.add(endRail);
+  }
+  group.add(extBalGroup);
+
   function buildArchedDoorLeafGeo(isLeft: boolean): THREE.BufferGeometry {
     const s = new three.Shape();
     const dir = isLeft ? 1 : -1;
@@ -1379,6 +1451,16 @@ export async function buildExteriorPalace(
     stMarbleMesh.geometry.dispose();
     stBrassMesh.geometry.dispose();
     exteriorStairsWalkableMesh.geometry.dispose();
+    extBalDeckGeo.dispose();
+    extBalArchGeo.dispose();
+    extBalGlassGeo.dispose();
+    extBalMullionVGeo.dispose();
+    extBalMullionHGeo.dispose();
+    extBalCorbelGeo.dispose();
+    extBalRailTopGeo.dispose();
+    extBalSideRailGeo.dispose();
+    extBalBalGeo.dispose();
+    extBalGlowMat.dispose();
   }
 
   const finalSize: readonly [number, number, number] = [

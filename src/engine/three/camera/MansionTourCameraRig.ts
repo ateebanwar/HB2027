@@ -2,7 +2,11 @@ import type * as THREE from 'three';
 import type { PalaceFloorLevel } from '@core/contracts/three-stage';
 import type { WalkableSurfacePhysics } from '../physics/WalkableSurfacePhysics';
 import type { MansionHallDoorSpec, MansionHallHandle } from '../scenes/mansion-hall-builder';
-import { computeHallDoorAnchors } from '../scenes/mansion-layout';
+import {
+  computeHallDoorAnchors,
+  clampWorldPointToRoomBounds,
+  type RoomWalkBoundsSpec,
+} from '../scenes/mansion-layout';
 import type { ThreeNamespace } from '../loader';
 import type { TapToWalkNavigator } from '../navigation/TapToWalkNavigator';
 
@@ -58,6 +62,7 @@ export interface MansionTourCameraRig {
   setHallHandle(hall: MansionHallHandle | null): void;
   setNavigator(navigator: TapToWalkNavigator | null): void;
   setCallbacks(callbacks: MansionTourRigCallbacks): void;
+  setActiveRoomBounds(bounds: RoomWalkBoundsSpec | null, allowExitCrossing: boolean): void;
   applyScrollDelta(deltaNormalized: number): void;
   applyHorizontalDelta(deltaNormalized: number): void;
   applyFppLookDelta(deltaYawRad: number, deltaPitchRad: number): void;
@@ -95,7 +100,7 @@ const WALK_DAMPING_LAMBDA = 6.8;
 const MAX_WALK_SPEED_MPS = 16.5;
 const MAIN_DOOR_OPEN_DURATION_SEC = 1.75;
 const MAIN_DOOR_CLOSE_DURATION_SEC = 1.65;
-const INTERIOR_DOOR_DURATION_SEC = 1.25;
+const INTERIOR_DOOR_DURATION_SEC = 1.15;
 
 function computeWeightedMainDoorCurve(linearT: number, opening: boolean): number {
   const t = clamp01(linearT);
@@ -184,6 +189,8 @@ export function createMansionTourCameraRig(
   let hallHandle: MansionHallHandle | null = null;
   let navigator: TapToWalkNavigator | null = null;
   let doorAnchors: readonly MansionHallDoorSpec[] = computeHallDoorAnchors(0);
+  let activeRoomBounds: RoomWalkBoundsSpec | null = null;
+  let allowRoomExitCrossing = false;
   let focusedDoor: MansionHallDoorSpec | null = null;
   const doorTargetMap = new Map<string, number>();
   const doorAnimTMap = new Map<string, number>();
@@ -279,6 +286,12 @@ export function createMansionTourCameraRig(
 
   function setCallbacks(nextCallbacks: MansionTourRigCallbacks): void {
     callbacks = nextCallbacks;
+  }
+
+  function setActiveRoomBounds(bounds: RoomWalkBoundsSpec | null, allowExitCrossing: boolean): void {
+    activeRoomBounds = bounds;
+    allowRoomExitCrossing = allowExitCrossing;
+    navigator?.setActiveRoomBounds(bounds, allowExitCrossing);
   }
 
   function cancelAutoWalk(): void {
@@ -638,13 +651,27 @@ export function createMansionTourCameraRig(
     if (walkStep) {
       walkVelocity = 0;
       hasUserWalked = true;
-      targetPosX = walkStep.x;
+      let wx = walkStep.x;
+      let wz = walkStep.z;
+      if (insideMansion && activeRoomBounds) {
+        const allowExit =
+          allowRoomExitCrossing ||
+          walkStep.targetId === `exit:${activeRoomBounds.actId}` ||
+          getDoorOpenProgress(activeRoomBounds.actId) >= 0.85;
+        const [clampedX, clampedZ] = clampWorldPointToRoomBounds(activeRoomBounds, wx, wz, allowExit);
+        if (Math.hypot(clampedX - wx, clampedZ - wz) > 0.05) {
+          wx = clampedX;
+          wz = clampedZ;
+          navigator?.cancel();
+        }
+      }
+      targetPosX = wx;
       targetGroundY = walkStep.groundY;
       targetPosY = walkStep.eyeY;
-      targetPosZ = walkStep.z;
-      smoothPosX = walkStep.x;
+      targetPosZ = wz;
+      smoothPosX = wx;
       smoothPosY = walkStep.eyeY;
-      smoothPosZ = walkStep.z;
+      smoothPosZ = wz;
       targetYaw = walkStep.yaw;
       smoothYaw = walkStep.yaw;
       targetPitch = walkStep.pitch;
@@ -696,24 +723,57 @@ export function createMansionTourCameraRig(
       smoothPitch += (targetPitch - smoothPitch) * rotLerp;
 
       // Gaze-aligned free-roam movement along horizontal camera direction (-sin(yaw), 0, -cos(yaw))
+      // Subdivided into <= 0.14m increments so fast scroll/touch cannot tunnel through solid room walls
       if (Math.abs(walkVelocity) > 0.01) {
         const stepDist = walkVelocity * dt;
         const forwardX = -Math.sin(smoothYaw);
         const forwardZ = -Math.cos(smoothYaw);
+        const subSteps = Math.max(1, Math.ceil(Math.abs(stepDist) / 0.14));
+        const subDx = (forwardX * stepDist) / subSteps;
+        const subDz = (forwardZ * stepDist) / subSteps;
 
-        const resolved = physics.resolveMove(
-          targetPosX,
-          targetGroundY,
-          targetPosZ,
-          forwardX * stepDist,
-          forwardZ * stepDist,
-          0.78,
-          1.4
-        );
+        let curXStep = targetPosX;
+        let curZStep = targetPosZ;
+        let curGStep = targetGroundY;
+        let hitRoomBoundary = false;
+
+        for (let si = 0; si < subSteps; si += 1) {
+          const resolved = physics.resolveMove(
+            curXStep,
+            curGStep,
+            curZStep,
+            subDx,
+            subDz,
+            0.78,
+            1.4
+          );
+          let rxStep = resolved.x;
+          let rzStep = resolved.z;
+          if (insideMansion && activeRoomBounds) {
+            const allowExit =
+              allowRoomExitCrossing ||
+              getDoorOpenProgress(activeRoomBounds.actId) >= 0.85;
+            const [cxStep, czStep] = clampWorldPointToRoomBounds(
+              activeRoomBounds,
+              rxStep,
+              rzStep,
+              allowExit
+            );
+            if (Math.hypot(cxStep - rxStep, czStep - rzStep) > 0.002) {
+              hitRoomBoundary = true;
+            }
+            rxStep = cxStep;
+            rzStep = czStep;
+          }
+          curXStep = rxStep;
+          curZStep = rzStep;
+          curGStep = resolved.groundY;
+          if (resolved.blocked || hitRoomBoundary) break;
+        }
 
         // Keep outdoor explorer inside estate garden boundaries while preserving smooth freedom
-        const nextX = insideMansion ? resolved.x : clamp(resolved.x, -46.0, 46.0);
-        const nextZ = insideMansion ? resolved.z : clamp(resolved.z, -23.5, 74.0);
+        const nextX = insideMansion ? curXStep : clamp(curXStep, -46.0, 46.0);
+        const nextZ = insideMansion ? curZStep : clamp(curZStep, -23.5, 74.0);
         const stepMoved = Math.hypot(nextX - targetPosX, nextZ - targetPosZ);
         if (stepMoved > 0.0005) {
           cumulativeWalkDist += stepMoved;
@@ -722,10 +782,10 @@ export function createMansionTourCameraRig(
 
         targetPosX = nextX;
         targetPosZ = nextZ;
-        targetGroundY = resolved.groundY;
+        targetGroundY = curGStep;
         targetPosY = targetGroundY + EYE_HEIGHT;
 
-        walkVelocity *= Math.exp(-dt * WALK_DAMPING_LAMBDA);
+        walkVelocity = hitRoomBoundary ? 0 : walkVelocity * Math.exp(-dt * WALK_DAMPING_LAMBDA);
         if (Math.abs(walkVelocity) < 0.02) {
           walkVelocity = 0;
         }
@@ -856,6 +916,7 @@ export function createMansionTourCameraRig(
     setHallHandle,
     setNavigator,
     setCallbacks,
+    setActiveRoomBounds,
     applyScrollDelta,
     applyHorizontalDelta,
     applyFppLookDelta,

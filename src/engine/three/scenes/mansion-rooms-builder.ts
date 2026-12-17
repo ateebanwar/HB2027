@@ -30,8 +30,10 @@ import {
   SUITE_WIDTH,
   computeAllSuiteNavDescriptors,
   computeStaticWallTapTargets,
+  computeSuiteWalkBounds,
   type HallDoorPlacement,
   type RoomFramePlacementSpec,
+  type RoomWalkBoundsSpec,
   type RoomZoneId,
   type SuiteNavDescriptor,
   type WallTapTargetSpec,
@@ -71,6 +73,7 @@ export interface MansionSingleRoomHandle {
   getObstacleObjects(): THREE.Object3D[];
   getWallTapHitMeshes(): THREE.Object3D[];
   getWallTapTargets(): readonly WallTapTargetSpec[];
+  getWalkBounds?(): RoomWalkBoundsSpec | null;
   setLightsVisible(visible: boolean): void;
   setExitDoorOpenProgress(progress: number): void;
   setExitDoorVisible(visible: boolean): void;
@@ -388,8 +391,8 @@ export function buildHallClocksAndFrames(
   const clockX = 0;
   const clockY = 6.15;
   const clockZ = -16.66;
-  const groundClockX = 1.92;
-  const groundClockY = 2.38;
+  const groundClockX = 0.0;
+  const groundClockY = 2.22;
   const groundClockZ = -16.66;
 
   const bezelGeo = new three.TorusGeometry(0.86, 0.075, 10, 32);
@@ -1436,6 +1439,8 @@ export function buildSingleSuiteRoom(
     }
   }
 
+  const defaultWalkBounds = computeSuiteWalkBounds(door, floorOffsetY);
+
   return {
     actId: door.actId,
     roomId: door.roomId,
@@ -1446,6 +1451,7 @@ export function buildSingleSuiteRoom(
     getObstacleObjects: () => [obstacleMesh],
     getWallTapHitMeshes: () => wallTapHitMeshes,
     getWallTapTargets: () => roomWallTapTargets,
+    getWalkBounds: () => defaultWalkBounds,
     setLightsVisible,
     setExitDoorOpenProgress,
     setExitDoorVisible,

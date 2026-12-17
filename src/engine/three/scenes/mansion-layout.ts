@@ -131,7 +131,7 @@ export function evaluateCurvedStairPoint(
 export const HALL_DOOR_PLACEMENTS: readonly HallDoorPlacement[] = [
   { actId: 'act-1', roomId: 'ROOM_1', titleUrdu: 'شاہی کتب خانہ', x: -8.8, yBase: 0.0, z: -0.1, rotY: Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
   { actId: 'act-2', roomId: 'ROOM_2', titleUrdu: 'یادوں کی گیلری', x: 3.75, yBase: 0.0, z: -16.78, rotY: 0.0, scale: 0.92, isUpperFloor: false },
-  { actId: 'act-3', roomId: 'ROOM_3', titleUrdu: 'ستاروں کا جہاں', x: 0.0, yBase: 0.0, z: -16.78, rotY: 0.0, scale: 1.0, isUpperFloor: false },
+  { actId: 'act-3', roomId: 'ROOM_3', titleUrdu: 'ستاروں کا جہاں', x: 4.15, yBase: 3.85, z: -16.78, rotY: 0.0, scale: 0.90, isUpperFloor: true },
   { actId: 'act-4', roomId: 'ROOM_4', titleUrdu: 'جشنِ سالگرہ', x: -3.75, yBase: 0.0, z: -16.78, rotY: 0.0, scale: 0.92, isUpperFloor: false },
   { actId: 'act-5', roomId: 'ROOM_5', titleUrdu: 'محفلِ غزل', x: 8.8, yBase: 0.0, z: -0.1, rotY: -Math.PI * 0.5, scale: 0.92, isUpperFloor: false },
   { actId: 'upper-1', roomId: 'ROOM_6', titleUrdu: 'گلشنِ گلاب', x: -8.8, yBase: 3.85, z: -10.2, rotY: Math.PI * 0.5, scale: 0.88, isUpperFloor: true },
@@ -213,11 +213,31 @@ function applyRotYAndPos(
   return [ox + c * x + s * z, oy + y, oz - s * x + c * z];
 }
 
+export interface RoomLocalWalkBox {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+  readonly isThresholdFoyer?: boolean;
+}
+
+export interface RoomWalkBoundsSpec {
+  readonly actId: string;
+  readonly roomId: RoomZoneId;
+  readonly originX: number;
+  readonly originY: number;
+  readonly originZ: number;
+  readonly rotY: number;
+  readonly exitDoorLocalX: number;
+  readonly exitDoorLocalZ: number;
+  readonly boxes: readonly RoomLocalWalkBox[];
+}
+
 export function computeSuiteNavDescriptor(door: HallDoorPlacement): SuiteNavDescriptor {
   const isUpper = door.yBase > 1.0;
   const isSideDoor = Math.abs(door.x) > 8.0;
   const foyerDepth = isSideDoor ? 3.0 : 2.2;
-  const suiteFloorRelY = isUpper ? 1.4 : 0.0;
+  const suiteFloorRelY = isUpper && door.roomId !== 'ROOM_3' ? 1.4 : 0.0;
   const worldRoomFloorY = door.yBase + suiteFloorRelY;
   const lateralX = SUITE_LATERAL_OFFSETS[door.actId] ?? 0;
 
@@ -228,7 +248,7 @@ export function computeSuiteNavDescriptor(door: HallDoorPlacement): SuiteNavDesc
   const rz = door.z - cosD * 0.28;
 
   const [sx, sy, sz] = applyRotYAndPos(lateralX, suiteFloorRelY, -foyerDepth, rx, ry, rz, door.rotY);
-  const midZ = -SUITE_DEPTH * 0.5;
+  const midZ = door.roomId === 'ROOM_3' ? -2.9 : -SUITE_DEPTH * 0.5;
   const doorLocalXInSuite = -lateralX;
 
   return {
@@ -242,6 +262,98 @@ export function computeSuiteNavDescriptor(door: HallDoorPlacement): SuiteNavDesc
   };
 }
 
+export function computeSuiteWalkBounds(
+  door: HallDoorPlacement,
+  floorOffsetY = 0
+): RoomWalkBoundsSpec {
+  const isUpper = door.yBase > 1.0;
+  const isSideDoor = Math.abs(door.x) > 8.0;
+  const foyerDepth = isSideDoor ? 3.0 : 2.2;
+  const suiteFloorRelY = isUpper && door.roomId !== 'ROOM_3' ? 1.4 : 0.0;
+  const lateralX = SUITE_LATERAL_OFFSETS[door.actId] ?? 0;
+  const sinD = Math.sin(door.rotY);
+  const cosD = Math.cos(door.rotY);
+  const rx = door.x - sinD * 0.28;
+  const ry = door.yBase + floorOffsetY;
+  const rz = door.z - cosD * 0.28;
+  const [sx, sy, sz] = applyRotYAndPos(lateralX, suiteFloorRelY, -foyerDepth, rx, ry, rz, door.rotY);
+  const doorLocalX = -lateralX;
+  const margin = 0.48;
+  const halfW = SUITE_WIDTH * 0.5;
+  const depth = door.roomId === 'ROOM_3' ? 5.8 : SUITE_DEPTH;
+  const halfWUse = door.roomId === 'ROOM_3' ? 3.0 : halfW;
+
+  return {
+    actId: door.actId,
+    roomId: door.roomId,
+    originX: sx,
+    originY: sy,
+    originZ: sz,
+    rotY: door.rotY,
+    exitDoorLocalX: doorLocalX,
+    exitDoorLocalZ: foyerDepth,
+    boxes: [
+      {
+        minX: -halfWUse + margin,
+        maxX: halfWUse - margin,
+        minZ: -depth + margin,
+        maxZ: -margin,
+      },
+      {
+        minX: doorLocalX - 0.62,
+        maxX: doorLocalX + 0.62,
+        minZ: -margin - 0.15,
+        maxZ: foyerDepth - 0.42,
+      },
+      {
+        minX: doorLocalX - 0.62,
+        maxX: doorLocalX + 0.62,
+        minZ: foyerDepth - 0.45,
+        maxZ: foyerDepth + 0.65,
+        isThresholdFoyer: true,
+      },
+    ],
+  };
+}
+
+export function clampWorldPointToRoomBounds(
+  bounds: RoomWalkBoundsSpec,
+  worldX: number,
+  worldZ: number,
+  allowExitCrossing: boolean
+): readonly [number, number] {
+  const cos = Math.cos(bounds.rotY);
+  const sin = Math.sin(bounds.rotY);
+  const dx = worldX - bounds.originX;
+  const dz = worldZ - bounds.originZ;
+  const lx = cos * dx - sin * dz;
+  const lz = sin * dx + cos * dz;
+
+  let bestX = lx;
+  let bestZ = lz;
+  let bestDistSq = Infinity;
+
+  for (const box of bounds.boxes) {
+    if (box.isThresholdFoyer && !allowExitCrossing) continue;
+    const cx = Math.max(box.minX, Math.min(box.maxX, lx));
+    const cz = Math.max(box.minZ, Math.min(box.maxZ, lz));
+    const dSq = (cx - lx) * (cx - lx) + (cz - lz) * (cz - lz);
+    if (dSq === 0) {
+      return [worldX, worldZ];
+    }
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestX = cx;
+      bestZ = cz;
+    }
+  }
+
+  return [
+    bounds.originX + cos * bestX + sin * bestZ,
+    bounds.originZ - sin * bestX + cos * bestZ,
+  ];
+}
+
 export function computeAllSuiteNavDescriptors(): SuiteNavDescriptor[] {
   return HALL_DOOR_PLACEMENTS.map((d) => computeSuiteNavDescriptor(d));
 }
@@ -252,8 +364,8 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
   const clockX = 0;
   const clockY = 6.15;
   const clockZ = -16.66;
-  const groundClockX = 1.92;
-  const groundClockY = 2.38;
+  const groundClockX = 0.0;
+  const groundClockY = 2.22;
   const groundClockZ = -16.66;
 
   targets.push({
@@ -329,7 +441,7 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
     const isUpper = door.yBase > 1.0;
     const isSideDoor = Math.abs(door.x) > 8.0;
     const foyerDepth = isSideDoor ? 3.0 : 2.2;
-    const suiteFloorRelY = isUpper ? 1.4 : 0.0;
+    const suiteFloorRelY = isUpper && door.roomId !== 'ROOM_3' ? 1.4 : 0.0;
     const lateralX = SUITE_LATERAL_OFFSETS[door.actId] ?? 0;
     const sinD = Math.sin(door.rotY);
     const cosD = Math.cos(door.rotY);
@@ -410,12 +522,13 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
         titleUrdu: string;
         localPos: readonly [number, number, number];
         standLocal: readonly [number, number, number];
+        yaw: number;
         pitch: number;
       }[] = [
-        { id: 'room-act-3-lantern', titleUrdu: 'قدیم پیتل کا لیمپ', localPos: [-0.44, 1.0, -2.62], standLocal: [-0.44, 0, -1.62], pitch: -0.26 },
-        { id: 'room-act-3-letter', titleUrdu: 'تمنا نامہ (پُرانا کاغذ)', localPos: [0.18, 0.85, -2.44], standLocal: [0.18, 0, -1.56], pitch: -0.34 },
-        { id: 'room-act-3-balcony-door', titleUrdu: 'شیشے کا بالکونی دروازہ', localPos: [0, 1.5, -4.60], standLocal: [0, 0, -3.75], pitch: 0 },
-        { id: 'room-act-3-telescope', titleUrdu: 'آسمانی دوربین (ٹیلی اسکوپ)', localPos: [0.22, 1.25, -7.25], standLocal: [0.22, 0, -6.50], pitch: 0.28 },
+        { id: 'room-act-3-lantern', titleUrdu: 'قدیم پیتل کی قندیل', localPos: [-1.42, 1.0, -2.65], standLocal: [-0.08, 0, -2.18], yaw: 0.72, pitch: -0.22 },
+        { id: 'room-act-3-letter', titleUrdu: 'تمنا نامہ (پُرانا کاغذ)', localPos: [-0.82, 0.85, -2.78], standLocal: [0.18, 0, -2.35], yaw: 0.68, pitch: -0.28 },
+        { id: 'room-act-3-balcony-door', titleUrdu: 'شیشے کا بالکونی دروازہ', localPos: [3.0, 1.5, -3.15], standLocal: [2.05, 0, -3.15], yaw: -Math.PI * 0.5, pitch: 0 },
+        { id: 'room-act-3-telescope', titleUrdu: 'آسمانی دوربین (ٹیلی اسکوپ)', localPos: [5.35, 1.25, -4.20], standLocal: [5.05, 0, -3.45], yaw: -0.18, pitch: 0.28 },
       ];
       for (const st of studyTargets) {
         const targetPos = applyRotYAndPos(st.localPos[0], st.localPos[1], st.localPos[2], sx, sy, sz, door.rotY);
@@ -428,7 +541,7 @@ export function computeStaticWallTapTargets(floorOffsetY = 0): WallTapTargetSpec
           floorY: suite.roomFloorY + floorOffsetY,
           standPos,
           targetPos,
-          lookYawRad: 0,
+          lookYawRad: st.yaw,
           lookPitchRad: st.pitch,
           roomFloorY: suite.roomFloorY + floorOffsetY,
         });
