@@ -100,7 +100,7 @@ const WALK_DAMPING_LAMBDA = 6.8;
 const MAX_WALK_SPEED_MPS = 16.5;
 const MAIN_DOOR_OPEN_DURATION_SEC = 1.75;
 const MAIN_DOOR_CLOSE_DURATION_SEC = 1.65;
-const INTERIOR_DOOR_DURATION_SEC = 1.15;
+const INTERIOR_DOOR_DURATION_SEC = 1.50;
 
 function computeWeightedMainDoorCurve(linearT: number, opening: boolean): number {
   const t = clamp01(linearT);
@@ -822,6 +822,9 @@ export function createMansionTourCameraRig(
       hallHandle?.setDoorOpenProgress(anchor.actId, eased);
       if (frac >= 1) {
         doorAnimStartMap.delete(anchor.actId);
+        doorAnimTMap.set(anchor.actId, anim.toT);
+        openDoorMap.set(anchor.actId, anim.toT);
+        hallHandle?.setDoorOpenProgress(anchor.actId, anim.toT);
       }
     }
 

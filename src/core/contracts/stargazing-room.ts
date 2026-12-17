@@ -21,7 +21,7 @@ export const STARGAZING_ROOM_ID = 'ROOM_3' as const;
 export const STARGAZING_ACT_ID = 'act-3' as const;
 export const STARGAZING_TITLE_URDU = 'ستاروں کا جہاں' as const;
 export const STARGAZING_GAZE_LOCK_DURATION_SEC = 4.5;
-export const STARGAZING_STAR_DESCENT_DURATION_SEC = 5.5;
+export const STARGAZING_STAR_DESCENT_DURATION_SEC = 6.0;
 export const STARGAZING_INSCRIPTION_URDU =
   'آج کی رات تھی ۲۳ جنوری ۲۰۰۶ کی رات — جب آسمان سے سب سے خوبصورت ستارہ زمین پر اترا' as const;
 export const STARGAZING_WISH_SAVE_LABEL_URDU = 'محفوظ کریں' as const;

@@ -49,35 +49,177 @@ function buildParchmentSheetTexture(three: ThreeNamespace, filledText = ''): THR
   if (!ctx) return null;
 
   const grad = ctx.createRadialGradient(256, 320, 40, 256, 320, 360);
-  grad.addColorStop(0, '#f8edd6');
-  grad.addColorStop(0.75, '#ecd5ad');
-  grad.addColorStop(1, '#c9a774');
+  grad.addColorStop(0, '#fcf3dc');
+  grad.addColorStop(0.72, '#eed8af');
+  grad.addColorStop(1, '#c8a36c');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 640);
 
-  ctx.strokeStyle = 'rgba(138, 92, 42, 0.36)';
+  for (let i = 0; i < 420; i += 1) {
+    const px = ((i * 197 + 53) % 512);
+    const py = ((i * 331 + 19) % 640);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(130, 86, 38, 0.06)' : 'rgba(255, 248, 226, 0.09)';
+    ctx.fillRect(px, py, 2, 2);
+  }
+
+  ctx.strokeStyle = 'rgba(138, 92, 42, 0.38)';
   ctx.lineWidth = 3;
   ctx.strokeRect(24, 24, 464, 592);
+  ctx.strokeStyle = 'rgba(166, 118, 58, 0.20)';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(32, 32, 448, 576);
   ctx.strokeStyle = 'rgba(155, 112, 58, 0.16)';
   ctx.lineWidth = 1.2;
-  for (let y = 110; y < 560; y += 44) {
+  for (let y = 136; y < 564; y += 44) {
     ctx.beginPath();
     ctx.moveTo(56, y);
     ctx.lineTo(456, y);
     ctx.stroke();
   }
 
+  ctx.fillStyle = '#5a3614';
+  ctx.textAlign = 'center';
+  ctx.direction = 'rtl';
+  ctx.font = '600 24px "Jameel Noori Nastaleeq", "Noto Nastaliq Urdu", Georgia, serif';
+  ctx.fillText('آسمان کے نام ایک تمنا', 256, 84);
+
   if (filledText.trim().length > 0) {
-    ctx.fillStyle = '#3b2413';
-    ctx.textAlign = 'center';
-    ctx.font = 'italic 26px "Noto Nastaliq Urdu", Georgia, serif';
-    ctx.fillText(filledText.slice(0, 36), 256, 260);
+    const clean = filledText.trim();
+    const isRtl = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(clean);
+    ctx.direction = isRtl ? 'rtl' : 'ltr';
+    ctx.textAlign = isRtl ? 'right' : 'left';
+    ctx.fillStyle = '#2d1708';
+    ctx.font = isRtl
+      ? '500 26px "Jameel Noori Nastaleeq", "Noto Nastaliq Urdu", serif'
+      : 'italic 24px Georgia, "Times New Roman", serif';
+    const maxLineW = 382;
+    const words = clean.split(/\s+/);
+    const lines: string[] = [];
+    let currentLine = '';
+    for (const w of words) {
+      const cand = currentLine ? `${currentLine} ${w}` : w;
+      if (ctx.measureText(cand).width > maxLineW && currentLine) {
+        lines.push(currentLine);
+        currentLine = w;
+      } else {
+        currentLine = cand;
+      }
+    }
+    if (currentLine) lines.push(currentLine);
+    const startX = isRtl ? 446 : 66;
+    lines.slice(0, 7).forEach((ln, idx) => {
+      ctx.fillText(ln, startX, 174 + idx * 44);
+    });
   }
 
   const tex = new three.CanvasTexture(canvas);
   tex.colorSpace = three.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+function buildAntiqueBrassTextures(three: ThreeNamespace): {
+  readonly albedoTex: THREE.DataTexture;
+  readonly roughnessTex: THREE.DataTexture;
+} {
+  const s = 128;
+  const albedoData = new Uint8Array(s * s * 4);
+  const roughData = new Uint8Array(s * s * 4);
+  for (let y = 0; y < s; y += 1) {
+    const v = y / s;
+    for (let x = 0; x < s; x += 1) {
+      const u = x / s;
+      const brush = Math.sin(u * Math.PI * 36.0 + Math.sin(v * Math.PI * 4.0) * 0.6) * 0.5 + 0.5;
+      const patina = Math.sin((u * 7.0 + v * 5.0) * Math.PI) * 0.5 + 0.5;
+      const micro = (((x * 37 + y * 73) & 15) - 7.5) * 0.01;
+      const idx = (y * s + x) * 4;
+      const tone = 0.78 + brush * 0.24 + patina * 0.08 + micro;
+      albedoData[idx] = Math.min(255, Math.max(0, Math.round(188 * tone)));
+      albedoData[idx + 1] = Math.min(255, Math.max(0, Math.round(142 * tone)));
+      albedoData[idx + 2] = Math.min(255, Math.max(0, Math.round(58 * tone)));
+      albedoData[idx + 3] = 255;
+
+      const rVal = Math.min(220, Math.max(62, Math.round(86 + (1 - brush) * 44 + patina * 24)));
+      roughData[idx] = rVal;
+      roughData[idx + 1] = rVal;
+      roughData[idx + 2] = rVal;
+      roughData[idx + 3] = 255;
+    }
+  }
+  const albedoTex = new three.DataTexture(albedoData, s, s, three.RGBAFormat);
+  albedoTex.colorSpace = three.SRGBColorSpace;
+  albedoTex.wrapS = three.RepeatWrapping;
+  albedoTex.wrapT = three.RepeatWrapping;
+  albedoTex.needsUpdate = true;
+
+  const roughnessTex = new three.DataTexture(roughData, s, s, three.RGBAFormat);
+  roughnessTex.wrapS = three.RepeatWrapping;
+  roughnessTex.wrapT = three.RepeatWrapping;
+  roughnessTex.needsUpdate = true;
+  return { albedoTex, roughnessTex };
+}
+
+function buildKandeelFiligreeTextures(three: ThreeNamespace): {
+  readonly colorTex: THREE.CanvasTexture | null;
+  readonly alphaTex: THREE.CanvasTexture | null;
+} {
+  if (typeof document === 'undefined') return { colorTex: null, alphaTex: null };
+  const s = 256;
+  const colCanvas = document.createElement('canvas');
+  colCanvas.width = s;
+  colCanvas.height = s;
+  const alphaCanvas = document.createElement('canvas');
+  alphaCanvas.width = s;
+  alphaCanvas.height = s;
+  const cCtx = colCanvas.getContext('2d');
+  const aCtx = alphaCanvas.getContext('2d');
+  if (!cCtx || !aCtx) return { colorTex: null, alphaTex: null };
+
+  cCtx.fillStyle = '#b98b34';
+  cCtx.fillRect(0, 0, s, s);
+  aCtx.fillStyle = '#000000';
+  aCtx.fillRect(0, 0, s, s);
+
+  aCtx.fillStyle = '#ffffff';
+  aCtx.fillRect(0, 0, s, 26);
+  aCtx.fillRect(0, s - 22, s, 22);
+  aCtx.lineWidth = 10;
+  aCtx.strokeStyle = '#ffffff';
+  for (let i = -s; i < s * 2; i += 36) {
+    aCtx.beginPath();
+    aCtx.moveTo(i, 24);
+    aCtx.lineTo(i + s * 0.72, s - 20);
+    aCtx.stroke();
+    aCtx.beginPath();
+    aCtx.moveTo(i + s * 0.72, 24);
+    aCtx.lineTo(i, s - 20);
+    aCtx.stroke();
+  }
+  aCtx.lineWidth = 14;
+  for (let p = 0; p < 8; p += 1) {
+    const x0 = (p * s) / 8;
+    const pw = s / 8;
+    aCtx.beginPath();
+    aCtx.moveTo(x0, s);
+    aCtx.lineTo(x0, 96);
+    aCtx.quadraticCurveTo(x0 + pw * 0.5, 22, x0 + pw, 96);
+    aCtx.lineTo(x0 + pw, s);
+    aCtx.stroke();
+  }
+
+  cCtx.strokeStyle = '#e8c468';
+  cCtx.lineWidth = 4;
+  cCtx.strokeRect(0, 4, s, s - 8);
+
+  const colorTex = new three.CanvasTexture(colCanvas);
+  colorTex.colorSpace = three.SRGBColorSpace;
+  colorTex.wrapS = three.RepeatWrapping;
+  colorTex.needsUpdate = true;
+
+  const alphaTex = new three.CanvasTexture(alphaCanvas);
+  alphaTex.wrapS = three.RepeatWrapping;
+  alphaTex.needsUpdate = true;
+  return { colorTex, alphaTex };
 }
 
 function buildSkyChartTexture(three: ThreeNamespace): THREE.CanvasTexture | null {
@@ -233,47 +375,70 @@ export function buildStargazingStudyRoom(
     { geometry: new three.BoxGeometry(0.45, studyH, foyerDepth + 0.4), matrix: suiteOriginMat.clone().multiply(composeMat(vestibuleHalfW + 0.14, studyH * 0.5, foyerHalfLen)) }
   );
 
-  // Room-side animated exit double doors matching Hall shutter scale (`0.76 * door.scale`)
+  // Room-side animated brushed-silver exit double doors matching Hall shutters (`0.76 * ds` exact scale, no double scale)
   const ds = door.scale;
   const exitLeafW = 0.76 * ds;
   const exitLeafH = 2.84 * ds;
+  const exitLeafDepth = 0.12 * ds;
   const exitHingeOffset = 0.77 * ds;
-  const exitLeafGeo = createCarvedDoorLeafGeometry(three, exitLeafW, exitLeafH, 0.12);
+  const exitLeafGeo = createCarvedDoorLeafGeometry(three, exitLeafW, exitLeafH, exitLeafDepth, 'left');
   exitLeafGeo.translate(exitLeafW * 0.5, exitLeafH * 0.5, 0);
-  const rightExitGeo = createCarvedDoorLeafGeometry(three, exitLeafW, exitLeafH, 0.12);
+  const rightExitGeo = createCarvedDoorLeafGeometry(three, exitLeafW, exitLeafH, exitLeafDepth, 'right');
   rightExitGeo.translate(-exitLeafW * 0.5, exitLeafH * 0.5, 0);
   const exitTrimGeo = createDoorHardwareGeometry(three);
-  exitTrimGeo.translate(exitLeafW * 0.88, 1.04 * ds, 0);
   const exitTrimRightGeo = createDoorHardwareGeometry(three);
-  exitTrimRightGeo.translate(-exitLeafW * 0.88, 1.04 * ds, 0);
 
   const leftExitLeaf = new three.Mesh(exitLeafGeo, materials.mahoganyDoorMat);
-  const leftExitPos = new three.Vector3(-exitHingeOffset, 0, 0.12 * ds).applyMatrix4(doorFrameMat);
-  leftExitLeaf.position.copy(leftExitPos);
+  leftExitLeaf.position.set(
+    door.x + sinD * (0.12 * ds) - cosD * exitHingeOffset,
+    door.yBase,
+    door.z + cosD * (0.12 * ds) + sinD * exitHingeOffset
+  );
   leftExitLeaf.rotation.y = door.rotY;
-  leftExitLeaf.scale.setScalar(ds);
+  leftExitLeaf.frustumCulled = false;
   leftExitLeaf.visible = false;
-  leftExitLeaf.add(new three.Mesh(exitTrimGeo, materials.mirrorGoldBrass));
+  const leftExitHardware = new three.Mesh(exitTrimGeo, materials.mirrorSilverHardware);
+  leftExitHardware.position.set(0.62 * ds, 1.2 * ds, 0);
+  leftExitHardware.scale.setScalar(ds);
+  leftExitLeaf.add(leftExitHardware);
 
   const rightExitLeaf = new three.Mesh(rightExitGeo, materials.mahoganyDoorMat);
-  const rightExitPos = new three.Vector3(exitHingeOffset, 0, 0.12 * ds).applyMatrix4(doorFrameMat);
-  rightExitLeaf.position.copy(rightExitPos);
+  rightExitLeaf.position.set(
+    door.x + sinD * (0.12 * ds) + cosD * exitHingeOffset,
+    door.yBase,
+    door.z + cosD * (0.12 * ds) - sinD * exitHingeOffset
+  );
   rightExitLeaf.rotation.y = door.rotY;
-  rightExitLeaf.scale.setScalar(ds);
+  rightExitLeaf.frustumCulled = false;
   rightExitLeaf.visible = false;
-  rightExitLeaf.add(new three.Mesh(exitTrimRightGeo, materials.mirrorGoldBrass));
+  const rightExitHardware = new three.Mesh(exitTrimRightGeo, materials.mirrorSilverHardware);
+  rightExitHardware.position.set(-0.62 * ds, 1.2 * ds, 0);
+  rightExitHardware.scale.set(-ds, ds, ds);
+  rightExitLeaf.add(rightExitHardware);
   group.add(leftExitLeaf, rightExitLeaf);
 
   const hallVistaGroup = new three.Group();
-  const vistaBack = new three.Mesh(new three.PlaneGeometry(5.2, 4.4), materials.creamMarbleWall);
-  const vistaFloor = new three.Mesh(new three.PlaneGeometry(5.2, 4.8), materials.inlaidFloorMarble);
+  const vistaBack = new three.Mesh(new three.BoxGeometry(5.2, 4.4, 0.14), materials.creamMarbleWall);
+  const vistaFloor = new three.Mesh(new three.BoxGeometry(5.2, 0.12, 4.8), materials.inlaidFloorMarble);
+  const vistaLeft = new three.Mesh(new three.BoxGeometry(0.14, 4.4, 4.8), materials.creamMarbleWall);
+  const vistaRight = new three.Mesh(new three.BoxGeometry(0.14, 4.4, 4.8), materials.creamMarbleWall);
+  const vistaCeil = new three.Mesh(new three.BoxGeometry(5.2, 0.14, 4.8), materials.suiteCeilingMat);
   const vBackPos = new three.Vector3(0, 2.1, 4.2).applyMatrix4(doorFrameMat);
-  const vFloorPos = new three.Vector3(0, 0.002, 2.2).applyMatrix4(doorFrameMat);
+  const vFloorPos = new three.Vector3(0, -0.058, 2.2).applyMatrix4(doorFrameMat);
+  const vLeftPos = new three.Vector3(-2.3, 2.1, 2.2).applyMatrix4(doorFrameMat);
+  const vRightPos = new three.Vector3(2.3, 2.1, 2.2).applyMatrix4(doorFrameMat);
+  const vCeilPos = new three.Vector3(0, 3.92, 2.2).applyMatrix4(doorFrameMat);
   vistaBack.position.copy(vBackPos);
-  vistaBack.rotation.y = door.rotY + Math.PI;
+  vistaBack.rotation.y = door.rotY;
   vistaFloor.position.copy(vFloorPos);
-  vistaFloor.rotation.x = -Math.PI * 0.5;
-  hallVistaGroup.add(vistaBack, vistaFloor);
+  vistaFloor.rotation.y = door.rotY;
+  vistaLeft.position.copy(vLeftPos);
+  vistaLeft.rotation.y = door.rotY;
+  vistaRight.position.copy(vRightPos);
+  vistaRight.rotation.y = door.rotY;
+  vistaCeil.position.copy(vCeilPos);
+  vistaCeil.rotation.y = door.rotY;
+  hallVistaGroup.add(vistaBack, vistaFloor, vistaLeft, vistaRight, vistaCeil);
   hallVistaGroup.visible = false;
   group.add(hallVistaGroup);
 
@@ -418,182 +583,317 @@ export function buildStargazingStudyRoom(
     matrix: deskOriginMat.clone().multiply(composeMat(0, 0.7, 0)),
   });
 
-  // 5. Authentic Multi-Part Vintage 3D Brass & Glass "Kandeel" (`LatheGeometry` + 8-rib Arched Filigree + Candle Flame)
+  // 5. Museum-Grade Vintage 3D Brass & Perforated-Filigree Amber Glass "Kandeel" (~0.50m height)
+  const { albedoTex: antiqueBrassAlbedo, roughnessTex: antiqueBrassRough } = buildAntiqueBrassTextures(three);
+  const antiqueBrassMat = new three.MeshStandardMaterial({
+    color: 0xffffff,
+    map: antiqueBrassAlbedo,
+    roughnessMap: antiqueBrassRough,
+    roughness: 0.30,
+    metalness: 0.88,
+    envMapIntensity: 1.05,
+  });
+  const { colorTex: filigreeColTex, alphaTex: filigreeAlphaTex } = buildKandeelFiligreeTextures(three);
+  const kandeelFiligreeMat = new three.MeshStandardMaterial({
+    color: 0xe6bf64,
+    map: filigreeColTex ?? undefined,
+    alphaMap: filigreeAlphaTex ?? undefined,
+    alphaTest: 0.40,
+    roughness: 0.28,
+    metalness: 0.86,
+    side: three.DoubleSide,
+    emissive: 0x3b2206,
+    emissiveIntensity: 0.05,
+  });
+
   const kandeelGroup = new three.Group();
-  const kandeelWorldPos = new three.Vector3(-0.32, 0.80, -0.10).applyMatrix4(deskOriginMat);
+  const kandeelWorldPos = new three.Vector3(-0.34, 0.80, -0.10).applyMatrix4(deskOriginMat);
   kandeelGroup.position.copy(kandeelWorldPos);
 
   const kandeelBrassParts: MergeGeometryPart[] = [];
-  // Stepped turned LatheGeometry pedestal base
   const latheBasePts = [
     new three.Vector2(0.001, 0.0),
-    new three.Vector2(0.095, 0.0),
-    new three.Vector2(0.098, 0.014),
-    new three.Vector2(0.082, 0.026),
-    new three.Vector2(0.062, 0.038),
-    new three.Vector2(0.088, 0.052),
-    new three.Vector2(0.084, 0.060),
-    new three.Vector2(0.001, 0.060),
+    new three.Vector2(0.112, 0.0),
+    new three.Vector2(0.118, 0.015),
+    new three.Vector2(0.095, 0.030),
+    new three.Vector2(0.072, 0.044),
+    new three.Vector2(0.104, 0.062),
+    new three.Vector2(0.098, 0.074),
+    new three.Vector2(0.058, 0.076),
+    new three.Vector2(0.001, 0.076),
   ];
   kandeelBrassParts.push({ geometry: new three.LatheGeometry(latheBasePts, 8), matrix: new three.Matrix4() });
 
-  // Perforated scalloped crown dome + chimney vent + finial spire (LatheGeometry)
   const latheCrownPts = [
-    new three.Vector2(0.086, 0.255),
-    new three.Vector2(0.096, 0.266),
-    new three.Vector2(0.084, 0.285),
-    new three.Vector2(0.066, 0.312),
-    new three.Vector2(0.038, 0.340),
-    new three.Vector2(0.044, 0.354),
-    new three.Vector2(0.016, 0.368),
-    new three.Vector2(0.022, 0.384),
-    new three.Vector2(0.005, 0.402),
-    new three.Vector2(0.001, 0.410),
+    new three.Vector2(0.102, 0.290),
+    new three.Vector2(0.116, 0.304),
+    new three.Vector2(0.104, 0.326),
+    new three.Vector2(0.082, 0.362),
+    new three.Vector2(0.048, 0.398),
+    new three.Vector2(0.054, 0.415),
+    new three.Vector2(0.020, 0.432),
+    new three.Vector2(0.027, 0.450),
+    new three.Vector2(0.007, 0.472),
+    new three.Vector2(0.001, 0.484),
   ];
   kandeelBrassParts.push({ geometry: new three.LatheGeometry(latheCrownPts, 8), matrix: new three.Matrix4() });
 
-  // 8 slender arched octagonal corner ribs + scalloped filigree rings + hinged top carrying ring
   for (let i = 0; i < 8; i += 1) {
     const ang = (i / 8) * Math.PI * 2;
-    const rxRib = Math.cos(ang) * 0.084;
-    const rzRib = Math.sin(ang) * 0.084;
-    kandeelBrassParts.push({
-      geometry: new three.CylinderGeometry(0.0045, 0.0055, 0.205, 6),
-      matrix: composeMat(rxRib, 0.160, rzRib),
-    });
-    kandeelBrassParts.push({
-      geometry: new three.SphereGeometry(0.0085, 6, 6),
-      matrix: composeMat(rxRib, 0.264, rzRib),
-    });
-    // Chimney gallery vent pillars
-    const vx = Math.cos(ang) * 0.041;
-    const vz = Math.sin(ang) * 0.041;
-    kandeelBrassParts.push({
-      geometry: new three.CylinderGeometry(0.003, 0.003, 0.024, 5),
-      matrix: composeMat(vx, 0.348, vz),
-    });
+    const rxRib = Math.cos(ang) * 0.099;
+    const rzRib = Math.sin(ang) * 0.099;
+    kandeelBrassParts.push(
+      { geometry: new three.CylinderGeometry(0.0052, 0.0065, 0.224, 6), matrix: composeMat(rxRib, 0.184, rzRib) },
+      { geometry: new three.SphereGeometry(0.010, 6, 6), matrix: composeMat(rxRib, 0.302, rzRib) },
+      { geometry: new three.SphereGeometry(0.012, 6, 6), matrix: composeMat(Math.cos(ang) * 0.105, 0.009, Math.sin(ang) * 0.105) }
+    );
+    const vx = Math.cos(ang) * 0.050;
+    const vz = Math.sin(ang) * 0.050;
+    kandeelBrassParts.push({ geometry: new three.CylinderGeometry(0.0035, 0.0035, 0.028, 5), matrix: composeMat(vx, 0.408, vz) });
   }
   kandeelBrassParts.push(
-    { geometry: new three.TorusGeometry(0.084, 0.0045, 6, 8), matrix: composeMat(0, 0.155, 0, 0, Math.PI * 0.5) },
-    { geometry: new three.TorusGeometry(0.085, 0.005, 6, 8), matrix: composeMat(0, 0.252, 0, 0, Math.PI * 0.5) },
-    { geometry: new three.TorusGeometry(0.026, 0.0045, 8, 18), matrix: composeMat(0, 0.432, 0) }
+    { geometry: new three.TorusGeometry(0.100, 0.0055, 6, 8), matrix: composeMat(0, 0.182, 0, 0, Math.PI * 0.5) },
+    { geometry: new three.TorusGeometry(0.102, 0.006, 6, 8), matrix: composeMat(0, 0.288, 0, 0, Math.PI * 0.5) },
+    { geometry: new three.TorusGeometry(0.032, 0.0052, 8, 18), matrix: composeMat(0, 0.506, 0, 0.28, 0) }
   );
 
-  const kandeelBrassMesh = new three.Mesh(mergeStaticGeometries(three, kandeelBrassParts), materials.mirrorGoldBrass);
+  const kandeelBrassMesh = new three.Mesh(mergeStaticGeometries(three, kandeelBrassParts), antiqueBrassMat);
 
-  // Beveled octagonal amber glass lantern panes (`MeshPhysicalMaterial` with gentle transmission & warm response)
-  const kandeelGlassGeo = new three.CylinderGeometry(0.079, 0.077, 0.194, 8, 1, true);
+  const kandeelFiligreeGeo = new three.CylinderGeometry(0.095, 0.095, 0.115, 8, 1, true);
+  const kandeelFiligreeMesh = new three.Mesh(kandeelFiligreeGeo, kandeelFiligreeMat);
+  kandeelFiligreeMesh.position.y = 0.232;
+
+  const kandeelGlassGeo = new three.CylinderGeometry(0.093, 0.091, 0.214, 8, 1, true);
   const kandeelGlassMat = new three.MeshPhysicalMaterial({
-    color: 0xffdea0,
+    color: 0xffdfa2,
     emissive: 0xff9a28,
     emissiveIntensity: 0.02,
     transparent: true,
-    opacity: 0.42,
-    roughness: 0.14,
+    opacity: 0.36,
+    roughness: 0.10,
     metalness: 0.05,
-    transmission: 0.38,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    transmission: 0.42,
     side: three.DoubleSide,
     depthWrite: false,
   });
   const kandeelGlassMesh = new three.Mesh(kandeelGlassGeo, kandeelGlassMat);
-  kandeelGlassMesh.position.y = 0.158;
+  kandeelGlassMesh.position.y = 0.180;
 
-  // Interior sculpted wax pillar candle + cotton wick + 2-layer flickering golden flame
-  const candleGeo = new three.CylinderGeometry(0.026, 0.028, 0.092, 14);
-  const candleMat = new three.MeshStandardMaterial({ color: 0xf7eed9, roughness: 0.85 });
+  const candleGeo = new three.CylinderGeometry(0.030, 0.033, 0.102, 14);
+  const candleMat = new three.MeshStandardMaterial({ color: 0xf8efe0, roughness: 0.85 });
   const candleMesh = new three.Mesh(candleGeo, candleMat);
-  candleMesh.position.y = 0.106;
+  candleMesh.position.y = 0.126;
 
-  const wickGeo = new three.CylinderGeometry(0.0018, 0.0022, 0.016, 6);
-  const wickMat = new three.MeshBasicMaterial({ color: 0x1e1814 });
+  const wickGeo = new three.CylinderGeometry(0.0020, 0.0024, 0.018, 6);
+  const wickMat = new three.MeshBasicMaterial({ color: 0x1a1410 });
   const wickMesh = new three.Mesh(wickGeo, wickMat);
-  wickMesh.position.y = 0.158;
+  wickMesh.position.y = 0.184;
 
-  const flameGeo = new three.ConeGeometry(0.017, 0.052, 10);
+  const flameGeo = new three.ConeGeometry(0.019, 0.058, 10);
   const flameMat = new three.MeshBasicMaterial({ color: 0xffa62b });
   const flameMesh = new three.Mesh(flameGeo, flameMat);
-  flameMesh.position.y = 0.184;
+  flameMesh.position.y = 0.214;
   flameMesh.visible = false;
 
-  const innerFlameGeo = new three.ConeGeometry(0.009, 0.030, 8);
-  const innerFlameMat = new three.MeshBasicMaterial({ color: 0xfff6c2 });
+  const innerFlameGeo = new three.ConeGeometry(0.010, 0.034, 8);
+  const innerFlameMat = new three.MeshBasicMaterial({ color: 0xfff8cc });
   const innerFlameMesh = new three.Mesh(innerFlameGeo, innerFlameMat);
-  innerFlameMesh.position.y = 0.178;
+  innerFlameMesh.position.y = 0.208;
   innerFlameMesh.visible = false;
 
-  kandeelGroup.add(kandeelBrassMesh, kandeelGlassMesh, candleMesh, wickMesh, flameMesh, innerFlameMesh);
-  group.add(kandeelGroup);
-  trackedGeos.push(kandeelBrassMesh.geometry, kandeelGlassGeo, candleGeo, wickGeo, flameGeo, innerFlameGeo);
+  const kandeelShadowGeo = new three.PlaneGeometry(0.28, 0.28);
+  const kandeelShadowMat = new three.MeshBasicMaterial({
+    color: 0x090503,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+  });
+  const kandeelShadowMesh = new three.Mesh(kandeelShadowGeo, kandeelShadowMat);
+  kandeelShadowMesh.rotation.x = -Math.PI * 0.5;
+  kandeelShadowMesh.position.y = 0.003;
 
-  // 6. Interactive Blank Vintage Parchment Sheet on Desk + True Cylindrical 3D Sealed Scroll + Stardust Trail
+  kandeelGroup.add(
+    kandeelShadowMesh,
+    kandeelBrassMesh,
+    kandeelFiligreeMesh,
+    kandeelGlassMesh,
+    candleMesh,
+    wickMesh,
+    flameMesh,
+    innerFlameMesh
+  );
+  group.add(kandeelGroup);
+  trackedGeos.push(
+    kandeelShadowGeo,
+    kandeelBrassMesh.geometry,
+    kandeelFiligreeGeo,
+    kandeelGlassGeo,
+    candleGeo,
+    wickGeo,
+    flameGeo,
+    innerFlameGeo
+  );
+
+  // 6. Interactive Blank Vintage Parchment Sheet + Real-Time Deforming 32x12 Curling 3D Letter + Progressive Ribbon & Wax Seal
   let deskParchmentTex = buildParchmentSheetTexture(three);
   const deskParchmentGeo = new three.PlaneGeometry(0.32, 0.40);
   const deskParchmentMat = new three.MeshStandardMaterial({
     map: deskParchmentTex ?? undefined,
     color: 0xf8ecd2,
-    roughness: 0.84,
+    roughness: 0.88,
     metalness: 0.02,
   });
   const deskParchmentMesh = new three.Mesh(deskParchmentGeo, deskParchmentMat);
-  const deskLetterWorldPos = new three.Vector3(0.20, 0.806, 0.06).applyMatrix4(deskOriginMat);
+  const deskLetterWorldPos = new three.Vector3(0.22, 0.806, 0.06).applyMatrix4(deskOriginMat);
   deskParchmentMesh.position.copy(deskLetterWorldPos);
   deskParchmentMesh.rotation.set(-Math.PI * 0.5, door.rotY + 0.34, 0);
   group.add(deskParchmentMesh);
   trackedGeos.push(deskParchmentGeo);
 
-  // Cylindrical 3D Parchment Scroll with Crimson-and-Gold Silk Ribbon, Bow Loops & Wax Seal
-  const sealedScrollGroup = new three.Group();
-  const scrollBodyGeo = new three.CylinderGeometry(0.030, 0.030, 0.28, 18);
-  scrollBodyGeo.rotateZ(Math.PI * 0.5);
-  const scrollCoreGeo = new three.CylinderGeometry(0.020, 0.020, 0.285, 14);
-  scrollCoreGeo.rotateZ(Math.PI * 0.5);
-  const packetMat = new three.MeshStandardMaterial({
-    color: 0xf4e3be,
-    emissive: 0xffd584,
-    emissiveIntensity: 0.32,
-    roughness: 0.72,
+  const sheetW = 0.28;
+  const sheetH = 0.34;
+  const curlingSheetGeo = new three.PlaneGeometry(sheetW, sheetH, 32, 12);
+  const curlPosAttr = curlingSheetGeo.attributes.position!;
+  const origSheetXY = new Float32Array(curlPosAttr.count * 2);
+  for (let vi = 0; vi < curlPosAttr.count; vi += 1) {
+    origSheetXY[vi * 2] = curlPosAttr.getX(vi);
+    origSheetXY[vi * 2 + 1] = curlPosAttr.getY(vi);
+  }
+  const curlingSheetMat = new three.MeshStandardMaterial({
+    map: deskParchmentTex ?? undefined,
+    color: 0xfaf0dc,
+    roughness: 0.90,
+    metalness: 0.01,
+    side: three.DoubleSide,
   });
-  const scrollHollowMat = new three.MeshStandardMaterial({ color: 0xb78b56, roughness: 0.85 });
-  const ribbonMat = new three.MeshStandardMaterial({
+  const curlingSheetMesh = new three.Mesh(curlingSheetGeo, curlingSheetMat);
+
+  function updateParchmentCurlGeometry(curlT: number): void {
+    const t = Math.max(0, Math.min(1, curlT));
+    const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    const rollStart = 1.0 - eased;
+    const centerShift = eased * (sheetW * 0.5 - 0.008);
+    const pos = curlingSheetGeo.attributes.position!;
+    for (let vi = 0; vi < pos.count; vi += 1) {
+      const ox = origSheetXY[vi * 2]!;
+      const oy = origSheetXY[vi * 2 + 1]!;
+      const s = (ox + sheetW * 0.5) / sheetW;
+      if (s <= rollStart) {
+        pos.setXYZ(vi, ox + centerShift, oy, 0);
+      } else {
+        const arc = (s - rollStart) * sheetW;
+        const rBase = 0.030 - eased * 0.004;
+        const r = Math.max(0.016, rBase - (arc / sheetW) * 0.009);
+        const theta = arc / r;
+        const boundaryX = (rollStart - 0.5) * sheetW;
+        const px = boundaryX + Math.sin(theta) * r + centerShift;
+        const pz = (1.0 - Math.cos(theta)) * r;
+        pos.setXYZ(vi, px, oy, pz);
+      }
+    }
+    pos.needsUpdate = true;
+    curlingSheetGeo.computeVertexNormals();
+  }
+
+  const sealedScrollGroup = new three.Group();
+  const ribbonMat = new three.MeshPhysicalMaterial({
     color: 0xa8162a,
     emissive: 0x3b040c,
-    emissiveIntensity: 0.25,
-    roughness: 0.32,
-    metalness: 0.22,
-  });
-  const waxMat = new three.MeshStandardMaterial({
-    color: 0xc41c34,
-    emissive: 0x5c0814,
-    emissiveIntensity: 0.38,
+    emissiveIntensity: 0.22,
     roughness: 0.26,
+    metalness: 0.14,
+    clearcoat: 0.35,
+    side: three.DoubleSide,
   });
-  const goldWaistGeo = new three.CylinderGeometry(0.0332, 0.0332, 0.044, 18);
-  goldWaistGeo.rotateZ(Math.PI * 0.5);
-  const ribbonWaistGeo = new three.CylinderGeometry(0.0342, 0.0342, 0.030, 18);
-  ribbonWaistGeo.rotateZ(Math.PI * 0.5);
-  const bowLoopGeo = new three.TorusGeometry(0.020, 0.0055, 6, 14);
+  const waxMat = new three.MeshPhysicalMaterial({
+    color: 0xb81a30,
+    emissive: 0x48060f,
+    emissiveIntensity: 0.32,
+    roughness: 0.24,
+    clearcoat: 0.45,
+  });
+  const ribbonBandGeo = new three.CylinderGeometry(0.0335, 0.0335, 0.028, 32, 1, true);
+  ribbonBandGeo.rotateZ(Math.PI * 0.5);
+  const ribbonWrapMesh = new three.Mesh(ribbonBandGeo, ribbonMat);
+  ribbonWrapMesh.rotation.z = Math.PI * 0.5;
+  ribbonWrapMesh.position.set(0, 0, 0.025);
+
+  const goldRibbonEdgeGeo = new three.CylinderGeometry(0.0330, 0.0330, 0.038, 32, 1, true);
+  goldRibbonEdgeGeo.rotateZ(Math.PI * 0.5);
+  const goldRibbonMesh = new three.Mesh(goldRibbonEdgeGeo, materials.mirrorGoldBrass);
+  goldRibbonMesh.rotation.z = Math.PI * 0.5;
+  goldRibbonMesh.position.set(0, 0, 0.025);
+
+  const ribbonTotalIndices = ribbonBandGeo.index ? ribbonBandGeo.index.count : 0;
+  const goldRibbonTotalIndices = goldRibbonEdgeGeo.index ? goldRibbonEdgeGeo.index.count : 0;
+
+  const bowLoopGeo = new three.TorusGeometry(0.022, 0.0055, 6, 16);
+  const ribbonTailGeo = new three.BoxGeometry(0.014, 0.044, 0.004);
   const waxSealGeo = new three.CylinderGeometry(0.017, 0.019, 0.010, 16);
-  const waxSealMesh = new three.Mesh(waxSealGeo, waxMat);
-  waxSealMesh.position.set(0, 0.034, 0.006);
-  waxSealMesh.rotation.x = 0.2;
+  waxSealGeo.rotateX(Math.PI * 0.5);
+
+  const ribbonAccessoriesGroup = new three.Group();
+  ribbonAccessoriesGroup.position.set(0, 0, 0.056);
   const bowLeft = new three.Mesh(bowLoopGeo, ribbonMat);
-  bowLeft.position.set(-0.020, 0.040, 0);
-  bowLeft.rotation.set(0.3, 0.4, 0.45);
+  bowLeft.position.set(-0.020, 0.016, 0);
+  bowLeft.rotation.set(0.25, 0.3, 0.55);
   const bowRight = new three.Mesh(bowLoopGeo, ribbonMat);
-  bowRight.position.set(0.020, 0.040, 0);
-  bowRight.rotation.set(0.3, -0.4, -0.45);
-  sealedScrollGroup.add(
-    new three.Mesh(scrollBodyGeo, packetMat),
-    new three.Mesh(scrollCoreGeo, scrollHollowMat),
-    new three.Mesh(goldWaistGeo, materials.mirrorGoldBrass),
-    new three.Mesh(ribbonWaistGeo, ribbonMat),
-    bowLeft,
-    bowRight,
-    waxSealMesh
-  );
+  bowRight.position.set(0.020, 0.016, 0);
+  bowRight.rotation.set(0.25, -0.3, -0.55);
+  const tailLeft = new three.Mesh(ribbonTailGeo, ribbonMat);
+  tailLeft.position.set(-0.015, -0.022, -0.002);
+  tailLeft.rotation.z = 0.28;
+  const tailRight = new three.Mesh(ribbonTailGeo, ribbonMat);
+  tailRight.position.set(0.015, -0.022, -0.002);
+  tailRight.rotation.z = -0.28;
+  const waxSealMesh = new three.Mesh(waxSealGeo, waxMat);
+  waxSealMesh.position.set(0, 0, 0.006);
+  ribbonAccessoriesGroup.add(bowLeft, bowRight, tailLeft, tailRight, waxSealMesh);
+
+  sealedScrollGroup.add(curlingSheetMesh, goldRibbonMesh, ribbonWrapMesh, ribbonAccessoriesGroup);
   sealedScrollGroup.visible = false;
   group.add(sealedScrollGroup);
-  trackedGeos.push(scrollBodyGeo, scrollCoreGeo, goldWaistGeo, ribbonWaistGeo, bowLoopGeo, waxSealGeo);
+  trackedGeos.push(curlingSheetGeo, ribbonBandGeo, goldRibbonEdgeGeo, bowLoopGeo, ribbonTailGeo, waxSealGeo);
+
+  // Subtle Golden Pulsing Target Rings & Balcony Trail Orbs (Deliverable G)
+  const guideRingGeo = new three.RingGeometry(0.18, 0.23, 28);
+  const guideRingMat = new three.MeshBasicMaterial({
+    color: 0xf7cf6d,
+    transparent: true,
+    opacity: 0.75,
+    side: three.DoubleSide,
+    depthWrite: false,
+  });
+  const kandeelHaloMesh = new three.Mesh(guideRingGeo, guideRingMat);
+  kandeelHaloMesh.position.set(kandeelWorldPos.x, kandeelWorldPos.y + 0.012, kandeelWorldPos.z);
+  kandeelHaloMesh.rotation.x = -Math.PI * 0.5;
+
+  const letterHaloMesh = new three.Mesh(guideRingGeo, guideRingMat);
+  letterHaloMesh.position.set(deskLetterWorldPos.x, deskLetterWorldPos.y + 0.012, deskLetterWorldPos.z);
+  letterHaloMesh.rotation.x = -Math.PI * 0.5;
+  letterHaloMesh.visible = false;
+
+  const telescopeHaloMesh = new three.Mesh(guideRingGeo, guideRingMat);
+  vTmp.set(5.35, 0.03, -4.20).applyMatrix4(suiteOriginMat);
+  telescopeHaloMesh.position.set(vTmp.x, vTmp.y + floorOffsetY, vTmp.z);
+  telescopeHaloMesh.rotation.x = -Math.PI * 0.5;
+  telescopeHaloMesh.scale.setScalar(2.6);
+  telescopeHaloMesh.visible = false;
+
+  const trailMarkerGeo = new three.SphereGeometry(0.055, 10, 8);
+  const balconyTrailGroup = new three.Group();
+  for (let mi = 0; mi < 4; mi += 1) {
+    const mx = 0.65 + mi * 0.85;
+    vTmp.set(mx, 0.06, -3.15).applyMatrix4(suiteOriginMat);
+    const orb = new three.Mesh(trailMarkerGeo, guideRingMat);
+    orb.position.set(vTmp.x, vTmp.y + floorOffsetY, vTmp.z);
+    balconyTrailGroup.add(orb);
+  }
+  balconyTrailGroup.visible = false;
+  group.add(kandeelHaloMesh, letterHaloMesh, telescopeHaloMesh, balconyTrailGroup);
+  trackedGeos.push(guideRingGeo, trailMarkerGeo);
 
   // Golden stardust particle trail accompanying the departing wish scroll
   const trailCount = 36;
@@ -785,8 +1085,8 @@ export function buildStargazingStudyRoom(
     trackedGeos.push(mesh.geometry);
   };
   addMerged(wallParts, materials.suiteWallUpperMat);
-  addMerged(ceilingParts, materials.carvedWalnut);
-  addMerged(wainscotParts, materials.carvedWalnut);
+  addMerged(ceilingParts, materials.suiteCeilingMat);
+  addMerged(wainscotParts, materials.suiteWainscotMat);
   addMerged(moldingParts, materials.ivoryMolding);
   addMerged(goldTrimParts, materials.mirrorGoldBrass);
   addMerged(carraraParts, materials.brightStairMarble);
@@ -904,10 +1204,10 @@ export function buildStargazingStudyRoom(
   roomExitHitMesh.updateMatrixWorld(true);
   wallTapHitMeshes.push(roomExitHitMesh);
 
-  // 11. Shader-Invariant 3-Light Rig (Readable Moonlit Dim Mood -> Warm Golden #ffb347 Kandeel Glow)
+  // 11. Shader-Invariant 3-Light Rig (Readable Moonlit Mood -> Warm Golden #ffb347 Illumination Lighting Bright Ceiling & Floor)
   const roomLightsGroup = new three.Group();
   roomLightsGroup.name = 'room-lights-ROOM_3';
-  const roomFillHemi = new three.HemisphereLight(0x9bb7ec, 0x3b2c1d, 0.62);
+  const roomFillHemi = new three.HemisphereLight(0xbcd2fa, 0xe8decb, 0.72);
   roomFillHemi.position.set(0, studyH + 1.2, 0);
 
   const roomLight = new three.PointLight(0xffb347, 0.34, 15.0, 2.0);
@@ -945,6 +1245,7 @@ export function buildStargazingStudyRoom(
   let wishText = '';
   let balconyDoorsOpen = false;
   let balconyDoorsAnim = 0;
+  let balconyDoorsLinearT = 0;
   let letterPhase: StargazingLetterPhase = 'on_table';
   let letterPhaseElapsedSec = 0;
   let hoverAnchorInitialized = false;
@@ -989,6 +1290,8 @@ export function buildStargazingStudyRoom(
     deskParchmentTex = buildParchmentSheetTexture(three, text);
     deskParchmentMat.map = deskParchmentTex;
     deskParchmentMat.needsUpdate = true;
+    curlingSheetMat.map = deskParchmentTex;
+    curlingSheetMat.needsUpdate = true;
     prevTex?.dispose();
   }
 
@@ -1041,6 +1344,14 @@ export function buildStargazingStudyRoom(
     letterPhase = 'rolling';
     letterPhaseElapsedSec = 0;
     hoverAnchorInitialized = false;
+    updateParchmentCurlGeometry(0);
+    ribbonWrapMesh.visible = false;
+    goldRibbonMesh.visible = false;
+    ribbonAccessoriesGroup.visible = false;
+    if (latestCamera) {
+      latestCamera.getWorldDirection(moonDirTmp);
+      initScrollFlightPath(camVecTmp, moonDirTmp);
+    }
     options?.onLetterSealed?.();
     return true;
   }
@@ -1180,8 +1491,8 @@ export function buildStargazingStudyRoom(
 
   function initScrollFlightPath(camWorld: THREE.Vector3, camForward: THREE.Vector3): void {
     hoverAnchorInitialized = true;
-    hoverStartWorld.copy(camWorld).addScaledVector(camForward, 1.05);
-    hoverStartWorld.y -= 0.08;
+    hoverStartWorld.copy(camWorld).addScaledVector(camForward, 0.78);
+    hoverStartWorld.y -= 0.04;
 
     const p1 = new three.Vector3(halfStudyW - 0.1, 1.82, frenchDoorCenterZ).applyMatrix4(suiteOriginMat);
     const p2 = new three.Vector3(balconyMidX, 2.35, frenchDoorCenterZ - 0.45).applyMatrix4(suiteOriginMat);
@@ -1220,19 +1531,37 @@ export function buildStargazingStudyRoom(
       balconyDoorsOpen &&
       Math.hypot(camX - scopeStandWorld.x, camZ - scopeStandWorld.z) <= 2.35;
 
-    // 1. Animate Kandeel Warm Golden Candlelight & Dual-Layer Flicker
+    // 1. Animate Kandeel Warm Golden Candlelight (~1.0s graceful warm-up & dual-layer flicker)
     const targetGlow = lanternLit ? 1.0 : 0.0;
-    lanternGlowAlpha += (targetGlow - lanternGlowAlpha) * Math.min(1, dt * 4.2);
-    const flicker = lanternLit ? 0.88 + 0.11 * Math.sin(elapsedSec * 14.3) + 0.06 * Math.cos(elapsedSec * 23.1) : 1.0;
-    roomLight.intensity = 0.34 + lanternGlowAlpha * 42.0 * flicker;
-    roomFillHemi.intensity = 0.62 + lanternGlowAlpha * 0.42;
+    lanternGlowAlpha += (targetGlow - lanternGlowAlpha) * Math.min(1, dt * 2.4);
+    const flicker = lanternLit ? 0.88 + 0.11 * Math.sin(elapsedSec * 12.6) + 0.06 * Math.cos(elapsedSec * 20.4) : 1.0;
+    roomLight.intensity = 0.40 + lanternGlowAlpha * 56.0 * flicker;
+    roomFillHemi.intensity = 0.72 + lanternGlowAlpha * 0.56;
     kandeelGlassMat.emissiveIntensity = 0.02 + lanternGlowAlpha * 1.95 * flicker;
+    kandeelFiligreeMat.emissiveIntensity = 0.05 + lanternGlowAlpha * 0.65 * flicker;
     if (flameMesh.visible) {
       flameMesh.scale.set(0.9 + 0.14 * flicker, 0.85 + 0.22 * flicker, 0.9 + 0.14 * flicker);
       innerFlameMesh.scale.set(0.92 + 0.10 * flicker, 0.88 + 0.18 * flicker, 0.92 + 0.10 * flicker);
     }
 
-    // 2. Continuous Wish Letter State Timeline (lifting -> editing -> rolling -> tying_ribbon -> door_opening -> flying -> sent)
+    // Pulse contextual 3D target halos & balcony guidance trail orbs smoothly
+    const pulseScale = 0.94 + Math.sin(elapsedSec * 3.2) * 0.10;
+    guideRingMat.opacity = 0.48 + 0.34 * Math.sin(elapsedSec * 3.4);
+    kandeelHaloMesh.visible = !lanternLit;
+    kandeelHaloMesh.scale.setScalar(pulseScale);
+    letterHaloMesh.visible = lanternLit && !wishLetterSent && !letterOpen;
+    letterHaloMesh.scale.setScalar(pulseScale);
+    balconyTrailGroup.visible = wishLetterSent && !onBalcony && balconyDoorsOpen;
+    if (balconyTrailGroup.visible) {
+      balconyTrailGroup.children.forEach((child, idx) => {
+        child.position.y = floorOffsetY + 0.08 + Math.sin(elapsedSec * 3.6 - idx * 0.7) * 0.035;
+      });
+    }
+    telescopeHaloMesh.visible = onBalcony && !telescopeActive && !starDescended;
+    telescopeHaloMesh.scale.setScalar(2.4 + Math.sin(elapsedSec * 3.0) * 0.22);
+
+    // 2. Continuous Physical Wish Letter Timeline:
+    //    lifting -> editing -> 32x12 spiral curl (1.35s) -> progressive ribbon wrap & wax seal (1.05s) -> door swing (1.50s) -> sky flight (4.80s) -> sent
     if (letterOpen && letterPhase === 'lifting') {
       letterPhaseElapsedSec += dt;
       if (letterPhaseElapsedSec >= 0.04) {
@@ -1242,54 +1571,94 @@ export function buildStargazingStudyRoom(
     } else if (wishLetterSent && letterPhase !== 'sent') {
       letterPhaseElapsedSec += dt;
 
-      if (letterPhase === 'rolling' && letterPhaseElapsedSec >= 0.65) {
-        letterPhase = 'tying_ribbon';
-        letterPhaseElapsedSec = 0;
-      } else if (letterPhase === 'tying_ribbon' && letterPhaseElapsedSec >= 0.45) {
-        letterPhase = 'door_opening';
-        letterPhaseElapsedSec = 0;
-        balconyDoorsOpen = true;
-        balconyDoorBlockerMesh.userData.obstacleDisabled = true;
-        balconyDoorBlockerMesh.position.y = -40;
-        balconyDoorBlockerMesh.updateMatrixWorld(true);
-        const bDoorHit = hitMeshByKind.get('balcony-door');
-        if (bDoorHit) {
-          bDoorHit.position.y = -40;
-          bDoorHit.updateMatrixWorld(true);
-        }
-        if (camera && !hoverAnchorInitialized) {
-          camera.getWorldDirection(moonDirTmp);
-          initScrollFlightPath(camVecTmp, moonDirTmp);
-        }
-        sealedScrollGroup.visible = true;
-      } else if (letterPhase === 'door_opening') {
-        if (!hoverAnchorInitialized && camera) {
-          camera.getWorldDirection(moonDirTmp);
-          initScrollFlightPath(camVecTmp, moonDirTmp);
-        }
+      if (camera && !hoverAnchorInitialized) {
+        camera.getWorldDirection(moonDirTmp);
+        initScrollFlightPath(camVecTmp, moonDirTmp);
+      }
+
+      if (letterPhase === 'rolling') {
+        const rollFrac = Math.min(1, letterPhaseElapsedSec / 1.35);
         sealedScrollGroup.visible = true;
         sealedScrollGroup.position.copy(hoverStartWorld);
-        sealedScrollGroup.position.y += Math.sin(elapsedSec * 3.2) * 0.015;
-        sealedScrollGroup.rotation.set(0.08, door.rotY + 0.18, 0.04);
+        sealedScrollGroup.position.y += Math.sin(elapsedSec * 2.2) * 0.008;
+        if (camera) {
+          sealedScrollGroup.lookAt(camera.position);
+        }
         sealedScrollGroup.scale.setScalar(1.0);
-        if (letterPhaseElapsedSec >= 0.25) {
+        updateParchmentCurlGeometry(rollFrac);
+        if (letterPhaseElapsedSec >= 0.28) {
           letterOpen = false;
         }
-        if (letterPhaseElapsedSec >= 1.10) {
+        if (rollFrac >= 1) {
+          letterPhase = 'tying_ribbon';
+          letterPhaseElapsedSec = 0;
+        }
+      } else if (letterPhase === 'tying_ribbon') {
+        const tieFrac = Math.min(1, letterPhaseElapsedSec / 1.05);
+        sealedScrollGroup.visible = true;
+        sealedScrollGroup.position.copy(hoverStartWorld);
+        sealedScrollGroup.position.y += Math.sin(elapsedSec * 2.2) * 0.008;
+        if (camera) {
+          sealedScrollGroup.lookAt(camera.position);
+        }
+        sealedScrollGroup.scale.setScalar(1.0);
+        updateParchmentCurlGeometry(1);
+
+        const wrapFrac = Math.min(1, tieFrac / 0.55);
+        ribbonWrapMesh.visible = wrapFrac > 0.01;
+        goldRibbonMesh.visible = wrapFrac > 0.01;
+        if (ribbonTotalIndices > 0) {
+          ribbonBandGeo.setDrawRange(0, Math.floor(wrapFrac * ribbonTotalIndices));
+        }
+        if (goldRibbonTotalIndices > 0) {
+          goldRibbonEdgeGeo.setDrawRange(0, Math.floor(wrapFrac * goldRibbonTotalIndices));
+        }
+
+        const bowFrac = Math.max(0, Math.min(1, (tieFrac - 0.42) / 0.42));
+        ribbonAccessoriesGroup.visible = bowFrac > 0.01;
+        bowLeft.scale.setScalar(Math.max(0.01, bowFrac));
+        bowRight.scale.setScalar(Math.max(0.01, bowFrac));
+        tailLeft.scale.setScalar(Math.max(0.01, bowFrac));
+        tailRight.scale.setScalar(Math.max(0.01, bowFrac));
+
+        const waxFrac = Math.max(0, Math.min(1, (tieFrac - 0.68) / 0.32));
+        waxSealMesh.visible = waxFrac > 0.01;
+        waxSealMesh.scale.setScalar(0.4 + 0.6 * waxFrac);
+        waxSealMesh.position.z = 0.022 - waxFrac * 0.016;
+
+        if (tieFrac >= 1) {
+          letterPhase = 'door_opening';
+          letterPhaseElapsedSec = 0;
+          balconyDoorsOpen = true;
+          const bDoorHit = hitMeshByKind.get('balcony-door');
+          if (bDoorHit) {
+            bDoorHit.position.y = -40;
+            bDoorHit.updateMatrixWorld(true);
+          }
+        }
+      } else if (letterPhase === 'door_opening') {
+        sealedScrollGroup.visible = true;
+        sealedScrollGroup.position.copy(hoverStartWorld);
+        sealedScrollGroup.position.y += Math.sin(elapsedSec * 2.6) * 0.012;
+        if (camera) {
+          sealedScrollGroup.lookAt(camera.position);
+        }
+        sealedScrollGroup.scale.setScalar(1.0);
+        letterOpen = false;
+        if (letterPhaseElapsedSec >= 1.50) {
           letterPhase = 'flying';
           letterPhaseElapsedSec = 0;
           scrollTrailPoints.visible = true;
         }
       } else if (letterPhase === 'flying' && scrollFlightCurve) {
-        const flyFrac = Math.min(1, letterPhaseElapsedSec / 2.8);
+        const flyFrac = Math.min(1, letterPhaseElapsedSec / 4.8);
         const ease = flyFrac * flyFrac * (3 - 2 * flyFrac);
         scrollFlightCurve.getPointAt(ease, vTmp);
         sealedScrollGroup.position.copy(vTmp);
-        sealedScrollGroup.rotation.set(-0.30 * ease, door.rotY + 0.18 + flyFrac * 1.4, Math.sin(flyFrac * 6) * 0.10);
-        const fadeScale = Math.max(0.02, 1.0 - Math.max(0, (flyFrac - 0.65) / 0.35));
+        sealedScrollGroup.rotation.set(-0.28 * ease, door.rotY + 0.18 + flyFrac * 1.1, Math.sin(flyFrac * 5.0) * 0.10);
+        const fadeScale = Math.max(0.02, 1.0 - Math.max(0, (flyFrac - 0.68) / 0.32));
         sealedScrollGroup.scale.setScalar(fadeScale);
 
-        // Update trailing golden stardust along the curved spline behind the scroll
         trailMat.opacity = Math.sin(Math.min(1, flyFrac) * Math.PI) * 0.88;
         for (let i = 0; i < trailCount; i += 1) {
           const backT = Math.max(0, ease - (i / trailCount) * 0.18);
@@ -1309,12 +1678,24 @@ export function buildStargazingStudyRoom(
       }
     }
 
-    // 3. Swing Outward Right-Side Arched Double Glass French Doors (~1.1s)
-    const doorTarget = balconyDoorsOpen ? 1 : 0;
-    balconyDoorsAnim += (doorTarget - balconyDoorsAnim) * Math.min(1, dt * 3.4);
-    const swingRad = balconyDoorsAnim * 1.48;
+    // 3. Smooth Eased Cubic-In-Out Arched Double Glass French Doors (~1.55s full arc 0 -> 1.66 rad)
+    const doorDir = balconyDoorsOpen ? 1 : -1;
+    balconyDoorsLinearT = Math.max(0, Math.min(1, balconyDoorsLinearT + doorDir * (dt / 1.55)));
+    balconyDoorsAnim = balconyDoorsLinearT * balconyDoorsLinearT * (3 - 2 * balconyDoorsLinearT);
+    const swingRad = balconyDoorsAnim * 1.66;
     leftFrenchDoorPivot.rotation.y = eastDoorBaseYaw - swingRad;
     rightFrenchDoorPivot.rotation.y = eastDoorBaseYaw + swingRad;
+    balconyDoorBlockerMesh.userData.obstacleDisabled = balconyDoorsAnim >= 0.78;
+    if (balconyDoorsAnim >= 0.78) {
+      balconyDoorBlockerMesh.position.y = -40;
+    } else {
+      balconyDoorBlockerMesh.position.set(
+        balconyDoorBlockerMesh.position.x,
+        worldRoomFloorY + floorOffsetY + 1.5,
+        balconyDoorBlockerMesh.position.z
+      );
+    }
+    balconyDoorBlockerMesh.updateMatrixWorld(true);
 
     // 4. Strict 4.5-Second Gaze-Lock Detection while in Telescope View Mode
     if (telescopeActive && !starDescended && camera) {
@@ -1377,7 +1758,7 @@ export function buildStargazingStudyRoom(
     setLightsVisible,
     setExitDoorOpenProgress(progress: number): void {
       const p = Math.max(0, Math.min(1, progress));
-      const swing = p * 1.42;
+      const swing = p * 1.68;
       leftExitLeaf.rotation.y = door.rotY + swing;
       rightExitLeaf.rotation.y = door.rotY - swing;
     },
@@ -1418,19 +1799,29 @@ export function buildStargazingStudyRoom(
       exitTrimRightGeo.dispose();
       vistaBack.geometry.dispose();
       vistaFloor.geometry.dispose();
+      vistaLeft.geometry.dispose();
+      vistaRight.geometry.dispose();
+      vistaCeil.geometry.dispose();
+      antiqueBrassMat.dispose();
+      antiqueBrassAlbedo.dispose();
+      antiqueBrassRough.dispose();
+      kandeelFiligreeMat.dispose();
+      filigreeColTex?.dispose();
+      filigreeAlphaTex?.dispose();
+      kandeelShadowMat.dispose();
       kandeelGlassMat.dispose();
       candleMat.dispose();
       wickMat.dispose();
       flameMat.dispose();
       innerFlameMat.dispose();
       deskParchmentMat.dispose();
+      curlingSheetMat.dispose();
       deskParchmentTex?.dispose();
       skyChartMat.dispose();
       skyChartTex?.dispose();
-      packetMat.dispose();
-      scrollHollowMat.dispose();
       ribbonMat.dispose();
       waxMat.dispose();
+      guideRingMat.dispose();
       trailMat.dispose();
       frenchGlassMat.dispose();
       balconyDoorBlockerMat.dispose();

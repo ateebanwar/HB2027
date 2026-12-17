@@ -303,15 +303,7 @@ export function PalaceInnerPlaceholder({
               style={{ fontSize: 'clamp(0.64rem, 1.45vmin, 0.86rem)', lineHeight: 1.85 }}
             >
               {stargazingState?.active
-                ? stargazingState.skyMessageVisible
-                  ? stargazingState.roomTitleUrdu
-                  : stargazingState.onBalcony
-                    ? 'دوربین پر ٹیپ کر کے ۲۳ جنوری ۲۰۰۶ کا ستارہ تلاش کریں'
-                    : stargazingState.balconyDoorsOpen
-                      ? 'بالکونی کے کھلے دروازوں سے باہر ستاروں کی طرف بڑھیں'
-                      : stargazingState.lanternLit
-                        ? 'میز پر رکھے خَط پر ٹیپ کر کے اپنی تمنا لکھیں'
-                        : 'قدیم پیتل کے لیمپ پر ٹیپ کر کے روشنی جلائیں'
+                ? stargazingState.roomTitleUrdu
                 : memoryGalleryState?.active
                   ? memoryGalleryState.nearVideoWall
                     ? `${memoryGalleryState.videoSlideTitleUrdu ?? memoryGalleryState.roomTitleUrdu} (${memoryGalleryState.videoSlideIndex + 1}/${memoryGalleryState.videoSlideCount})`
@@ -357,6 +349,30 @@ export function PalaceInnerPlaceholder({
           className="pointer-events-none fixed inset-x-0 flex flex-col items-center gap-2 px-4"
           style={{ bottom: 'max(0.75rem, calc(var(--safe-bottom) + 0.5rem))' }}
         >
+          {stargazingState?.active &&
+            !stargazingState.letterOpen &&
+            !stargazingState.telescopeActive &&
+            !stargazingState.starDescended &&
+            (stargazingState.letterPhase === 'on_table' || stargazingState.letterPhase === 'sent') && (
+              <div
+                data-stargazing-cue="active"
+                className="qasr-romantic-pill inline-flex max-w-[92vw] items-center rounded-full border border-[#e7be62]/45 px-4 py-1.5 shadow-lg transition-opacity duration-300"
+              >
+                <NastaleeqText
+                  as="span"
+                  goldGlow
+                  className="text-center text-xs text-[#ffe8a6]"
+                >
+                  {!stargazingState.lanternLit
+                    ? 'روشنی کے لیے قندیل کو ٹیپ کریں'
+                    : !stargazingState.wishLetterSent
+                      ? 'اپنی خواہش لکھنے کے لیے خط پر ٹیپ کریں'
+                      : !stargazingState.onBalcony
+                        ? 'بالکنی کی طرف جائیں اور آسمان کے ستارے دیکھیں'
+                        : 'ستارہ تلاش کرنے کے لیے ٹیلی اسکوپ پر ٹیپ کریں'}
+                </NastaleeqText>
+              </div>
+            )}
           {memoryGalleryState?.active && memoryGalleryState.nearVideoWall && !isMemoryFocusLocked && (
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button

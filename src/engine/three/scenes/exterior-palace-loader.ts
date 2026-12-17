@@ -632,22 +632,39 @@ export async function buildExteriorPalace(
   groundMesh.receiveShadow = true;
   group.add(groundMesh);
 
-  const doorWoodMap =
-    'doorWoodMap' in materials
-      ? materials.doorWoodMap
-      : (materials.carvedWalnut as THREE.MeshStandardMaterial).map ?? null;
-  const mainDoorWoodMat = new three.MeshStandardMaterial({
-    color: 0x3b1f10,
-    map: doorWoodMap,
-    roughness: 0.64,
-    metalness: 0.02,
-    envMapIntensity: 0.06,
+  const baseRoyalGoldMat =
+    'royalGoldGateMat' in materials
+      ? (materials.royalGoldGateMat as THREE.MeshPhysicalMaterial)
+      : null;
+  const royalGateLeafMat = new three.MeshPhysicalMaterial({
+    color: 0xf4d275,
+    map: baseRoyalGoldMat?.map ?? null,
+    normalMap: baseRoyalGoldMat?.normalMap ?? null,
+    normalScale: new three.Vector2(0.55, 0.55),
+    roughnessMap: baseRoyalGoldMat?.roughnessMap ?? null,
+    roughness: 0.26,
+    metalnessMap: baseRoyalGoldMat?.metalnessMap ?? null,
+    metalness: 0.88,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: 0.96,
   });
   const mainDoorBrassMat = new three.MeshStandardMaterial({
-    color: 0xc59a36,
-    roughness: 0.34,
-    metalness: 0.85,
-    envMapIntensity: 0.45,
+    color: 0xdfb44e,
+    roughness: 0.24,
+    metalness: 0.90,
+    envMapIntensity: 0.92,
+  });
+  const doorWoodMap =
+    'carvedWalnut' in materials
+      ? (materials.carvedWalnut as THREE.MeshStandardMaterial).map ?? null
+      : null;
+  const mainDoorWoodMat = new three.MeshStandardMaterial({
+    color: 0x4b2a17,
+    map: doorWoodMap,
+    roughness: 0.56,
+    metalness: 0.04,
+    envMapIntensity: 0.25,
   });
 
   // Grand Paved Cobblestone Walkway leading straight up to exterior.glb front steps
@@ -1182,11 +1199,15 @@ export async function buildExteriorPalace(
   const leftLeafGeo = buildArchedDoorLeafGeo(true);
   const rightLeafGeo = buildArchedDoorLeafGeo(false);
   const verticalStileGeo = new three.BoxGeometry(0.11, 4.26, 0.21);
-  const horizontalRailGeo = new three.BoxGeometry(1.74, 0.11, 0.21);
-  const transomBarGeo = new three.BoxGeometry(1.94, 0.14, 0.22);
+  const horizontalRailGeo = new three.BoxGeometry(1.74, 0.14, 0.22);
+  const transomBarGeo = new three.BoxGeometry(1.94, 0.16, 0.23);
+  const raisedPanelGeo = new three.BoxGeometry(1.16, 1.48, 0.045);
+  const escutcheonBossGeo = new three.CylinderGeometry(0.11, 0.13, 0.04, 14);
+  escutcheonBossGeo.rotateX(Math.PI * 0.5);
+  const hingeBarrelGeo = new three.CylinderGeometry(0.036, 0.036, 0.26, 8);
   const archRibSegGeo = new three.BoxGeometry(0.32, 0.09, 0.22);
   const fanlightSpokeGeo = new three.BoxGeometry(0.065, 1.98, 0.205);
-  const doorHandleGeo = new three.TorusGeometry(0.13, 0.028, 8, 16);
+  const doorHandleGeo = new three.TorusGeometry(0.15, 0.030, 8, 16);
 
   const trimEulerTmp = new three.Euler();
   const trimQuatTmp = new three.Quaternion();
@@ -1246,10 +1267,20 @@ export async function buildExteriorPalace(
         matrix: makeTrimMat(spokeCenterX, spokeCenterY, 0.08, dir * (Math.PI * 0.5 - rad)),
       });
     }
-    parts.push({
-      geometry: doorHandleGeo,
-      matrix: makeTrimMat(dir * (archDoorHalfW - 0.26), 1.55, 0.19),
-    });
+    // Stepped antique-brass & gilded relief panels + sculpted backplate escutcheon + lion-ring handles
+    parts.push(
+      { geometry: raisedPanelGeo, matrix: makeTrimMat(midX, 1.24, 0.165) },
+      { geometry: raisedPanelGeo, matrix: makeTrimMat(midX, 3.40, 0.165) },
+      { geometry: escutcheonBossGeo, matrix: makeTrimMat(dir * (archDoorHalfW - 0.26), 1.66, 0.175) },
+      { geometry: doorHandleGeo, matrix: makeTrimMat(dir * (archDoorHalfW - 0.26), 1.54, 0.205) }
+    );
+    // Cylindrical hinge barrels along outer masonry jamb
+    for (const hy of [0.75, 2.38, 4.05] as const) {
+      parts.push({
+        geometry: hingeBarrelGeo,
+        matrix: makeTrimMat(dir * 0.02, hy, 0.15),
+      });
+    }
     if (isLeft) {
       parts.push({
         geometry: astragalGeo,
@@ -1266,14 +1297,14 @@ export async function buildExteriorPalace(
   const leftMainDoor = new three.Group();
   leftMainDoor.name = 'leftMainDoor';
   leftMainDoor.position.set(-archDoorHalfW, 0, portalZ - 0.02);
-  const leftLeaf = new three.Mesh(leftLeafGeo, mainDoorWoodMat);
+  const leftLeaf = new three.Mesh(leftLeafGeo, royalGateLeafMat);
   const leftTrimMesh = new three.Mesh(leftTrimGeo, mainDoorBrassMat);
   leftMainDoor.add(leftLeaf, leftTrimMesh);
 
   const rightMainDoor = new three.Group();
   rightMainDoor.name = 'rightMainDoor';
   rightMainDoor.position.set(archDoorHalfW, 0, portalZ - 0.02);
-  const rightLeaf = new three.Mesh(rightLeafGeo, mainDoorWoodMat);
+  const rightLeaf = new three.Mesh(rightLeafGeo, royalGateLeafMat);
   const rightTrimMesh = new three.Mesh(rightTrimGeo, mainDoorBrassMat);
   rightMainDoor.add(rightLeaf, rightTrimMesh);
 
@@ -1290,7 +1321,7 @@ export async function buildExteriorPalace(
 
   function setDoorOpenProgress(progress: number): void {
     currentDoorOpen = Math.max(0, Math.min(1, progress));
-    const swingAngle = currentDoorOpen * 1.46;
+    const swingAngle = currentDoorOpen * 1.66;
     leftMainDoor.rotation.y = swingAngle;
     rightMainDoor.rotation.y = -swingAngle;
     const doorOrder = currentDoorOpen > 0.01 ? 4 : 0;
@@ -1414,6 +1445,7 @@ export async function buildExteriorPalace(
     treeTrunkMat.dispose();
     treeFoliageMat.dispose();
     mainDoorWoodMat.dispose();
+    royalGateLeafMat.dispose();
     mainDoorBrassMat.dispose();
     lampPostGeo.dispose();
     lampPostMat.dispose();
@@ -1442,6 +1474,9 @@ export async function buildExteriorPalace(
     archRibSegGeo.dispose();
     fanlightSpokeGeo.dispose();
     doorHandleGeo.dispose();
+    raisedPanelGeo.dispose();
+    escutcheonBossGeo.dispose();
+    hingeBarrelGeo.dispose();
     astragalGeo.dispose();
     leftTrimGeo.dispose();
     rightTrimGeo.dispose();

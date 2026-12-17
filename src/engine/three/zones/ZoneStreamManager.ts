@@ -837,16 +837,18 @@ export function createZoneStreamManager(params: {
           // User inside ROOM_X tapped exit door -> HALL restored, door swinging open; wait for >= 1.05m exit
           activeRoomHandle.setLightsVisible(false);
           activeRoomHandle.setExitDoorVisible(false);
-          if (m.signedHallDist >= 1.05) {
+          if (m.signedHallDist >= -0.05) {
             activeRoomId = null;
             grandHallHibernated = false;
-            roomExitDoorOpenedByTap = false;
-            wasInsideRoomActId = null;
-            closingExitingActId = door.actId;
             if (notifiedRoomEnterActId === door.actId) {
               notifiedRoomEnterActId = null;
             }
             activeRoomHandle.onRoomExit?.();
+          }
+          if (m.signedHallDist >= 1.05) {
+            roomExitDoorOpenedByTap = false;
+            wasInsideRoomActId = null;
+            closingExitingActId = door.actId;
             rig.closeWingDoor(door.actId);
           }
         } else {

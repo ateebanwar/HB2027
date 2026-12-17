@@ -450,26 +450,38 @@ export function buildPhotorealisticRoomShell(
     { geometry: new three.BoxGeometry(rightCheekW, suiteH, 0.36), matrix: suiteOriginMat.clone().multiply(composeLocal(halfW - rightCheekW * 0.5, suiteH * 0.5, -0.08)) }
   );
 
-  // Chandelier + Wall Sconces
+  // Enlarged Grand Crystal Chandelier (`~1.40x`) + Wall Sconces
   brassParts.push(
-    { geometry: new three.CylinderGeometry(0.036, 0.036, 0.72, 8), matrix: suiteOriginMat.clone().multiply(composeLocal(0, suiteH - 0.36, midZ)) },
-    { geometry: new three.TorusGeometry(0.92, 0.042, 8, 18), matrix: suiteOriginMat.clone().multiply(composeLocal(0, suiteH - 0.88, midZ, 0, Math.PI * 0.5)) },
-    { geometry: new three.TorusGeometry(0.54, 0.032, 6, 14), matrix: suiteOriginMat.clone().multiply(composeLocal(0, suiteH - 1.24, midZ, 0, Math.PI * 0.5)) }
+    { geometry: new three.CylinderGeometry(0.04, 0.04, 0.62, 8), matrix: suiteOriginMat.clone().multiply(composeLocal(0, suiteH - 0.31, midZ)) },
+    { geometry: new three.TorusGeometry(1.30, 0.048, 8, 22), matrix: suiteOriginMat.clone().multiply(composeLocal(0, suiteH - 0.78, midZ, 0, Math.PI * 0.5)) },
+    { geometry: new three.TorusGeometry(0.84, 0.036, 6, 16), matrix: suiteOriginMat.clone().multiply(composeLocal(0, suiteH - 1.12, midZ, 0, Math.PI * 0.5)) },
+    { geometry: new three.TorusGeometry(0.44, 0.028, 6, 14), matrix: suiteOriginMat.clone().multiply(composeLocal(0, suiteH - 1.42, midZ, 0, Math.PI * 0.5)) }
   );
+  for (let k = 0; k < 12; k += 1) {
+    const a = (k / 12) * Math.PI * 2;
+    coveParts.push({
+      geometry: new three.OctahedronGeometry(0.088, 0),
+      matrix: suiteOriginMat.clone().multiply(composeLocal(Math.cos(a) * 1.30, suiteH - 0.66, midZ + Math.sin(a) * 1.30)),
+    });
+    crystalParts.push({
+      geometry: new three.OctahedronGeometry(0.11, 0),
+      matrix: suiteOriginMat.clone().multiply(composeLocal(Math.cos(a) * 1.30, suiteH - 0.98, midZ + Math.sin(a) * 1.30, 0, 0, 0, 0.7, 2.0, 0.7)),
+    });
+  }
   for (let k = 0; k < 8; k += 1) {
     const a = (k / 8) * Math.PI * 2;
     coveParts.push({
-      geometry: new three.OctahedronGeometry(0.075, 0),
-      matrix: suiteOriginMat.clone().multiply(composeLocal(Math.cos(a) * 0.92, suiteH - 0.78, midZ + Math.sin(a) * 0.92)),
+      geometry: new three.OctahedronGeometry(0.072, 0),
+      matrix: suiteOriginMat.clone().multiply(composeLocal(Math.cos(a) * 0.84, suiteH - 1.01, midZ + Math.sin(a) * 0.84)),
     });
     crystalParts.push({
-      geometry: new three.OctahedronGeometry(0.095, 0),
-      matrix: suiteOriginMat.clone().multiply(composeLocal(Math.cos(a) * 0.92, suiteH - 1.05, midZ + Math.sin(a) * 0.92, 0, 0, 0, 0.7, 1.85, 0.7)),
+      geometry: new three.OctahedronGeometry(0.092, 0),
+      matrix: suiteOriginMat.clone().multiply(composeLocal(Math.cos(a) * 0.84, suiteH - 1.30, midZ + Math.sin(a) * 0.84, 0, 0, 0, 0.68, 1.9, 0.68)),
     });
   }
   crystalParts.push({
-    geometry: new three.OctahedronGeometry(0.14, 0),
-    matrix: suiteOriginMat.clone().multiply(composeLocal(0, suiteH - 1.54, midZ, 0, 0, 0, 0.85, 1.9, 0.85)),
+    geometry: new three.OctahedronGeometry(0.17, 0),
+    matrix: suiteOriginMat.clone().multiply(composeLocal(0, suiteH - 1.66, midZ, 0, 0, 0, 0.85, 2.05, 0.85)),
   });
 
   const tapBoxGeo = new three.BoxGeometry(1, 1, 1);
@@ -486,11 +498,11 @@ export function buildPhotorealisticRoomShell(
   rightExitGeo.translate(-0.38 * ds, 1.42 * ds, 0);
   const rightExitLeaf = new three.Mesh(rightExitGeo, materials.mahoganyDoorMat);
   const hardwareGeo = createDoorHardwareGeometry(three);
-  const leftHardware = new three.Mesh(hardwareGeo, materials.mirrorGoldBrass);
+  const leftHardware = new three.Mesh(hardwareGeo, materials.mirrorSilverHardware);
   leftHardware.position.set(0.62 * ds, 1.2 * ds, 0);
   leftHardware.scale.setScalar(ds);
   leftExitLeaf.add(leftHardware);
-  const rightHardware = new three.Mesh(hardwareGeo, materials.mirrorGoldBrass);
+  const rightHardware = new three.Mesh(hardwareGeo, materials.mirrorSilverHardware);
   rightHardware.position.set(-0.62 * ds, 1.2 * ds, 0);
   rightHardware.scale.set(-ds, ds, ds);
   rightExitLeaf.add(rightHardware);
@@ -565,7 +577,7 @@ export function buildPhotorealisticRoomShell(
   roomLight.shadow.mapSize.set(roomShadowSize, roomShadowSize);
   roomLight.shadow.bias = -0.0008;
 
-  const roomFillHemi = new three.HemisphereLight(0xfff8eb, 0xd8c7ab, 0.96);
+  const roomFillHemi = new three.HemisphereLight(0xfffdf8, 0xf2eadc, 1.32);
   vTmp.set(-halfW * 0.45, suiteH - 1.15, -SUITE_DEPTH * 0.72).applyMatrix4(suiteOriginMat);
   const roomAccentLight = new three.PointLight(0xffdf9e, 18, 24, 2.0);
   roomAccentLight.position.set(vTmp.x, vTmp.y, vTmp.z);
@@ -654,7 +666,7 @@ export function buildPhotorealisticRoomShell(
       setLightsVisible,
       setExitDoorOpenProgress(progress: number): void {
         const p = Math.max(0, Math.min(1, progress));
-        const swing = p * 1.42;
+        const swing = p * 1.68;
         leftExitLeaf.rotation.y = door.rotY + swing;
         rightExitLeaf.rotation.y = door.rotY - swing;
       },

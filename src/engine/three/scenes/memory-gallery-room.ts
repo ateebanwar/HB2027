@@ -465,26 +465,38 @@ export function buildMemoryGalleryRoom(
     { geometry: new three.BoxGeometry(rightCheekW, suiteH, 0.36), matrix: suiteOriginMat.clone().multiply(composeMat(three, halfW - rightCheekW * 0.5, suiteH * 0.5, -0.08)) }
   );
 
-  // Sparkling Central Royal Crystal Chandelier
+  // Enlarged Sparkling Central Royal Crystal Chandelier (~1.42x)
   brassParts.push(
-    { geometry: new three.CylinderGeometry(0.04, 0.04, 0.7, 10), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.35, midZ)) },
-    { geometry: new three.TorusGeometry(1.02, 0.045, 8, 22), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.86, midZ, 0, Math.PI * 0.5)) },
-    { geometry: new three.TorusGeometry(0.58, 0.032, 6, 16), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 1.24, midZ, 0, Math.PI * 0.5)) }
+    { geometry: new three.CylinderGeometry(0.044, 0.044, 0.62, 10), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.31, midZ)) },
+    { geometry: new three.TorusGeometry(1.42, 0.052, 8, 24), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 0.78, midZ, 0, Math.PI * 0.5)) },
+    { geometry: new three.TorusGeometry(0.92, 0.038, 6, 18), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 1.12, midZ, 0, Math.PI * 0.5)) },
+    { geometry: new three.TorusGeometry(0.48, 0.03, 6, 14), matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 1.42, midZ, 0, Math.PI * 0.5)) }
   );
-  for (let k = 0; k < 10; k += 1) {
-    const a = (k / 10) * Math.PI * 2;
+  for (let k = 0; k < 14; k += 1) {
+    const a = (k / 14) * Math.PI * 2;
     coveParts.push({
-      geometry: new three.OctahedronGeometry(0.08, 0),
-      matrix: suiteOriginMat.clone().multiply(composeMat(three, Math.cos(a) * 1.02, suiteH - 0.76, midZ + Math.sin(a) * 1.02)),
+      geometry: new three.OctahedronGeometry(0.09, 0),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, Math.cos(a) * 1.42, suiteH - 0.66, midZ + Math.sin(a) * 1.42)),
     });
     crystalParts.push({
-      geometry: new three.OctahedronGeometry(0.1, 0),
-      matrix: suiteOriginMat.clone().multiply(composeMat(three, Math.cos(a) * 1.02, suiteH - 1.04, midZ + Math.sin(a) * 1.02, 0, 0, 0, 0.7, 1.9, 0.7)),
+      geometry: new three.OctahedronGeometry(0.115, 0),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, Math.cos(a) * 1.42, suiteH - 0.98, midZ + Math.sin(a) * 1.42, 0, 0, 0, 0.72, 2.05, 0.72)),
+    });
+  }
+  for (let k = 0; k < 8; k += 1) {
+    const a = (k / 8) * Math.PI * 2;
+    coveParts.push({
+      geometry: new three.OctahedronGeometry(0.075, 0),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, Math.cos(a) * 0.92, suiteH - 1.00, midZ + Math.sin(a) * 0.92)),
+    });
+    crystalParts.push({
+      geometry: new three.OctahedronGeometry(0.095, 0),
+      matrix: suiteOriginMat.clone().multiply(composeMat(three, Math.cos(a) * 0.92, suiteH - 1.30, midZ + Math.sin(a) * 0.92, 0, 0, 0, 0.7, 1.95, 0.7)),
     });
   }
   crystalParts.push({
-    geometry: new three.OctahedronGeometry(0.15, 0),
-    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 1.54, midZ, 0, 0, 0, 0.85, 1.95, 0.85)),
+    geometry: new three.OctahedronGeometry(0.18, 0),
+    matrix: suiteOriginMat.clone().multiply(composeMat(three, 0, suiteH - 1.66, midZ, 0, 0, 0, 0.88, 2.05, 0.88)),
   });
 
   // Grand Museum Persian Carpet with Braided Ivory-Gold Fringe & Grounded Contact Border
@@ -639,24 +651,26 @@ export function buildMemoryGalleryRoom(
   highlightRimGeo.rotateZ(Math.PI * 0.25);
   const highlightMeshes = new Map<string, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }>();
 
-  // Multi-shade almost-white luxury walls: Pearl-Alabaster (#faf8f4) + Alabaster ceiling (#f4efe6) + Champagne-Gold trim (#d4af37)
+  // Multi-shade almost-white luxury walls: Pearl-Alabaster (#f6f2eb) + Luminous Soft White ceiling (#f8f6f2) + Champagne-Gold trim (#d4af37)
   const memoryWallMat = new three.MeshStandardMaterial({
-    color: 0xfaf8f4,
+    color: 0xf6f2eb,
     map: (materials.creamMarbleWall as THREE.MeshStandardMaterial).map ?? null,
     normalMap: materials.plasterNormalTex,
     normalScale: new three.Vector2(0.32, 0.32),
     roughnessMap: materials.plasterRoughnessTex,
-    roughness: 0.75,
+    roughness: 0.76,
     metalness: 0.02,
-    envMapIntensity: 0.50,
+    envMapIntensity: 0.56,
   });
   const memoryCeilingMat = new three.MeshStandardMaterial({
-    color: 0xf4efe6,
+    color: 0xf8f6f2,
     normalMap: materials.plasterNormalTex,
     normalScale: new three.Vector2(0.2, 0.2),
-    roughness: 0.76,
+    roughness: 0.78,
     metalness: 0.01,
-    envMapIntensity: 0.45,
+    envMapIntensity: 0.62,
+    emissive: 0x3b352c,
+    emissiveIntensity: 0.14,
   });
   const memoryGoldTrimMat = new three.MeshStandardMaterial({
     color: 0xd4af37,
@@ -1088,11 +1102,11 @@ export function buildMemoryGalleryRoom(
   rightExitGeo.translate(-0.38 * ds, 1.42 * ds, 0);
   const rightExitLeaf = new three.Mesh(rightExitGeo, materials.mahoganyDoorMat);
   const hardwareGeo = createDoorHardwareGeometry(three);
-  const leftHardware = new three.Mesh(hardwareGeo, materials.mirrorGoldBrass);
+  const leftHardware = new three.Mesh(hardwareGeo, materials.mirrorSilverHardware);
   leftHardware.position.set(0.62 * ds, 1.2 * ds, 0);
   leftHardware.scale.setScalar(ds);
   leftExitLeaf.add(leftHardware);
-  const rightHardware = new three.Mesh(hardwareGeo, materials.mirrorGoldBrass);
+  const rightHardware = new three.Mesh(hardwareGeo, materials.mirrorSilverHardware);
   rightHardware.position.set(-0.62 * ds, 1.2 * ds, 0);
   rightHardware.scale.set(-ds, ds, ds);
   rightExitLeaf.add(rightHardware);
@@ -1162,7 +1176,7 @@ export function buildMemoryGalleryRoom(
   roomLight.castShadow = false;
   roomLight.shadow.mapSize.set(roomShadowSize, roomShadowSize);
 
-  const roomFillHemi = new three.HemisphereLight(0xfff9ee, 0xe4d5bc, 1.04);
+  const roomFillHemi = new three.HemisphereLight(0xfffdf8, 0xf2eadc, 1.32);
   vTmp.set(-halfW * 0.45, suiteH - 1.15, -SUITE_DEPTH * 0.72).applyMatrix4(suiteOriginMat);
   const roomAccentLight = new three.PointLight(0xffdf9e, 18, 26, 2.0);
   roomAccentLight.position.set(vTmp.x, vTmp.y, vTmp.z);
@@ -1508,7 +1522,7 @@ export function buildMemoryGalleryRoom(
 
   function setExitDoorOpenProgress(progress: number): void {
     const p = Math.max(0, Math.min(1, progress));
-    const swing = p * 1.42;
+    const swing = p * 1.68;
     leftExitLeaf.rotation.y = door.rotY + swing;
     rightExitLeaf.rotation.y = door.rotY - swing;
   }

@@ -65,7 +65,8 @@ export function TelescopeViewOverlay({
         dragRef.current.lastX = e.clientX;
         dragRef.current.lastY = e.clientY;
         const sens = 0.0024 / Math.max(1, zoom * 0.55);
-        onPanView(-dx * sens, dy * sens);
+        // Dragging RIGHT (+dx) -> look right (-yaw); Dragging UP (-dy) -> tilt up (+pitch)
+        onPanView(-dx * sens, -dy * sens);
       }}
       onPointerUp={(e) => {
         if (dragRef.current?.pointerId === e.pointerId) {
@@ -125,6 +126,21 @@ export function TelescopeViewOverlay({
           </svg>
         </div>
       </div>
+
+      {/* Top-Center Guided Urdu Cue inside Telescope (hides automatically once star descent completes) */}
+      {!stargazingState.starDescended && (
+        <div
+          data-stargazing-cue="telescope"
+          className="pointer-events-none fixed inset-x-0 flex justify-center px-16"
+          style={{ top: 'max(0.75rem, calc(var(--safe-top) + 0.5rem))' }}
+        >
+          <div className="qasr-romantic-pill inline-flex max-h-[46px] items-center rounded-full border border-[#d4af37]/45 bg-[#0a0f1c]/82 px-4 py-1.5 backdrop-blur-md">
+            <NastaleeqText as="span" goldGlow className="text-xs text-[#fce49c]">
+              سب سے روشن ستارے کو فریم میں رکھیں
+            </NastaleeqText>
+          </div>
+        </div>
+      )}
 
       {/* Top Exit Eyepiece Button */}
       <button

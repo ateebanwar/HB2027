@@ -1137,7 +1137,7 @@ export function createTapToWalkNavigator(
       speedScale = Math.min(startEase, endEase);
     }
 
-    // Door-Clearance Gate: hold at ~1.25m standoff until doorOpenProgress >= 0.85 before crossing threshold
+    // Door-Clearance Gate: hold at ~1.25m standoff until doorOpenProgress >= 0.88 before crossing threshold
     let waitingForDoor = false;
     let nextWalkedDist = walkedDist;
     const movingRaw = walkedDist < totalDist - 0.015;
@@ -1145,7 +1145,7 @@ export function createTapToWalkNavigator(
       nextWalkedDist = Math.min(totalDist, walkedDist + WALK_SPEED_MPS * speedScale * dt);
       if (activeDoorGate && activeDoorGate.requiresCrossing && !activeDoorGate.cleared) {
         const doorProgress = options.getDoorOpenProgress?.(activeDoorGate.actId) ?? 1;
-        if (doorProgress >= 0.85) {
+        if (doorProgress >= 0.88) {
           activeDoorGate.cleared = true;
         } else {
           const curGateDist = Math.hypot(curX - activeDoorGate.x, curZ - activeDoorGate.z);

@@ -321,7 +321,7 @@ export async function mountUnifiedPalaceStage(
 
     lease.renderer.setPixelRatio(appliedDpr);
     lease.renderer.setSize(w, h, false);
-    lease.renderer.toneMappingExposure = w <= 768 ? 0.86 : 0.90;
+    lease.renderer.toneMappingExposure = w <= 768 ? 0.88 : 0.94;
     if (composer) {
       composer.setPixelRatio(appliedDpr);
       composer.setSize(w, h);
@@ -456,7 +456,7 @@ export async function mountUnifiedPalaceStage(
 
     const initViewportW = Math.max(1, container.clientWidth || options.capabilities.viewportWidth || 390);
     const initViewportH = Math.max(1, container.clientHeight || options.capabilities.viewportHeight || 844);
-    const initExposure = initViewportW <= 768 ? 0.86 : 0.90;
+    const initExposure = initViewportW <= 768 ? 0.88 : 0.94;
     const spec = THREE_QUALITY_SPECS[qualityTier];
     lease = acquireSharedRenderer(three, container, {
       antialias: spec.antialias,
@@ -507,9 +507,9 @@ export async function mountUnifiedPalaceStage(
 
     bloomPass = new extras.UnrealBloomPass(
       new three.Vector2(postW, postH),
-      0.14,
-      0.32,
-      0.96
+      0.09,
+      0.28,
+      0.97
     );
     bloomPass.enabled = qualityTier !== 'performance' && viewportW > 768;
     outputPass = new extras.OutputPass();

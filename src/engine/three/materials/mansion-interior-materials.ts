@@ -19,6 +19,8 @@ export interface MansionInteriorMaterialBundle {
   readonly persianCarpet: THREE.Material;
   readonly carvedWalnut: THREE.Material;
   readonly mahoganyDoorMat: THREE.Material;
+  readonly royalGoldGateMat: THREE.Material;
+  readonly mirrorSilverHardware: THREE.Material;
   readonly tuftedLeather: THREE.Material;
   readonly velvetRose: THREE.Material;
   readonly velvetEmerald: THREE.Material;
@@ -275,10 +277,10 @@ export function createMansionInteriorMaterials(
             data[idx + 2] = borderTone - 24;
             data[idx + 3] = 255;
           } else {
-            // Luminous Calacatta pearl-ivory marble slab with delicate warm taupe veins
-            data[idx] = (247 - veinSoft * 18) | 0;
-            data[idx + 1] = (241 - veinSoft * 20) | 0;
-            data[idx + 2] = (229 - veinSoft * 22) | 0;
+            // Bright luminous Calacatta pearl-ivory marble slab with delicate warm veins
+            data[idx] = (252 - veinSoft * 15) | 0;
+            data[idx + 1] = (247 - veinSoft * 16) | 0;
+            data[idx + 2] = (238 - veinSoft * 18) | 0;
             data[idx + 3] = 255;
           }
         }
@@ -440,8 +442,9 @@ export function createMansionInteriorMaterials(
     aniso
   );
 
-  // 5. Photorealistic 1024x1024 Carved Walnut/Mahogany Door Texture + Gilded Inlay + Normal & Roughness Maps
+  // 5. Photorealistic Carved Satin-Silver Interior Door Texture + Brushed Gold Gate Texture + Normal/Roughness/Metalness Maps
   const doorHeightBuf = new Float32Array(doorTexSize * doorTexSize);
+  const doorGoldData = new Uint8Array(doorTexSize * doorTexSize * 4);
   const doorPanelTex = makeTex(
     three,
     doorTexSize,
@@ -455,50 +458,54 @@ export function createMansionInteriorMaterials(
         const dyL = Math.min(v - 0.07, 0.4 - v);
         for (let x = 0; x < s; x += 1) {
           const u = x * inv;
-          const cathedral = Math.sin((u * 8.5 + Math.sin(v * twoPi * 1.5) * 0.4) * twoPi);
-          const ring = Math.sin(u * twoPi * 18 + cathedral * 1.4) * 0.5 + 0.5;
-          const pore = (((x * 19 + y * 37) & 15) - 7.5) * 0.008;
+          // Fine vertical brushed-metal micro-grain across satin silver & brushed gold
+          const brushFine = Math.sin(u * twoPi * 115.0 + Math.sin(v * twoPi * 4.0) * 0.45) * 0.5 + 0.5;
+          const brushBroad = Math.sin(u * twoPi * 19.0 + Math.cos(v * twoPi * 2.0) * 0.35) * 0.5 + 0.5;
+          const grain = (((x * 19 + y * 37) & 15) - 7.5) * 0.004;
           const inPanelX = u > 0.14 && u < 0.86;
           const dx = Math.min(u - 0.14, 0.86 - u);
           const idx = (y * s + x) * 4;
 
-          let tone = 0.92 + ring * 0.22 + pore;
-          let height = 0.55 + ring * 0.08 + pore * 0.6;
-          let isGoldFillet = false;
+          let tone = 0.96 + brushFine * 0.045 + brushBroad * 0.035 + grain;
+          let height = 0.58 + brushFine * 0.05 + brushBroad * 0.04;
+          let isFillet = false;
 
           if (inPanelX && (inUpperPanelY || inLowerPanelY)) {
             const minEdge = Math.min(dx, inUpperPanelY ? dyU : dyL);
             if (minEdge < 0.022) {
-              // Deep dark AO miter groove
-              tone *= 0.42;
+              tone *= 0.64;
               height = 0.12;
             } else if (minEdge < 0.036) {
-              // Gilded champagne-gold molded inner trim fillet
-              isGoldFillet = true;
-              height = 0.86;
+              isFillet = true;
+              height = 0.88;
             } else if (minEdge < 0.072) {
-              // Stepped raised mahogany bevel slope
-              tone *= 1.24;
-              height = 0.44 + ((minEdge - 0.036) / 0.036) * 0.36;
+              tone *= 1.07;
+              height = 0.46 + ((minEdge - 0.036) / 0.036) * 0.36;
             } else {
-              // Raised central medallion wood panel
-              tone *= 1.04;
-              height = 0.8;
+              tone *= 0.92;
+              height = 0.78;
             }
           }
 
           doorHeightBuf[y * s + x] = height;
 
-          if (isGoldFillet) {
-            data[idx] = 224;
-            data[idx + 1] = 186;
-            data[idx + 2] = 98;
+          if (isFillet) {
+            data[idx] = 240;
+            data[idx + 1] = 244;
+            data[idx + 2] = 249;
+            doorGoldData[idx] = 248;
+            doorGoldData[idx + 1] = 224;
+            doorGoldData[idx + 2] = 148;
           } else {
-            data[idx] = Math.max(0, Math.min(255, ((92 + ring * 34) * tone) | 0));
-            data[idx + 1] = Math.max(0, Math.min(255, ((44 + ring * 18) * tone) | 0));
-            data[idx + 2] = Math.max(0, Math.min(255, ((26 + ring * 11) * tone) | 0));
+            data[idx] = Math.max(0, Math.min(255, ((210 + brushFine * 14) * tone) | 0));
+            data[idx + 1] = Math.max(0, Math.min(255, ((215 + brushFine * 14) * tone) | 0));
+            data[idx + 2] = Math.max(0, Math.min(255, ((222 + brushFine * 14) * tone) | 0));
+            doorGoldData[idx] = Math.max(0, Math.min(255, ((216 + brushFine * 18) * tone) | 0));
+            doorGoldData[idx + 1] = Math.max(0, Math.min(255, ((176 + brushFine * 15) * tone) | 0));
+            doorGoldData[idx + 2] = Math.max(0, Math.min(255, ((76 + brushFine * 10) * tone) | 0));
           }
           data[idx + 3] = 255;
+          doorGoldData[idx + 3] = 255;
         }
       }
     },
@@ -507,6 +514,16 @@ export function createMansionInteriorMaterials(
     true,
     aniso
   );
+
+  const goldGateTex = new three.DataTexture(doorGoldData, doorTexSize, doorTexSize, three.RGBAFormat);
+  goldGateTex.wrapS = three.RepeatWrapping;
+  goldGateTex.wrapT = three.RepeatWrapping;
+  goldGateTex.minFilter = three.LinearMipmapLinearFilter;
+  goldGateTex.magFilter = three.LinearFilter;
+  goldGateTex.anisotropy = Math.max(1, aniso);
+  goldGateTex.generateMipmaps = true;
+  goldGateTex.colorSpace = three.SRGBColorSpace;
+  goldGateTex.needsUpdate = true;
 
   const doorPanelNormalTex = makeTex(
     three,
@@ -542,11 +559,31 @@ export function createMansionInteriorMaterials(
     (data, s) => {
       for (let i = 0; i < s * s; i += 1) {
         const h = doorHeightBuf[i]!;
-        const rough = h > 0.84 ? 54 : h < 0.25 ? 185 : Math.round(92 + (1 - h) * 48);
+        const rough = h > 0.84 ? 64 : h < 0.25 ? 164 : Math.round(70 + (1 - h) * 38);
         const idx = i * 4;
         data[idx] = rough;
         data[idx + 1] = rough;
         data[idx + 2] = rough;
+        data[idx + 3] = 255;
+      }
+    },
+    1,
+    1,
+    false,
+    aniso
+  );
+
+  const doorPanelMetalTex = makeTex(
+    three,
+    doorTexSize,
+    (data, s) => {
+      for (let i = 0; i < s * s; i += 1) {
+        const h = doorHeightBuf[i]!;
+        const met = h < 0.25 ? 148 : 228;
+        const idx = i * 4;
+        data[idx] = met;
+        data[idx + 1] = met;
+        data[idx + 2] = met;
         data[idx + 3] = 255;
       }
     },
@@ -619,65 +656,69 @@ export function createMansionInteriorMaterials(
     aniso
   );
 
-  // Shade 1: Luminous Pearl-Alabaster Venetian Plaster (#faf8f4) for upper Grand Hall & Suite walls
+  // Shade 1: Luminous Pearl-Alabaster Venetian Plaster (#f6f2eb) for upper Grand Hall & Suite walls
   const creamMarbleWall = new three.MeshStandardMaterial({
-    color: 0xfaf8f4,
+    color: 0xf6f2eb,
     map: creamMarbleTex,
     normalMap: plasterNormalTex,
     normalScale: new three.Vector2(0.24, 0.24),
     roughnessMap: plasterRoughnessTex,
-    roughness: 0.75,
+    roughness: 0.76,
     metalness: 0.02,
-    envMapIntensity: 0.50,
+    envMapIntensity: 0.56,
   });
 
-  // Shade 2: Warm Silk-Ivory Recessed Wainscoting & Arch Niches (#efe9dd) for layered tonal depth
+  // Shade 2: Warm Cream-Ivory Recessed Wainscoting & Arch Niches (#ebe3d6)
   const wainscotSilkIvory = new three.MeshStandardMaterial({
-    color: 0xefe9dd,
+    color: 0xebe3d6,
     map: creamMarbleTex,
     normalMap: plasterNormalTex,
     normalScale: new three.Vector2(0.18, 0.18),
     roughness: 0.70,
     metalness: 0.02,
-    envMapIntensity: 0.52,
+    envMapIntensity: 0.56,
   });
 
-  // Shade 1 (Suites): Luminous Pearl-Alabaster Venetian Silk-Plaster (#faf8f4)
+  // Shade 1 (Suites): Luminous Pearl-Alabaster Venetian Silk-Plaster (#f6f2eb)
   const suiteWallUpperMat = new three.MeshStandardMaterial({
-    color: 0xfaf8f4,
+    color: 0xf6f2eb,
     map: creamMarbleTex,
     normalMap: plasterNormalTex,
     normalScale: new three.Vector2(0.26, 0.26),
     roughnessMap: plasterRoughnessTex,
-    roughness: 0.75,
-    metalness: 0.02,
-    envMapIntensity: 0.50,
-  });
-
-  // Shade 4: Soft Alabaster Coffered Ceiling (#f4efe6) for Suites
-  const suiteCeilingMat = new three.MeshStandardMaterial({
-    color: 0xf4efe6,
     roughness: 0.76,
+    metalness: 0.02,
+    envMapIntensity: 0.56,
+  });
+
+  // Shade 4: Bright Luminous Soft White Coffered Ceiling (#f8f6f2)
+  const suiteCeilingMat = new three.MeshStandardMaterial({
+    color: 0xf8f6f2,
+    roughness: 0.78,
     metalness: 0.01,
-    envMapIntensity: 0.45,
+    envMapIntensity: 0.62,
+    emissive: 0x3b352c,
+    emissiveIntensity: 0.14,
   });
 
-  // Honey-Walnut Lower Wainscoting Paneling (#a47452 tonal warmth contrasting softly against ivory walls)
+  // Multi-Shade Warm Cream-Ivory Lower Suite Wainscoting (#ebe3d6)
   const suiteWainscotMat = new three.MeshStandardMaterial({
-    color: 0xa47452,
-    map: walnutTex,
-    roughness: 0.34,
-    metalness: 0.06,
-    envMapIntensity: 0.70,
+    color: 0xebe3d6,
+    map: creamMarbleTex,
+    normalMap: plasterNormalTex,
+    normalScale: new three.Vector2(0.20, 0.20),
+    roughness: 0.66,
+    metalness: 0.03,
+    envMapIntensity: 0.62,
   });
 
-  // Shade 3: Warm Champagne-Limestone Moldings, Dado Rails & Cornices (#e2d7c4)
+  // Shade 3: Warm Champagne-Sand Moldings, Dado Rails & Cornices (#dfd3bf)
   const ivoryMolding = new three.MeshStandardMaterial({
-    color: 0xe2d7c4,
+    color: 0xdfd3bf,
     map: creamMarbleTex,
     roughness: 0.52,
     metalness: 0.03,
-    envMapIntensity: 0.68,
+    envMapIntensity: 0.72,
   });
 
   // Honed Travertine/Calacatta Baseboard Plinths & Columns (#ded4c3, roughness 0.24)
@@ -737,24 +778,26 @@ export function createMansionInteriorMaterials(
     emissiveIntensity: 0.18,
   });
 
-  // Luminous Bookmatched Calacatta Marble Floor (roughness 0.22, clearcoat 0.45, balanced glare-free sheen)
+  // Luminous Calacatta Cream-Ivory Marble Floor (brighter, roughness 0.20, balanced glare-free sheen)
   const inlaidFloorMarble = new three.MeshPhysicalMaterial({
-    color: 0xf4efe6,
+    color: 0xffffff,
     map: inlaidFloorTex,
-    roughness: 0.22,
+    roughness: 0.20,
     metalness: 0.04,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.15,
-    envMapIntensity: 0.85,
+    clearcoat: 0.50,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 0.90,
   });
 
-  // Warm Honey-Walnut Hardwood Parquet Floor inside the 9 Suites
-  const hardwoodFloorMat = new three.MeshStandardMaterial({
-    color: 0xc2956b,
+  // Bright Luminous Honey-Ivory Hardwood Parquet Floor inside Suites
+  const hardwoodFloorMat = new three.MeshPhysicalMaterial({
+    color: 0xefd9be,
     map: walnutTex,
-    roughness: 0.3,
+    roughness: 0.24,
     metalness: 0.04,
-    envMapIntensity: 0.72,
+    clearcoat: 0.30,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: 0.78,
   });
 
   const persianCarpet = new three.MeshStandardMaterial({
@@ -775,15 +818,41 @@ export function createMansionInteriorMaterials(
     envMapIntensity: 0.72,
   });
 
-  const mahoganyDoorMat = new three.MeshStandardMaterial({
-    color: 0xf5e2d2,
+  // Interior Room Doors: Light Brushed Champagne-Silver / Satin Platinum PBR (#d7dce2)
+  const mahoganyDoorMat = new three.MeshPhysicalMaterial({
+    color: 0xffffff,
     map: doorPanelTex,
     normalMap: doorPanelNormalTex,
-    normalScale: new three.Vector2(0.48, 0.48),
+    normalScale: new three.Vector2(0.55, 0.55),
     roughnessMap: doorPanelRoughnessTex,
-    roughness: 0.42,
-    metalness: 0.12,
+    roughness: 0.34,
+    metalnessMap: doorPanelMetalTex,
+    metalness: 0.84,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 0.88,
+  });
+
+  // Main Mansion Entrance Double Gate: Luminous Royal Brushed Gold PBR (#d8b24c)
+  const royalGoldGateMat = new three.MeshPhysicalMaterial({
+    color: 0xffffff,
+    map: goldGateTex,
+    normalMap: doorPanelNormalTex,
+    normalScale: new three.Vector2(0.55, 0.55),
+    roughnessMap: doorPanelRoughnessTex,
+    roughness: 0.28,
+    metalnessMap: doorPanelMetalTex,
+    metalness: 0.92,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.18,
     envMapIntensity: 0.96,
+  });
+
+  const mirrorSilverHardware = new three.MeshStandardMaterial({
+    color: 0xe6ebf2,
+    metalness: 0.90,
+    roughness: 0.16,
+    envMapIntensity: 1.45,
   });
 
   const tuftedLeather = new three.MeshStandardMaterial({
@@ -1111,6 +1180,8 @@ export function createMansionInteriorMaterials(
     persianCarpet,
     carvedWalnut,
     mahoganyDoorMat,
+    royalGoldGateMat,
+    mirrorSilverHardware,
     tuftedLeather,
     velvetRose,
     velvetEmerald,
@@ -1153,8 +1224,10 @@ export function createMansionInteriorMaterials(
     carpetTex,
     walnutTex,
     doorPanelTex,
+    goldGateTex,
     doorPanelNormalTex,
     doorPanelRoughnessTex,
+    doorPanelMetalTex,
     leatherTex,
     limestoneBumpTex,
     limestoneNormalTex,
@@ -1190,6 +1263,8 @@ export function createMansionInteriorMaterials(
     persianCarpet,
     carvedWalnut,
     mahoganyDoorMat,
+    royalGoldGateMat,
+    mirrorSilverHardware,
     tuftedLeather,
     velvetRose,
     velvetEmerald,

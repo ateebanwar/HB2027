@@ -452,23 +452,33 @@ export function createCelestialSkyBundle(
     });
   }
 
-  // 4. Continuous Meteor Shower Streaks (1 single GPU draw call)
+  // 4. Heavy Realistic Meteor Shower Streaks (`5-9` concurrent shooting stars in 1 single GPU draw call)
   let meteorUniforms: { uTime: { value: number } } | null = null;
   if (options.includeMeteors) {
-    const meteorCount = 7;
+    const meteorCount = 18;
     const positions = new Float32Array(meteorCount * 4 * 3);
     const uvs = new Float32Array(meteorCount * 4 * 2);
-    const phases = new Float32Array(meteorCount * 4);
+    // aMeta: x = phase offset, y = speed scale, z = cycle period, w = tint (0=ivory-blue, 1=warm-gold bolide)
+    const metas = new Float32Array(meteorCount * 4 * 4);
     const indices: number[] = [];
-    const streakDist = radius * 0.82;
+    const streakDist = radius * 0.80;
 
     for (let m = 0; m < meteorCount; m += 1) {
-      const az0 = -0.58 + (m % 5) * 0.29;
-      const el0 = 0.56 - (m % 3) * 0.10;
+      const h1 = hash2d(m * 3.7 + 1.1, 17.3);
+      const h2 = hash2d(m * 5.3 + 2.9, 29.1);
+      const h3 = hash2d(m * 7.1 + 4.3, 41.7);
+      const isBolide = m % 5 === 0 ? 1.0 : 0.0;
+      const isMicro = m % 3 === 1 && !isBolide;
+      const az0 = -0.68 + h1 * 1.44;
+      const el0 = 0.28 + h2 * 0.42;
       const [dx, dy, dz] = celestialCoordsToDirection(az0, el0);
       const start = new three.Vector3(dx, dy, dz).multiplyScalar(streakDist);
-      const travel = new three.Vector3(1.0, -0.78, 0.12).normalize().multiplyScalar(11.0);
-      const side = new three.Vector3().crossVectors(start, travel).normalize().multiplyScalar(0.16);
+      const travelLen = isBolide ? 15.5 : isMicro ? 7.2 : 11.4;
+      const dirJitter = (h3 - 0.5) * 0.24;
+      const travelDir = new three.Vector3(0.95 + dirJitter, -0.76 - dirJitter * 0.35, 0.14).normalize();
+      const travel = travelDir.clone().multiplyScalar(travelLen);
+      const halfWidth = isBolide ? 0.23 : isMicro ? 0.11 : 0.16;
+      const side = new three.Vector3().crossVectors(start, travel).normalize().multiplyScalar(halfWidth);
       const head = start;
       const tail = start.clone().sub(travel);
 
@@ -484,7 +494,9 @@ export function createCelestialSkyBundle(
         [0, 1],
         [0, 0],
       ];
-      const phaseVal = m * 1.43;
+      const cyclePeriod = isBolide ? 4.4 : 2.35 + h2 * 0.95;
+      const phaseOffset = m * 0.58 + h3 * 0.45;
+      const speedScale = isBolide ? 0.34 : isMicro ? 0.72 : 0.52;
       for (let v = 0; v < 4; v += 1) {
         const vi = m * 4 + v;
         positions[vi * 3] = verts[v]!.x;
@@ -492,7 +504,10 @@ export function createCelestialSkyBundle(
         positions[vi * 3 + 2] = verts[v]!.z;
         uvs[vi * 2] = uvArr[v]![0]!;
         uvs[vi * 2 + 1] = uvArr[v]![1]!;
-        phases[vi] = phaseVal;
+        metas[vi * 4] = phaseOffset;
+        metas[vi * 4 + 1] = speedScale;
+        metas[vi * 4 + 2] = cyclePeriod;
+        metas[vi * 4 + 3] = isBolide;
       }
       const b = m * 4;
       indices.push(b, b + 1, b + 2, b, b + 2, b + 3);
@@ -501,7 +516,7 @@ export function createCelestialSkyBundle(
     const meteorGeo = new three.BufferGeometry();
     meteorGeo.setAttribute('position', new three.BufferAttribute(positions, 3));
     meteorGeo.setAttribute('uv', new three.BufferAttribute(uvs, 2));
-    meteorGeo.setAttribute('aPhase', new three.BufferAttribute(phases, 1));
+    meteorGeo.setAttribute('aMeta', new three.BufferAttribute(metas, 4));
     meteorGeo.setIndex(indices);
 
     meteorUniforms = { uTime: { value: 0 } };
@@ -513,29 +528,38 @@ export function createCelestialSkyBundle(
       fog: false,
       uniforms: meteorUniforms,
       vertexShader: `
-        attribute float aPhase;
+        attribute vec4 aMeta;
         varying vec2 vUv;
         varying float vLife;
+        varying float vBolide;
         uniform float uTime;
         void main() {
           vUv = uv;
-          float cycle = mod(uTime * 0.38 + aPhase, 3.2);
-          float lifePulse = smoothstep(0.0, 0.14, cycle) * (1.0 - smoothstep(0.55, 1.05, cycle));
+          vBolide = aMeta.w;
+          float period = aMeta.z;
+          float cycle = mod(uTime * aMeta.y + aMeta.x, period);
+          float activeWin = 1.25;
+          float lifePulse = smoothstep(0.0, 0.14, cycle) * (1.0 - smoothstep(0.55, activeWin, cycle));
           vLife = lifePulse;
-          vec3 slide = vec3(1.0, -0.78, 0.10) * (cycle * 19.0);
+          vec3 slide = vec3(0.95, -0.76, 0.14) * (cycle * (18.5 + aMeta.y * 8.0));
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position + slide, 1.0);
         }
       `,
       fragmentShader: `
         varying vec2 vUv;
         varying float vLife;
+        varying float vBolide;
         void main() {
-          float along = pow(clamp(vUv.x, 0.0, 1.0), 2.4);
-          float across = 1.0 - smoothstep(0.0, 0.5, abs(vUv.y - 0.5));
-          float alpha = along * across * vLife * 0.95;
+          float along = pow(clamp(vUv.x, 0.0, 1.0), 2.8);
+          float headFlare = exp(-pow(1.0 - vUv.x, 2.0) * 42.0) * exp(-abs(vUv.y - 0.5) * 7.5);
+          float sparkle = 0.85 + 0.15 * sin(vUv.x * 48.0);
+          float across = 1.0 - smoothstep(0.0, 0.48, abs(vUv.y - 0.5));
+          float alpha = clamp((along * across * sparkle + headFlare * 0.9) * vLife, 0.0, 1.0);
           if (alpha < 0.01) discard;
-          vec3 col = mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.90, 0.68), vUv.x);
-          gl_FragColor = vec4(col * 1.35, alpha);
+          vec3 cooling = mix(vec3(0.68, 0.84, 1.0), vec3(0.92, 0.97, 1.0), vUv.x);
+          vec3 goldBolide = mix(vec3(0.98, 0.72, 0.44), vec3(1.0, 0.95, 0.78), vUv.x);
+          vec3 col = mix(cooling, goldBolide, vBolide);
+          gl_FragColor = vec4(col * (1.35 + headFlare * 0.9), alpha);
         }
       `,
     });
