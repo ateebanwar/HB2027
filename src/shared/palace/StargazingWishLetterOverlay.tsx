@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   STARGAZING_WISH_SAVE_LABEL_URDU,
   type StargazingHudSnapshot,
@@ -31,17 +31,40 @@ export function StargazingWishLetterOverlay({
   onClose,
 }: StargazingWishLetterOverlayProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const foldTimerRef = useRef<number | null>(null);
+  const [isFolding, setIsFolding] = useState(false);
   const isOpen = Boolean(stargazingState?.active && stargazingState.letterOpen);
   const text = stargazingState?.wishText ?? '';
   const isRtl = text.trim().length === 0 || URDU_RTL_REGEX.test(text);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      if (foldTimerRef.current !== null) {
+        window.clearTimeout(foldTimerRef.current);
+        foldTimerRef.current = null;
+      }
+      return;
+    }
     const t = window.setTimeout(() => {
       textareaRef.current?.focus();
     }, 60);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      if (foldTimerRef.current !== null) {
+        window.clearTimeout(foldTimerRef.current);
+        foldTimerRef.current = null;
+      }
+    };
   }, [isOpen]);
+
+  const handleClose = () => {
+    if (foldTimerRef.current !== null) {
+      window.clearTimeout(foldTimerRef.current);
+      foldTimerRef.current = null;
+    }
+    setIsFolding(false);
+    onClose();
+  };
 
   if (!isOpen) return null;
 
@@ -57,7 +80,7 @@ export function StargazingWishLetterOverlay({
       onPointerUp={(e) => e.stopPropagation()}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          onClose();
+          handleClose();
         }
       }}
     >
@@ -68,7 +91,7 @@ export function StargazingWishLetterOverlay({
         aria-label="Close wish letter"
         onClick={(e) => {
           e.stopPropagation();
-          onClose();
+          handleClose();
         }}
         className="absolute right-4 top-4 flex h-[42px] w-[42px] cursor-pointer items-center justify-center rounded-full border border-[#d4af37]/45 bg-[#120d0a]/80 text-base text-[#f5d684] shadow-lg active:scale-95"
       >
@@ -81,15 +104,27 @@ export function StargazingWishLetterOverlay({
         aria-label="Write your wish on the parchment"
         onClick={(e) => {
           e.stopPropagation();
-          focusEditor();
+          if (!isFolding) {
+            focusEditor();
+          }
         }}
-        className="relative w-full max-w-[430px] cursor-text overflow-hidden rounded-[22px] border border-[#b98a42]/65 px-7 py-8 shadow-[0_24px_70px_rgba(0,0,0,0.72),inset_0_0_46px_rgba(148,98,38,0.34)]"
+        className={`relative w-full max-w-[430px] cursor-text overflow-hidden rounded-[22px] border border-[#b98a42]/65 px-7 py-8 shadow-[0_24px_70px_rgba(0,0,0,0.72),inset_0_0_46px_rgba(148,98,38,0.34)] transition-all duration-[520ms] ease-in-out ${
+          isFolding ? 'scale-x-[0.58] scale-y-[0.22] -translate-y-4 opacity-95' : 'scale-100 opacity-100'
+        }`}
         style={{
           background:
             'radial-gradient(circle at 48% 42%, #faf0d7 0%, #eed9b2 64%, #d3b27e 100%)',
           minHeight: '310px',
         }}
       >
+        {isFolding && (
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+            <div className="h-2.5 w-full bg-gradient-to-r from-[#b98a42] via-[#a8162a] to-[#b98a42] shadow-md" />
+            <div className="absolute flex h-12 w-12 items-center justify-center rounded-full border-2 border-[#f2ca6b] bg-[#a8162a] text-sm font-bold text-[#ffe69a] shadow-[0_0_18px_rgba(212,175,55,0.65)]">
+              رُ
+            </div>
+          </div>
+        )}
         {/* Aged Gold Filigree Hairline Inner Frame */}
         <div className="pointer-events-none absolute inset-3 rounded-[15px] border border-[#8e6126]/35" />
         <div className="pointer-events-none absolute inset-4 rounded-[12px] border border-[#b8863d]/20" />
@@ -116,7 +151,7 @@ export function StargazingWishLetterOverlay({
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.stopPropagation();
-              onClose();
+              handleClose();
             }
           }}
           aria-label="Wish parchment text"
@@ -162,13 +197,20 @@ export function StargazingWishLetterOverlay({
       {/* External Royal Save & Seal Button Below Parchment */}
       <button
         type="button"
+        disabled={isFolding}
         data-stargazing-save-wish="true"
         onClick={(e) => {
           e.stopPropagation();
+          if (isFolding) return;
           textareaRef.current?.blur();
-          onSaveWish(text);
+          setIsFolding(true);
+          foldTimerRef.current = window.setTimeout(() => {
+            foldTimerRef.current = null;
+            setIsFolding(false);
+            onSaveWish(text);
+          }, 520);
         }}
-        className="qasr-romantic-pill-bright mt-5 flex h-[48px] min-w-[168px] cursor-pointer items-center justify-center rounded-full border border-[#e7be62]/70 px-8 text-base font-semibold text-[#ffe8a6] shadow-[0_10px_30px_rgba(0,0,0,0.55)] active:scale-95"
+        className="qasr-romantic-pill-bright mt-5 flex h-[48px] min-w-[168px] cursor-pointer items-center justify-center rounded-full border border-[#e7be62]/70 px-8 text-base font-semibold text-[#ffe8a6] shadow-[0_10px_30px_rgba(0,0,0,0.55)] active:scale-95 disabled:opacity-80"
       >
         <NastaleeqText as="span" goldGlow>
           {STARGAZING_WISH_SAVE_LABEL_URDU}

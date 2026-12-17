@@ -472,9 +472,13 @@ export function buildStargazingStudyRoom(
   });
   const ribbonVGeo = new three.BoxGeometry(0.022, 0.02, 0.164);
   const ribbonHGeo = new three.BoxGeometry(0.244, 0.02, 0.022);
+  const goldRibbonVGeo = new three.BoxGeometry(0.028, 0.0175, 0.166);
+  const goldRibbonHGeo = new three.BoxGeometry(0.246, 0.0175, 0.028);
   const waxGeo = new three.CylinderGeometry(0.026, 0.028, 0.012, 16);
   sealedWishGroup.add(
     new three.Mesh(packetGeo, packetMat),
+    new three.Mesh(goldRibbonVGeo, materials.mirrorGoldBrass),
+    new three.Mesh(goldRibbonHGeo, materials.mirrorGoldBrass),
     new three.Mesh(ribbonVGeo, ribbonMat),
     new three.Mesh(ribbonHGeo, ribbonMat),
     (() => {
@@ -485,7 +489,7 @@ export function buildStargazingStudyRoom(
   );
   sealedWishGroup.visible = false;
   group.add(sealedWishGroup);
-  trackedGeos.push(packetGeo, ribbonVGeo, ribbonHGeo, waxGeo);
+  trackedGeos.push(packetGeo, ribbonVGeo, ribbonHGeo, goldRibbonVGeo, goldRibbonHGeo, waxGeo);
 
   // 6. Outward-Opening Arched Double Glass French Doors (`zLocal: -4.60`) + Open Marble & Brass Balcony
   const fDoorW = 1.04;
@@ -725,6 +729,19 @@ export function buildStargazingStudyRoom(
   pushInteractHitbox('room-act-3-letter', 'تمنا نامہ (پُرانا کاغذ)', [0.18, 0.90, -2.44], [0.68, 0.50, 0.68], [0.18, 0, -1.56], -0.34, 'letter');
   pushInteractHitbox('room-act-3-balcony-door', 'شیشے کا بالکونی دروازہ', [0, 1.5, -4.60], [2.2, 2.9, 0.42], [0, 0, -3.75], 0, 'balcony-door');
   pushInteractHitbox('room-act-3-telescope', 'آسمانی دوربین (ٹیلی اسکوپ)', [0.22, 1.25, -7.25], [1.25, 1.75, 1.35], [0.22, 0, -6.50], 0.28, 'telescope');
+
+  // Room-side entrance mahogany exit door tap hitbox (consistent with all other suites)
+  const roomExitHitMesh = new three.Mesh(tapBoxGeo, wallTapHitMat);
+  roomExitHitMesh.position.set(
+    door.x - sinD * 0.36,
+    worldRoomFloorY + floorOffsetY + 1.68,
+    door.z - cosD * 0.36
+  );
+  roomExitHitMesh.rotation.y = door.rotY;
+  roomExitHitMesh.scale.set(2.1, 3.1, 0.9);
+  roomExitHitMesh.userData.roomExitDoorActId = door.actId;
+  roomExitHitMesh.updateMatrixWorld(true);
+  wallTapHitMeshes.push(roomExitHitMesh);
 
   // 9. Shader-Invariant 3-Light Rig (Exact 1 Fill Hemi + 2 Non-Shadow PointLights matching all rooms!)
   const roomLightsGroup = new three.Group();
